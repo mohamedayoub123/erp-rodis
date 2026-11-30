@@ -230,24 +230,32 @@ export function grouperParCode(lignes: LigneLivraison[]): LivraisonParCode[] {
     if (!groupe.clients.some((nom) => cleNom(nom) === cleNom(ligne.client))) groupe.clients.push(ligne.client);
     if (!groupe.origines.includes(ligne.origine)) groupe.origines.push(ligne.origine);
   }
-  // Ordre : par DATE DE LIVRAISON, la plus recente en premier (un code livre en plusieurs fois compte avec sa derniere livraison) ; a date
-  // egale, par article puis par code. Les codes sans date de livraison sont en dernier.
+  // Ordre : par ARTICLE (A a Z), tous les codes d'un article a la suite (jamais melanges avec un autre article) ; pour un meme article, par
+  // date de livraison, la plus recente en premier (un code livre en plusieurs fois compte avec sa derniere livraison, un code sans date de
+  // livraison est en dernier), puis par code.
   const derniereDate = (groupe: LivraisonParCode) => groupe.dates[groupe.dates.length - 1] ?? "";
   return [...groupes.values()]
     .map((groupe) => ({ ...groupe, dates: [...groupe.dates].sort() }))
     .sort(
       (a, b) =>
+        comparerNomsArticle(a.article, b.article) ||
+        // deux fiches article au meme nom : chacune reste d'un seul bloc
+        a.articleId - b.articleId ||
         derniereDate(b).localeCompare(derniereDate(a)) ||
-        a.article.localeCompare(b.article, "fr", { sensitivity: "base" }) ||
         a.code.localeCompare(b.code, "fr", { sensitivity: "base", numeric: true })
     );
+}
+
+// Meme ordre pour le tableau et la liste des articles : "250ML" avant "1000ML", espaces en trop et accents sans effet
+function comparerNomsArticle(a: string, b: string) {
+  return a.trim().localeCompare(b.trim(), "fr", { sensitivity: "base", numeric: true });
 }
 
 // Liste des articles livres (sans quantite ni code), du plus petit nom au plus grand, une seule fois chacun
 export function articlesLivres(lignes: LigneLivraison[]): string[] {
   const noms = new Map<number, string>();
   for (const ligne of lignes) noms.set(ligne.articleId, ligne.article);
-  return [...noms.values()].sort((a, b) => a.localeCompare(b, "fr", { sensitivity: "base" }));
+  return [...noms.values()].sort(comparerNomsArticle);
 }
 
 // Noms proposes dans la liste du filtre client : la table des clients + les clients des commandes (une seule ecriture par nom, casse ignoree).

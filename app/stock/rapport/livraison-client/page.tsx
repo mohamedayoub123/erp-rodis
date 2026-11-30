@@ -1,5 +1,6 @@
 import { unstable_noStore as noStore } from "next/cache";
 import { BackButton } from "@/app/_components/back-button";
+import { ExportExcelButton } from "@/app/_components/export-excel-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { SearchableFilterInput } from "@/app/_components/searchable-filter-input";
 import { VoirToutBanner } from "@/app/_components/voir-tout-banner";
@@ -31,8 +32,22 @@ const STYLE_ORIGINE: Record<OrigineLivraison, string> = {
 
 const CLASSE_LISTE = "rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-normal text-slate-900 outline-none";
 
+// Export Excel : ces 4 colonnes seulement (les dates de livraison, l'origine et le client restent a l'ecran)
+const COLONNES_EXPORT = [
+  { label: "Article", key: "article" },
+  { label: "Code", key: "code" },
+  { label: "Quantite livree", key: "quantite" },
+  { label: "Date fabrication", key: "dateFabrication" },
+];
+
 function nombre(valeur: number) {
   return valeur.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
+}
+
+// "livraison-UNIPARCO-GHANA-2026-11.xlsx" : lettres et chiffres seulement (un nom de client peut contenir / ou des accents)
+function nomFichierExport(parties: string[]) {
+  const texte = parties.filter(Boolean).join("-");
+  return `${texte.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "")}.xlsx`;
 }
 
 export default async function LivraisonClientPfPage({ searchParams }: { searchParams: SearchParams }) {
@@ -87,6 +102,13 @@ export default async function LivraisonClientPfPage({ searchParams }: { searchPa
   const quantiteTotale = codes.reduce((somme, ligne) => somme + ligne.quantite, 0);
   const listeArticles = articlesLivres(lignesFiltrees);
   const afficherClient = nomsTrouves.length > 1;
+  // Tous les codes des filtres, pas seulement les lignes affichees. La quantite reste un nombre pour pouvoir l'additionner dans Excel.
+  const lignesExport = codes.map((ligne) => ({
+    article: ligne.article,
+    code: ligne.code,
+    quantite: Math.round(ligne.quantite * 100) / 100,
+    dateFabrication: formatDate(ligne.dateFabrication),
+  }));
 
   const hrefVoirTout = `/stock/rapport/livraison-client?${new URLSearchParams({
     client,
@@ -105,13 +127,21 @@ export default async function LivraisonClientPfPage({ searchParams }: { searchPa
             <h1 className="mt-2 text-3xl font-black tracking-tight sm:text-4xl">Livraison par client</h1>
             <p className="mt-2 text-sm leading-6 text-slate-600 sm:text-base">
               Ecris un client : la liste des articles livres pour lui, puis tous les codes (lots) avec la quantite et les dates de livraison, y
-              compris les sorties de l&apos;ancien fichier Excel. Les codes sont classes par date de livraison, la plus recente en premier.
-              Filtre par mois, annee et article.
+              compris les sorties de l&apos;ancien fichier Excel. Les codes sont ranges par article (de A a Z) ; pour un meme article, la
+              livraison la plus recente est en premier. Filtre par mois, annee et article.
             </p>
           </div>
 
           <div className="flex items-center gap-3">
             <BackButton href="/stock/rapport" label="Retour rapport" />
+            {/* pas d'export sur une lecture incomplete (erreur) : le fichier manquerait des livraisons sans le dire */}
+            {!livraisons.error && lignesExport.length > 0 ? (
+              <ExportExcelButton
+                rows={lignesExport}
+                columns={COLONNES_EXPORT}
+                filename={nomFichierExport(["livraison", client, annee, mois])}
+              />
+            ) : null}
             <RefreshButton />
           </div>
         </div>
