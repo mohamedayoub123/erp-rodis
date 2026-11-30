@@ -5,6 +5,7 @@ import { canDeletePageUser, canWritePageUser, getCurrentStockUser } from "@/lib/
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { DeleteIconButton } from "@/app/_components/delete-icon-button";
+import { ExportExcelButton } from "@/app/_components/export-excel-button";
 import { SearchableFilterInput } from "@/app/_components/searchable-filter-input";
 import { formatDate } from "@/lib/format-date";
 import { deleteCommandeBcGroupAction } from "./actions";
@@ -135,6 +136,27 @@ async function fetchAllImportDossiers() {
 
 type SearchParams = Promise<{ doss_4d?: string; doss_erp?: string; produit?: string; statut?: string }>;
 
+// Export Excel : les memes colonnes que le tableau (sans Action)
+const COLONNES_EXPORT = [
+  { label: "BC", key: "bc" },
+  { label: "Nb articles", key: "nbArticles" },
+  { label: "Qte commandee", key: "commandee" },
+  { label: "Qte importee", key: "importee" },
+  { label: "Reste a importer", key: "reste" },
+  { label: "Fournisseur", key: "fournisseur" },
+  { label: "Dossier BC 4D", key: "doss4d" },
+  { label: "Dossier BC ERP", key: "dossErp" },
+  { label: "Doss import 4D", key: "import4d" },
+  { label: "Doss import ERP", key: "importErp" },
+  { label: "Statut", key: "statut" },
+  { label: "Date", key: "date" },
+];
+
+// Les quantites restent des nombres dans Excel (pour les additionner), sans les restes d'arrondi de l'addition (0,1 + 0,2)
+function arrondi(valeur: number) {
+  return Math.round(valeur * 1000) / 1000;
+}
+
 export default async function CommandeBcMpPage({ searchParams }: { searchParams: SearchParams }) {
   noStore();
   const params = await searchParams;
@@ -148,8 +170,8 @@ export default async function CommandeBcMpPage({ searchParams }: { searchParams:
   const canDelete = await canDeletePageUser(currentUser, "commandeBcMp");
 
   const { rows, error } = await fetchAllCommandesBc();
-  const { rows: importRows } = await fetchAllImportEvenements();
-  const { rows: dossierRows } = await fetchAllImportDossiers();
+  const { rows: importRows, error: erreurImports } = await fetchAllImportEvenements();
+  const { rows: dossierRows, error: erreurDossiers } = await fetchAllImportDossiers();
 
   const importeeParLigne = new Map<number, number>();
   for (const imp of importRows) {
@@ -237,6 +259,23 @@ export default async function CommandeBcMpPage({ searchParams }: { searchParams:
       return numB - numA;
     });
 
+  // Tous les BC des filtres, dans l'ordre du tableau. Pas d'export si une lecture a echoue : les quantites seraient fausses.
+  const exportPossible = !error && !erreurImports && !erreurDossiers && groups.length > 0;
+  const lignesExport = groups.map((group) => ({
+    bc: group.code,
+    nbArticles: group.nbArticles,
+    commandee: arrondi(group.quantiteTotale),
+    importee: arrondi(group.quantiteImporteeTotale),
+    reste: arrondi(group.quantiteTotale - group.quantiteImporteeTotale),
+    fournisseur: group.fournisseur,
+    doss4d: group.n_doss_4d,
+    dossErp: group.n_doss_erp,
+    import4d: group.dossImport4d,
+    importErp: group.dossImportErp,
+    statut: group.statut,
+    date: group.date_jour ? formatDate(group.date_jour) : "",
+  }));
+
   const doss4dOptions = [
     ...new Set(rows.map((row) => row.n_doss_4d).filter((value): value is string => Boolean(value))),
   ].map((label, index) => ({ id: index, label }));
@@ -269,6 +308,13 @@ export default async function CommandeBcMpPage({ searchParams }: { searchParams:
 
           <div className="flex flex-wrap gap-3">
             <BackButton href="/stock/matiere-premiere" label="Retour gestion stock MP" />
+            {exportPossible ? (
+              <ExportExcelButton
+                rows={lignesExport}
+                columns={COLONNES_EXPORT}
+                filename={`commande-mp-${new Date().toISOString().slice(0, 10)}.xlsx`}
+              />
+            ) : null}
             <RefreshButton />
             <Link
               href="/stock/matiere-premiere/bc/prix"
