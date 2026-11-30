@@ -212,7 +212,7 @@ export default async function PlanningDashboardPage({
   // Un utilisateur non admin voit juste le code en texte : pas besoin d'un
   // composant client par ligne (~1000 lignes) juste pour afficher du texte.
   const renderLotCode = (ligneId: number, code: string) =>
-    canEditLotCode ? <LotCodeCell ligneId={ligneId} code={code} /> : code;
+    canEditLotCode ? <LotCodeCell key={`${ligneId}-${code}`} ligneId={ligneId} code={code} /> : code;
   // Salle de pesage/Salle de conditionnement : reservees aux comptes admin
   // pour le moment (meme verification que canEditLotCode) - tous les autres
   // utilisateurs voient le Dashboard exactement comme avant, ces 2 sections

@@ -7,6 +7,14 @@ import { canDeletePageUser, canWritePageUser, getCurrentStockUser, getDashboardP
 import { fetchLotsInDepot } from "@/app/depots/transfer-order/stock-lots";
 import { logAudit } from "@/lib/audit-log";
 import { planifierSynchroVrac } from "@/lib/vrac-stock-depot-b";
+import {
+  codesDuTexte,
+  decrireLigne,
+  lignesAvecLeCode,
+  renommerCodeSurUneLigne,
+  TABLES_SAISIES_DU_CODE,
+  type ResultatRenommage,
+} from "@/lib/renommer-code-ligne";
 import { supprimerToutesTracesProductionPourLigne } from "../suivi-production/actions";
 import { lireQuantitesParCode, SEUIL_FIN_PROGRAMME_CARTONS, type LigneQuantites } from "./dashboard/quantites-fin-programme";
 
@@ -33,16 +41,6 @@ function codesDeLaLigne(ligne: Record<string, unknown>): string[] {
     .map((code) => code.trim())
     .filter(Boolean);
 }
-
-// Tables ou les saisies d'un code d'une ligne sont rangees (une ligne par ligne de programme + code)
-const TABLES_SAISIES_DU_CODE = [
-  "production_vrac_entries",
-  "production_carton_entries",
-  "production_emballage_entries",
-  "production_rapports",
-  "production_code_termine",
-  "conditionnement_codes_vrac",
-] as const;
 
 // Efface UN code d'une ligne qui en porte plusieurs : ses saisies (Fabrication, Conditionnement, Emballage, fiche, Fin programme, choix du
 // code vrac) et son nom dans la ligne ; les autres codes de la ligne et leurs saisies ne bougent pas. Tout ce qui est efface est lu d'abord
@@ -868,7 +866,9 @@ export async function deleteCartonEntryAction(formData: FormData) {
 // cas reel confirme sur JBM0443 : le meme code sur 2-3 chaines differentes).
 // Ne renommer QUE la ligne d'origine laissait les autres avec l'ancien code
 // - bug reel trouve en creusant ce signalement. Renomme donc TOUTES les
-// lignes qui portent ce code, jamais une seule.
+// lignes qui portent ce code. Seul le bouton OK du Dashboard permet aussi de
+// ne changer qu'une ligne, quand la personne le choisit
+// (lib/renommer-code-ligne.ts).
 export async function cascadeRenameProductionCode(
   oldCode: string,
   newCode: string
@@ -877,7 +877,7 @@ export async function cascadeRenameProductionCode(
 
   const { data: lignesData, error: lignesError } = await supabaseServer
     .from("programme_lignes")
-    .select("id, numero_lot, numero_lot_detail, groupe_id")
+    .select("id, numero_lot, numero_lot_detail, groupe_id, article_id")
     .ilike("numero_lot", `%${oldCode}%`);
 
   if (lignesError) {
@@ -889,6 +889,7 @@ export async function cascadeRenameProductionCode(
     numero_lot: string | null;
     numero_lot_detail: { code: string; qt_vrac: number | null; qt_carton: number | null }[] | null;
     groupe_id: number | null;
+    article_id: number | null;
   };
 
   // Le filtre SQL ci-dessus n'est qu'un prefiltre texte (LIKE) - verifie ici
@@ -920,6 +921,7 @@ export async function cascadeRenameProductionCode(
 
   const ligneIds = matchingLignes.map((ligne) => ligne.id);
   const groupeIds = [...new Set(matchingLignes.map((ligne) => ligne.groupe_id).filter((id): id is number => id !== null))];
+  const articleIds = [...new Set(matchingLignes.map((ligne) => ligne.article_id).filter((id): id is number => id !== null))];
 
   await Promise.all([
     supabaseServer.from("production_carton_entries").update({ code: newCode }).in("programme_ligne_id", ligneIds).eq("code", oldCode),
@@ -935,8 +937,18 @@ export async function cascadeRenameProductionCode(
     // programme_dispatcher_history.code, jamais mise a jour ici avant (bug
     // remonte par l'utilisateur : "si je change le code il faut pas que tu
     // enleve le PD").
+    // Le PD retrouve son programme par source_groupe_id (son groupe_id est le numero du PD, pas celui du programme : avec lui, rien n'etait
+    // jamais renomme) ; les anciens PD sans programme d'origine sont retrouves par article
     groupeIds.length > 0
-      ? supabaseServer.from("programme_dispatcher_history").update({ code: newCode }).in("groupe_id", groupeIds).eq("code", oldCode)
+      ? supabaseServer.from("programme_dispatcher_history").update({ code: newCode }).in("source_groupe_id", groupeIds).eq("code", oldCode)
+      : Promise.resolve({ error: null }),
+    articleIds.length > 0
+      ? supabaseServer
+          .from("programme_dispatcher_history")
+          .update({ code: newCode })
+          .is("source_groupe_id", null)
+          .in("article_id", articleIds)
+          .eq("code", oldCode)
       : Promise.resolve({ error: null }),
   ]);
 
@@ -947,38 +959,65 @@ export async function cascadeRenameProductionCode(
 // Correction manuelle du numero de lot d'un code deja dispatche (ex: typo
 // venu du Dispatcher) - reservee aux comptes admin (isAdminUser), pas au
 // simple droit d'ecriture du Dashboard deja accorde a plusieurs employes
-// pour la saisie de production.
-export async function renameLotCodeAction(formData: FormData) {
+// pour la saisie de production. Code present sur d'autres lignes : rien n'est
+// change tant que la personne n'a pas choisi "portee" (cette ligne seulement
+// ou toutes les lignes). Les refus sont renvoyes (un throw n'affiche qu'un
+// texte generique en production).
+export async function renameLotCodeAction(formData: FormData): Promise<ResultatRenommage> {
   const currentUser = await getCurrentStockUser();
   if (!isAdminUser(currentUser)) {
-    throw new Error("Seul un compte administrateur peut modifier le numero de lot.");
+    return { erreur: "Seul un compte administrateur peut modifier le numero de lot." };
   }
 
   const ligneId = Number(String(formData.get("ligne_id") || "0"));
   const oldCode = String(formData.get("old_code") || "").trim();
   const newCode = String(formData.get("new_code") || "").trim();
+  const portee = String(formData.get("portee") || "");
 
-  if (!ligneId || !oldCode || !newCode || oldCode === newCode) return;
+  if (!ligneId || !oldCode || !newCode || oldCode === newCode) return null;
 
-  const { data: ligneData, error: ligneError } = await supabaseServer
-    .from("programme_lignes")
-    .select("id, numero_lot")
-    .eq("id", ligneId)
-    .maybeSingle();
-
-  if (ligneError || !ligneData) {
-    throw new Error(ligneError?.message || "Ligne introuvable.");
+  const { lignes, erreur } = await lignesAvecLeCode(oldCode);
+  if (erreur) return { erreur };
+  const ligne = lignes.find((autre) => autre.id === ligneId);
+  if (!ligne) {
+    return { erreur: "Ce code n'existe plus sur cette ligne (page pas a jour, recharge-la)." };
+  }
+  if (codesDuTexte(ligne.numero_lot).includes(newCode)) {
+    return { erreur: "Ce numero de lot est deja utilise sur cette meme ligne." };
   }
 
-  const ligne = ligneData as { id: number; numero_lot: string | null };
-  const codes = (ligne.numero_lot || "").split(",").map((c) => c.trim()).filter(Boolean);
-  if (!codes.includes(oldCode)) {
-    throw new Error("Ce code n'existe plus sur cette ligne (page pas a jour, recharge-la).");
-  }
-  if (codes.includes(newCode)) {
-    throw new Error("Ce numero de lot est deja utilise sur cette meme ligne.");
+  const autres = lignes.filter((autre) => autre.id !== ligneId);
+  if (autres.length > 0 && portee !== "ligne" && portee !== "toutes") {
+    return { choix: { nouveau: newCode, autres: autres.map(decrireLigne) } };
   }
 
-  await cascadeRenameProductionCode(oldCode, newCode);
+  const uneSeuleLigne = autres.length > 0 && portee === "ligne";
+  let avertissements: string[] = [];
+  if (uneSeuleLigne) {
+    const resultat = await renommerCodeSurUneLigne(ligne, oldCode, newCode, autres);
+    if (resultat.erreur) return { erreur: resultat.erreur };
+    avertissements = resultat.avertissements;
+  } else {
+    await cascadeRenameProductionCode(oldCode, newCode);
+  }
+
+  const changees = uneSeuleLigne ? [ligne] : lignes;
+  await logAudit({
+    utilisateur: currentUser,
+    module: "ProgrammeLignes",
+    action: "modification",
+    cible: `${oldCode} -> ${newCode}`,
+    resume:
+      `Code ${oldCode} renomme en ${newCode} depuis le Dashboard : ` +
+      (uneSeuleLigne
+        ? `la ligne ${decrireLigne(ligne)} seulement ; ${autres.length} autre(s) ligne(s) gardent ${oldCode}`
+        : `${lignes.length} ligne(s)`) +
+      (avertissements.length > 0 ? ` ; ${avertissements.join(" ; ")}` : ""),
+    avant: { code: oldCode, lignes: changees.map((autre) => autre.id) },
+    apres: { code: newCode, lignes: changees.map((autre) => autre.id) },
+  });
+  revalidateSuiviPages();
+
+  return avertissements.length > 0 ? { avertissement: `Code change, mais : ${avertissements.join(" ; ")}.` } : null;
 }
 
