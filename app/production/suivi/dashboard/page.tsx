@@ -22,6 +22,7 @@ import { LotCodeCell } from "./lot-code-cell";
 import { CodeVracCell } from "./code-vrac-cell";
 import { ChangerContenanceCell } from "./changer-contenance-cell";
 import { DiviserCodeCell } from "./diviser-code-cell";
+import { QuantiteVracCell } from "./quantite-vrac-cell";
 import { SingleDayFilter } from "./single-day-filter";
 import { SEUIL_FIN_PROGRAMME_CARTONS } from "./quantites-fin-programme";
 import { DeleteProgrammeLigneButton } from "./delete-programme-ligne-button";
@@ -828,6 +829,9 @@ export default async function PlanningDashboardPage({
                         </td>
                         <td className="px-4 py-3 text-slate-900">
                           {row.vracPrevuIsNull ? "-" : Math.round(row.vracPrevu)}
+                          {isAdmin && row.ligne.groupe_id && row.code !== "-" ? (
+                            <QuantiteVracCell key={`${row.ligne.id}-${row.code}`} ligneId={row.ligne.id} code={row.code} />
+                          ) : null}
                         </td>
                         <td className="px-4 py-3 text-slate-600">
                           {vracLabelFromName(row.ligne.produit) || "-"}

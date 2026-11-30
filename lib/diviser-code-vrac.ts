@@ -201,10 +201,10 @@ async function refusSiCodePrisAilleurs(nouveauCode: string): Promise<string | nu
 
 // Les lignes du PD (ou du dispatcher en cours) d'un code de cette ligne de programme : meme article, meme chaine / zone quand elles existent, et
 // la quantite que le code avait avant la division (un meme code peut etre partage entre plusieurs chaines)
-async function lignesDispatcherDuCode(
+export async function lignesDispatcherDuCode(
   table: "programme_dispatcher_history" | "programme_dispatcher_lignes",
   colonneGroupe: "source_groupe_id" | "groupe_id",
-  ligne: LigneBrute,
+  ligne: Record<string, unknown> & { article_id: number | null; groupe_id: number | null },
   code: string,
   vracAvant: number,
   dernierPdSeulement: boolean
