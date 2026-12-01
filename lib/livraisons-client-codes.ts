@@ -13,6 +13,8 @@ export type OrigineLivraison = "Commande" | "Sortie manuelle" | "Import Excel";
 export type LigneLivraison = {
   articleId: number;
   article: string;
+  // type du produit (fiche article, meme valeur que la colonne Type du Stock PF) ; vide si la fiche ne le dit pas
+  type: string;
   code: string;
   dateFabrication: string | null;
   // YYYY-MM-DD (date de la ligne SORTIE, sinon date du mouvement)
@@ -26,6 +28,7 @@ export type LivraisonParCode = {
   cle: string;
   articleId: number;
   article: string;
+  type: string;
   code: string;
   dateFabrication: string | null;
   quantite: number;
@@ -46,8 +49,10 @@ export type SortieRow = {
   qte_sortie: number | null;
   note: string | null;
   source_import: string | null;
-  articles: { nom_article: string } | { nom_article: string }[] | null;
+  articles: ArticleSortie | ArticleSortie[] | null;
 };
+
+type ArticleSortie = { nom_article: string; type_article?: string | null };
 
 type LigneNote = { importExcel: boolean; date: string | null; code: string; livrePour: string; quantite: number };
 
@@ -100,8 +105,12 @@ export function lignesSortieDeLaNote(note: string | null | undefined): LigneNote
   return lignes;
 }
 
+function articleDeLaSortie(row: SortieRow): ArticleSortie | undefined {
+  return (Array.isArray(row.articles) ? row.articles[0] : row.articles) ?? undefined;
+}
+
 function nomArticle(row: SortieRow): string {
-  return (Array.isArray(row.articles) ? row.articles[0]?.nom_article : row.articles?.nom_article) || "-";
+  return articleDeLaSortie(row)?.nom_article || "-";
 }
 
 function origineDeLaLigne(ligne: LigneNote, row: SortieRow): OrigineLivraison {
@@ -130,7 +139,7 @@ export async function fetchLivraisonsClient(texte: string): Promise<{ lignes: Li
     while (true) {
       const { data, error: lectureError } = await supabaseServer
         .from("lots_stock")
-        .select("id, article_id, numero_lot, date_fabrication, date_jour, qte_sortie, note, source_import, articles!inner(nom_article)")
+        .select("id, article_id, numero_lot, date_fabrication, date_jour, qte_sortie, note, source_import, articles!inner(nom_article, type_article)")
         .gt("qte_sortie", 0)
         .ilike("note", motif)
         .order("id", { ascending: true })
@@ -178,6 +187,7 @@ export function construireLignes(rows: SortieRow[], recherche: string): LigneLiv
       resultat.push({
         articleId: row.article_id as number,
         article: nomArticle(row),
+        type: (articleDeLaSortie(row)?.type_article ?? "").trim(),
         code: (row.numero_lot ?? "").trim() || ligne.code || "-",
         dateFabrication: row.date_fabrication,
         dateLivraison: ligne.date ?? row.date_jour,
@@ -211,6 +221,7 @@ export function grouperParCode(lignes: LigneLivraison[]): LivraisonParCode[] {
         cle,
         articleId: ligne.articleId,
         article: ligne.article,
+        type: ligne.type,
         code: ligne.code,
         dateFabrication: null,
         quantite: 0,

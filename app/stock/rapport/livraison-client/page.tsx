@@ -32,9 +32,10 @@ const STYLE_ORIGINE: Record<OrigineLivraison, string> = {
 
 const CLASSE_LISTE = "rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-normal text-slate-900 outline-none";
 
-// Export Excel : ces 4 colonnes seulement (les dates de livraison, l'origine et le client restent a l'ecran)
+// Export Excel : ces 5 colonnes seulement (les dates de livraison, l'origine et le client restent a l'ecran)
 const COLONNES_EXPORT = [
   { label: "Article", key: "article" },
+  { label: "Type", key: "type" },
   { label: "Code", key: "code" },
   { label: "Quantite livree", key: "quantite" },
   { label: "Date fabrication", key: "dateFabrication" },
@@ -105,6 +106,7 @@ export default async function LivraisonClientPfPage({ searchParams }: { searchPa
   // Tous les codes des filtres, pas seulement les lignes affichees. La quantite reste un nombre pour pouvoir l'additionner dans Excel.
   const lignesExport = codes.map((ligne) => ({
     article: ligne.article,
+    type: ligne.type || "-",
     code: ligne.code,
     quantite: Math.round(ligne.quantite * 100) / 100,
     dateFabrication: formatDate(ligne.dateFabrication),
@@ -247,6 +249,7 @@ export default async function LivraisonClientPfPage({ searchParams }: { searchPa
                 <thead className="bg-slate-50 text-slate-500">
                   <tr>
                     <th className="px-6 py-4 font-semibold">Article</th>
+                    <th className="px-6 py-4 font-semibold">Type</th>
                     <th className="px-6 py-4 font-semibold">Code</th>
                     <th className="px-6 py-4 font-semibold">Quantite livree</th>
                     <th className="px-6 py-4 font-semibold">Date fabrication</th>
@@ -259,6 +262,7 @@ export default async function LivraisonClientPfPage({ searchParams }: { searchPa
                   {codesAffiches.map((ligne) => (
                     <tr key={ligne.cle} className="border-t border-slate-100 align-top">
                       <td className="px-6 py-4 font-medium text-slate-900">{ligne.article}</td>
+                      <td className="px-6 py-4 text-slate-600">{ligne.type || "-"}</td>
                       <td className="px-6 py-4 text-slate-600">{ligne.code}</td>
                       <td className="px-6 py-4">
                         <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">
