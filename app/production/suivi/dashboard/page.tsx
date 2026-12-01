@@ -247,7 +247,8 @@ export default async function PlanningDashboardPage({
         ligneId={ligne.id}
         code={code}
         choix={choix.map((c) => ({ id: c.id, codeVrac: c.codeVrac, quantite: c.quantite }))}
-        peutModifier={dash.entrer && peutEcrireConditionnement}
+        // "Entrer" OU "Par ligne" : les 2 saisies demandent d'avoir d'abord choisi le code vrac
+        peutModifier={(dash.entrer || dash.entrerParLigne) && peutEcrireConditionnement}
       />
     );
   };
