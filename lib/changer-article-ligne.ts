@@ -1,5 +1,7 @@
 import { supabaseServer } from "@/lib/supabase-server";
 import { computeQtCarton } from "@/lib/dispatcher-shared";
+import { partsDeLaLigne } from "@/lib/regroupement-lecture";
+import { quantitesDuCode, type LigneProgramme } from "@/lib/regroupement-shared";
 
 // Dashboard > Conditionnement : changer la CONTENANCE d'une ligne de programme (ex : GEL DOUCHE SOOPURE CAROTTE 3/1 300ML -> 600ML). Les articles
 // d'un meme vrac se conditionnent dans plusieurs contenances : le vrac prevu ne change pas, les cartons prevus sont recalcules avec la
@@ -140,12 +142,32 @@ export async function changerArticleLigne(ligneId: number, nouvelArticleId: numb
   }
 
   const detail = Array.isArray(ligne.numero_lot_detail) ? ligne.numero_lot_detail : null;
-  const nouveauCartons = (entree: EntreeDetail) => computeQtCarton(entree.qt_vrac, contenance, piecesParCarton);
+  // Code regroupe sur une seule ligne (voir lib/regroupement-shared.ts) : les cartons de ce produit se calculent sur SA part, pas sur le vrac que
+  // la ligne fabrique (0 kg quand une autre ligne le fabrique, le total quand elle fabrique aussi pour d'autres)
+  const regroupement = await partsDeLaLigne(ligne);
+  if (regroupement.erreur) return { ok: false, message: regroupement.erreur };
+  const regroupes = new Map<string, number>();
+  for (const [lot, parts] of regroupement.parts) {
+    const vracDuLot = quantitesDuCode(ligne as unknown as LigneProgramme, lot)?.vrac;
+    if (parts.propre !== null && parts.propre !== Number(vracDuLot ?? 0)) regroupes.set(lot, parts.propre);
+  }
+  const nouveauCartons = (entree: EntreeDetail) => computeQtCarton(regroupes.get(entree.code) ?? entree.qt_vrac, contenance, piecesParCarton);
+  // un lot regroupe garde aussi sa part, pour qu'elle reste exacte apres le changement de contenance
+  const avecCartons = (entree: EntreeDetail) => ({
+    ...entree,
+    qt_carton: nouveauCartons(entree),
+    ...(regroupes.has(entree.code) ? { vrac_produit: regroupes.get(entree.code) } : {}),
+  });
+  const cartonsRegroupes = new Map(
+    [...regroupes].map(([lot, propre]) => [lot, computeQtCarton(propre, contenance, piecesParCarton)])
+  );
 
   // ----- Aucun lot commence : toute la ligne change d'article -----
   if (lotsGardes.length === 0) {
-    const nouveauDetail = detail?.map((entree) => ({ ...entree, qt_carton: nouveauCartons(entree) })) ?? null;
-    const totalCartons = nouveauDetail ? somme(nouveauDetail.map((entree) => entree.qt_carton)) : computeQtCarton(ligne.vrac_a_fabriquer, contenance, piecesParCarton);
+    const nouveauDetail = detail?.map(avecCartons) ?? null;
+    const totalCartons = nouveauDetail
+      ? somme(nouveauDetail.map((entree) => entree.qt_carton))
+      : computeQtCarton(regroupes.get(codes[0] ?? "") ?? ligne.vrac_a_fabriquer, contenance, piecesParCarton);
     const modification: Record<string, unknown> = { article_id: nouveau.id, produit: nouveau.nom_article, qt_carton: totalCartons };
     if (nouveauDetail) modification.numero_lot_detail = nouveauDetail;
 
@@ -158,7 +180,7 @@ export async function changerArticleLigne(ligneId: number, nouvelArticleId: numb
     if (modificationErreur) return { ok: false, message: modificationErreur.message };
     if ((modifiees ?? []).length !== 1) return { ok: false, message: "La ligne a change entre-temps. Recharge la page." };
 
-    await mettreAJourHistorique(ligne, codes, ancien.id, nouveau, contenance, piecesParCarton);
+    await mettreAJourHistorique(ligne, codes, ancien.id, nouveau, contenance, piecesParCarton, cartonsRegroupes);
     return {
       ok: true,
       message: `${ancien.nom_article} -> ${nouveau.nom_article} (cartons prevus ${ligne.qt_carton ?? "-"} -> ${totalCartons ?? "-"})`,
@@ -176,7 +198,7 @@ export async function changerArticleLigne(ligneId: number, nouvelArticleId: numb
   if (!detail || detail.length !== codes.length || !codes.every((code) => detail.some((entree) => entree.code === code))) {
     return { ok: false, message: "La repartition des lots de cette ligne est incomplete : impossible de separer les lots deja commences des autres." };
   }
-  const detailDeplace = detail.filter((entree) => lotsAChanger.includes(entree.code)).map((entree) => ({ ...entree, qt_carton: nouveauCartons(entree) }));
+  const detailDeplace = detail.filter((entree) => lotsAChanger.includes(entree.code)).map(avecCartons);
   const detailGarde = detail.filter((entree) => lotsGardes.includes(entree.code));
   const cartonsDeplaces = somme(detailDeplace.map((entree) => entree.qt_carton));
   const cartonsAvantDeplaces = somme(detail.filter((entree) => lotsAChanger.includes(entree.code)).map((entree) => entree.qt_carton));
@@ -303,7 +325,7 @@ export async function changerArticleLigne(ligneId: number, nouvelArticleId: numb
   }
 
   // 4) historique du Programme Dispatcher des lots deplaces
-  await mettreAJourHistorique(ligne, lotsAChanger, ancien.id, nouveau, contenance, piecesParCarton);
+  await mettreAJourHistorique(ligne, lotsAChanger, ancien.id, nouveau, contenance, piecesParCarton, cartonsRegroupes);
 
   return {
     ok: true,
@@ -327,22 +349,26 @@ async function mettreAJourHistorique(
   ancienArticleId: number,
   nouveau: ArticleBrut,
   contenance: number,
-  piecesParCarton: number
+  piecesParCarton: number,
+  // code regroupe : les cartons de ce produit (la ligne de PD porte 0 kg ou le total du code, pas sa part)
+  cartonsRegroupes: Map<string, number | null>
 ) {
   if (ligne.groupe_id === null || codes.length === 0) return;
   const { data: historique } = await supabaseServer
     .from("programme_dispatcher_history")
-    .select("id, qt_vrac")
+    .select("id, code, qt_vrac")
     .eq("source_groupe_id", ligne.groupe_id)
     .eq("article_id", ancienArticleId)
     .in("code", codes);
-  for (const ligneHistorique of (historique ?? []) as { id: number; qt_vrac: number | null }[]) {
+  for (const ligneHistorique of (historique ?? []) as { id: number; code: string; qt_vrac: number | null }[]) {
     await supabaseServer
       .from("programme_dispatcher_history")
       .update({
         article_id: nouveau.id,
         produit: nouveau.nom_article,
-        qt_carton: computeQtCarton(ligneHistorique.qt_vrac, contenance, piecesParCarton),
+        qt_carton: cartonsRegroupes.has(ligneHistorique.code)
+          ? cartonsRegroupes.get(ligneHistorique.code)
+          : computeQtCarton(ligneHistorique.qt_vrac, contenance, piecesParCarton),
       })
       .eq("id", ligneHistorique.id);
   }

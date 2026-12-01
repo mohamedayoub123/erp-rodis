@@ -1,5 +1,6 @@
 import { supabaseServer } from "@/lib/supabase-server";
 import { construireDivision, type EntreeDetailLot, type PlanDivision } from "@/lib/diviser-code-vrac-shared";
+import { partsDeLaLigne } from "@/lib/regroupement-lecture";
 
 // Dashboard > Fabrication : DIVISER un code (lot) d'une ligne de programme en 2 - le code d'origine garde une partie du vrac, un NOUVEAU code
 // (choisi par la personne) prend le reste. Ex : AA1 = 3000 kg -> AA1 = 1500 kg + AA9 = 1500 kg (la fabrication se fait sur une machine de
@@ -63,7 +64,12 @@ export async function diviserCodeLigne(ligneId: number, code: string, quantiteNo
   if (articleErreur) return { ok: false, message: articleErreur.message };
   const article = articleData as { contenance: number | null; piece_par_carton: number | null } | null;
 
+  // codes regroupes sur une seule ligne (voir lib/regroupement-shared.ts)
+  const regroupement = await partsDeLaLigne(ligne);
+  if (regroupement.erreur) return { ok: false, message: regroupement.erreur };
+
   const calcul = construireDivision({
+    parts: Object.fromEntries(regroupement.parts),
     codes,
     detail: Array.isArray(ligne.numero_lot_detail) ? ligne.numero_lot_detail : null,
     vracLigne: ligne.vrac_a_fabriquer,

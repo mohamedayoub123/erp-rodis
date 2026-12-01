@@ -8,6 +8,8 @@ import { canDeletePageUser, canWritePageUser, getCurrentStockUser } from "@/lib/
 import { extractTrailingNumber } from "@/lib/article-code-family";
 import { computeQtCarton } from "@/lib/dispatcher-shared";
 import { logAudit } from "@/lib/audit-log";
+import { preparerSuppression, regrouperApresEcriture, renommerAvecLeRegroupement } from "@/lib/regrouper-codes";
+import { partsDeLaLigne } from "@/lib/regroupement-lecture";
 
 // Le code genere au Dispatch (Programme par ligne) reste "en attente"
 // (pending_article_code_updates) jusqu'a ce que le programme soit confirme
@@ -185,6 +187,8 @@ export async function saveProgrammeDispatcherSnapshotAction(formData: FormData) 
     }
 
     await applyPendingArticleCodeUpdates(sourceGroupeIds);
+    // Un meme code sur plusieurs lignes = un seul ordre de fabrication (voir lib/regrouper-codes.ts)
+    await regrouperApresEcriture(sourceGroupeIds, currentUser);
   }
 
   revalidatePath(`/ravitailleur-par-ligne/${zone}`);
@@ -274,6 +278,8 @@ export async function saveAllZonesDispatcherSnapshotAction() {
     }
 
     await applyPendingArticleCodeUpdates(sourceGroupeIds);
+    // Un meme code sur plusieurs lignes = un seul ordre de fabrication (voir lib/regrouper-codes.ts)
+    await regrouperApresEcriture(sourceGroupeIds, currentUser);
   }
 
   revalidatePath("/ravitailleur-par-ligne/tout");
@@ -311,7 +317,7 @@ export async function updateDispatcherLigneAction(id: number, code: string, qtVr
 
   const { data: rowData, error: rowError } = await supabaseServer
     .from("programme_dispatcher_lignes")
-    .select("id, zone, chaine, article_id, groupe_id, code")
+    .select("id, zone, chaine, article_id, groupe_id, code, qt_vrac, qt_carton")
     .eq("id", id)
     .maybeSingle();
 
@@ -326,11 +332,33 @@ export async function updateDispatcherLigneAction(id: number, code: string, qtVr
     article_id: number | null;
     groupe_id: number | null;
     code: string | null;
+    qt_vrac: number | null;
+    qt_carton: number | null;
   };
   const oldCode = (row.code || "").trim();
 
-  let qtCarton: number | null = null;
-  if (row.article_id && qtVrac && qtVrac > 0) {
+  // Quantite inchangee (seul le code change) : les cartons ne se recalculent pas - une ligne dont le vrac est fabrique par une autre (code
+  // regroupe, voir lib/regrouper-codes.ts) est a 0 kg et garde ses cartons
+  const quantiteInchangee = (row.qt_vrac === null ? null : Number(row.qt_vrac)) === qtVrac;
+  // Code regroupe fabrique par cette ligne : kg de vrac fabriques ici pour d'autres produits, qui ne comptent pas dans ses cartons
+  let vracDesAutres = 0;
+  if (!quantiteInchangee && row.article_id && row.groupe_id && oldCode) {
+    const { data: correspondantes } = await supabaseServer
+      .from("programme_lignes")
+      .select("id")
+      .eq("groupe_id", row.groupe_id)
+      .eq("article_id", row.article_id)
+      .eq("zone", row.zone)
+      .eq("chaine", row.chaine);
+    const trouvees = (correspondantes ?? []) as { id: number }[];
+    if (trouvees.length === 1) {
+      const regroupement = await partsDeLaLigne({ id: trouvees[0].id, groupe_id: row.groupe_id });
+      vracDesAutres = regroupement.parts.get(oldCode)?.autres ?? 0;
+    }
+  }
+
+  let qtCarton: number | null = quantiteInchangee ? row.qt_carton : null;
+  if (!quantiteInchangee && row.article_id && qtVrac && qtVrac > 0) {
     const { data: articleData } = await supabaseServer
       .from("articles")
       .select("contenance, piece_par_carton")
@@ -340,7 +368,7 @@ export async function updateDispatcherLigneAction(id: number, code: string, qtVr
     const article = articleData as { contenance: number | null; piece_par_carton: number | null } | null;
 
     if (article?.contenance && article.piece_par_carton) {
-      qtCarton = computeQtCarton(qtVrac, article.contenance, article.piece_par_carton);
+      qtCarton = computeQtCarton(qtVrac > vracDesAutres ? qtVrac - vracDesAutres : qtVrac, article.contenance, article.piece_par_carton);
     }
   }
 
@@ -421,11 +449,30 @@ export async function updateDispatcherLigneAction(id: number, code: string, qtVr
         // (ex: PD47 avec DB0016V/DB0017V/DB0018V) etait entierement ignore
         // ici (voir bug remonte : "PD correct, Dashboard incorrect" apres une
         // correction manuelle de code faite depuis le Ravitailleur).
+        // Code regroupe : code efface = les autres lignes du code reprennent leur vrac ; code change = voir renommerAvecLeRegroupement
+        const cle = { id: ligne.id, groupe_id: row.groupe_id };
+        const apresLeChangement = !trimmedCode
+          ? await preparerSuppression(cle, [oldCode], currentUser)
+          : trimmedCode !== oldCode
+            ? await renommerAvecLeRegroupement(cle, oldCode, trimmedCode)
+            : null;
+        // relue : une ligne qui sort d'un regroupement vient de reprendre son propre vrac
+        const { data: relue } = await supabaseServer.from("programme_lignes").select("numero_lot_detail").eq("id", ligne.id).maybeSingle();
+        const detailActuel = (relue as { numero_lot_detail: typeof existingDetail | null } | null)?.numero_lot_detail ?? existingDetail;
         const newDetail = trimmedCode
-          ? existingDetail.map((entry, i) =>
-              i === matchIndex ? { code: trimmedCode, qt_vrac: qtVrac, qt_carton: qtCarton } : entry
+          ? detailActuel.map((entry, i) =>
+              i !== matchIndex
+                ? entry
+                : quantiteInchangee
+                  ? { ...entry, code: trimmedCode }
+                  : {
+                      code: trimmedCode,
+                      qt_vrac: qtVrac,
+                      qt_carton: qtCarton,
+                      ...(vracDesAutres > 0 && qtVrac !== null && qtVrac > vracDesAutres ? { vrac_produit: qtVrac - vracDesAutres } : {}),
+                    }
             )
-          : existingDetail.filter((_, i) => i !== matchIndex);
+          : detailActuel.filter((_, i) => i !== matchIndex);
         const newNumeroLot = newDetail.map((entry) => entry.code).join(", ") || null;
 
         const { error: syncError } = await supabaseServer
@@ -469,6 +516,7 @@ export async function updateDispatcherLigneAction(id: number, code: string, qtVr
               .eq("code", oldCode),
           ]);
         }
+        await apresLeChangement?.();
       } else if (!oldCode && (dispatcherSiblings?.length ?? 0) === 1) {
         // Ancien code introuvable dans numero_lot_detail (ex: code jamais
         // encore confirme cote PL) - reste sans ambiguite seulement si une

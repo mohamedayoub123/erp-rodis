@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { supabaseServer } from "@/lib/supabase-server";
 import { canDeletePageUser, getCurrentStockUser } from "@/lib/stock-auth";
 import { supprimerToutesTracesProductionPourLigne } from "../../suivi-production/actions";
+import { preparerSuppression } from "@/lib/regrouper-codes";
 
 // Retourne { ok:false, message } au lieu de "throw" - Next reduit le message
 // d'un throw depuis une Server Action au texte generique en production,
@@ -23,6 +24,20 @@ export async function deleteProgrammeLigneRapportAction(
     return { ok: false, message: "Ligne invalide." };
   }
 
+  // code regroupe : le vrac des autres lignes du code est ajuste apres la suppression (lu avant, tant que tout est la)
+  const { data: ligneAvant, error: lectureError } = await supabaseServer
+    .from("programme_lignes")
+    .select("id, groupe_id, numero_lot")
+    .eq("id", ligneId)
+    .maybeSingle();
+  if (lectureError) {
+    return { ok: false, message: lectureError.message };
+  }
+  const ligne = ligneAvant as { id: number; groupe_id: number | null; numero_lot: string | null } | null;
+  const ajusterRegroupement = ligne
+    ? await preparerSuppression(ligne, (ligne.numero_lot || "").split(",").map((code) => code.trim()).filter(Boolean), currentUser)
+    : null;
+
   const { error: cleanupError } = await supprimerToutesTracesProductionPourLigne(ligneId, currentUser);
   if (cleanupError) {
     return { ok: false, message: cleanupError };
@@ -33,6 +48,7 @@ export async function deleteProgrammeLigneRapportAction(
   if (error) {
     return { ok: false, message: error.message };
   }
+  await ajusterRegroupement?.();
 
   revalidatePath("/production/rapport/ecarts");
   revalidatePath("/production/suivi-production");

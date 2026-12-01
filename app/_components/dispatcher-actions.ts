@@ -30,7 +30,7 @@ export async function updateDispatcherLigneAction(id: number, code: string, qtVr
 
   const { data: rowData, error: rowError } = await supabaseServer
     .from("programme_dispatcher_lignes")
-    .select("id, zone, article_id, groupe_id")
+    .select("id, zone, article_id, groupe_id, qt_vrac, qt_carton")
     .eq("id", id)
     .maybeSingle();
 
@@ -38,10 +38,20 @@ export async function updateDispatcherLigneAction(id: number, code: string, qtVr
     throw new Error("Ligne introuvable.");
   }
 
-  const row = rowData as { id: number; zone: string; article_id: number | null; groupe_id: number | null };
+  const row = rowData as {
+    id: number;
+    zone: string;
+    article_id: number | null;
+    groupe_id: number | null;
+    qt_vrac: number | null;
+    qt_carton: number | null;
+  };
 
-  let qtCarton: number | null = null;
-  if (row.article_id && qtVrac && qtVrac > 0) {
+  // Quantite inchangee (seul le code change) : les cartons ne se recalculent pas - une ligne dont le vrac est fabrique par une autre (code
+  // regroupe, voir lib/regrouper-codes.ts) est a 0 kg et garde ses cartons
+  const quantiteInchangee = (row.qt_vrac === null ? null : Number(row.qt_vrac)) === qtVrac;
+  let qtCarton: number | null = quantiteInchangee ? row.qt_carton : null;
+  if (!quantiteInchangee && row.article_id && qtVrac && qtVrac > 0) {
     const { data: articleData } = await supabaseServer
       .from("articles")
       .select("contenance, piece_par_carton")
@@ -107,8 +117,11 @@ export async function updateDispatcherLigneAction(id: number, code: string, qtVr
     // (groupe_id, article_id) est sans ambiguite (une seule ligne
     // programme_lignes ET une seule ligne dispatcher pour ce couple).
     if (lignes.length === 1 && (dispatcherSiblings?.length ?? 0) === 1) {
+      // quantite inchangee : le detail du lot (dont la part d'un code regroupe) est garde, seul son code change
+      const { data: actuelle } = await supabaseServer.from("programme_lignes").select("numero_lot_detail").eq("id", lignes[0].id).maybeSingle();
+      const detail = (actuelle as { numero_lot_detail: Record<string, unknown>[] | null } | null)?.numero_lot_detail ?? [];
       const numeroLotDetail = trimmedCode
-        ? [{ code: trimmedCode, qt_vrac: qtVrac, qt_carton: qtCarton }]
+        ? [quantiteInchangee && detail.length === 1 ? { ...detail[0], code: trimmedCode } : { code: trimmedCode, qt_vrac: qtVrac, qt_carton: qtCarton }]
         : [];
       const { error: syncError } = await supabaseServer
         .from("programme_lignes")

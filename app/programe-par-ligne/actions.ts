@@ -13,6 +13,7 @@ import { fetchCapacitesMachines } from "@/lib/machine-capacite-server";
 import { typeAccepte } from "@/lib/machine-type-produit";
 import { logAudit } from "@/lib/audit-log";
 import { supprimerToutesTracesProductionPourLigne } from "@/app/production/suivi-production/actions";
+import { degrouperProgramme } from "@/lib/regrouper-codes";
 
 type PendingProgrammeRow = {
   zone: string;
@@ -1498,6 +1499,12 @@ export async function dispatchExistingProgrammeLigneGroupAction(
         ok: false,
         message: "Ce programme est deja dispatche - utilise \"Copier\" pour repartir sur un nouveau programme.",
       };
+    }
+
+    // Un code regroupe sur une seule ligne (un seul ordre de fabrication) : chaque produit reprend son vrac avant un nouveau Dispatch
+    const erreurRegroupement = await degrouperProgramme(groupeId);
+    if (erreurRegroupement) {
+      return { ok: false, message: erreurRegroupement };
     }
 
     const { data, error } = await supabaseServer

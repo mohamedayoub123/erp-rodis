@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { canWritePageUser, getCurrentStockUser, getDashboardProductionUser } from "@/lib/stock-auth";
 import { logAudit } from "@/lib/audit-log";
 import { diviserCodeLigne } from "@/lib/diviser-code-vrac";
+import { regrouperApresEcriture } from "@/lib/regrouper-codes";
+import { supabaseServer } from "@/lib/supabase-server";
 import { viderCacheDashboard } from "./dashboard-data";
 
 // Dashboard > Fabrication : diviser un code en 2 (voir lib/diviser-code-vrac.ts). Renvoie {ok, message} : Next.js efface le message d'une Error
@@ -23,6 +25,9 @@ export async function diviserCodeVracAction(ligneId: number, code: string, quant
 
     const resultat = await diviserCodeLigne(ligneId, code, quantiteNouveau, nouveauCode);
     if (!resultat.ok) return resultat;
+    // Le vrac deplace peut tomber sur un code fabrique par une autre ligne : il rejoint son ordre de fabrication
+    const programme = await supabaseServer.from("programme_lignes").select("groupe_id").eq("id", ligneId).maybeSingle();
+    await regrouperApresEcriture([(programme.data as { groupe_id: number | null } | null)?.groupe_id ?? null], utilisateur);
 
     await logAudit({
       utilisateur,

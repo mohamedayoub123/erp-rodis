@@ -21,6 +21,8 @@ export type ProduitDuCode = {
   cartons: number | null;
   contenance: number | null;
   piecesParCarton: number | null;
+  // code regroupe : la part de vrac de CE produit, quand elle est notee (voir lib/regroupement-shared.ts)
+  part?: number | null;
 };
 
 // Choix pour un AUTRE produit du meme code : regroupe = son vrac est compte dans la ligne modifiee ; cartons = ses cartons prevus
@@ -28,7 +30,8 @@ export type ChoixAutre = { regroupe: boolean; cartons?: number | null };
 
 export type DemandeQuantite = { total: unknown; autres?: Record<number, ChoixAutre> };
 
-export type QuantiteLigne = { ligneId: number; produit: string; vrac: number | null; cartons: number | null };
+// part : voir NouvellesQuantites (lib/regroupement-shared.ts) - undefined = inchangee, null = enlevee
+export type QuantiteLigne = { ligneId: number; produit: string; vrac: number | null; cartons: number | null; part?: number | null };
 
 export type PlanQuantite = {
   // la ligne modifiee d'abord, puis les autres lignes qui changent
@@ -91,9 +94,13 @@ export function calculerQuantites(
       return { ok: false, message: `${autre.produit} : ecris un nombre entier de cartons.` };
     }
 
+    // la part notee au regroupement reste la bonne tant que ses cartons ne changent pas ; sinon elle se calcule sur les cartons
+    const partGardee = etaitRegroupe && autre.part !== null && autre.part !== undefined && cartons === autre.cartons ? autre.part : null;
+
     let vrac = autre.vrac;
+    let part: number | null | undefined;
     if (regroupe) {
-      const kg = kgDesCartons(autre, cartons);
+      const kg = partGardee ?? kgDesCartons(autre, cartons);
       if (kg === null) {
         return {
           ok: false,
@@ -103,20 +110,22 @@ export function calculerQuantites(
       kgAutres += kg;
       regroupes.push(`${autre.produit} ${texteKg(kg)}`);
       vrac = 0;
+      part = kg;
     } else if (etaitRegroupe) {
-      // on lui rend son propre vrac, d'apres ses cartons
-      const kg = kgDesCartons(autre, cartons);
+      // on lui rend son propre vrac (sa part notee, sinon d'apres ses cartons)
+      const kg = partGardee ?? kgDesCartons(autre, cartons);
       if (kg === null || kg <= 0) {
         return { ok: false, message: `${autre.produit} : impossible de calculer son vrac (cartons, contenance ou pieces par carton manquants).` };
       }
       vrac = kg;
+      part = null;
     }
     // un produit non regroupe qui garde son vrac ne change pas, quels que soient les cartons saisis
     const cartonsApres = regroupe || etaitRegroupe ? cartons : autre.cartons;
     if (vrac !== autre.vrac || cartonsApres !== autre.cartons) {
       changements.push({
         avant: { ligneId: autre.ligneId, produit: autre.produit, vrac: autre.vrac, cartons: autre.cartons },
-        apres: { ligneId: autre.ligneId, produit: autre.produit, vrac, cartons: cartonsApres },
+        apres: { ligneId: autre.ligneId, produit: autre.produit, vrac, cartons: cartonsApres, part },
       });
     }
   }
@@ -144,10 +153,13 @@ export function calculerQuantites(
     };
   }
 
-  if (total !== ligne.vrac || cartonsLigne !== ligne.cartons) {
+  // la ligne modifiee note sa propre part tant qu'elle fabrique pour d'autres produits ; sinon la part disparait
+  const part = regroupes.length > 0 ? kgLigne : null;
+  const partChange = part !== (ligne.part ?? null) && (regroupes.length > 0 || (ligne.part ?? null) !== null);
+  if (total !== ligne.vrac || cartonsLigne !== ligne.cartons || (changements.length > 0 && partChange)) {
     changements.unshift({
       avant: { ligneId: ligne.ligneId, produit: ligne.produit, vrac: ligne.vrac, cartons: ligne.cartons },
-      apres: { ligneId: ligne.ligneId, produit: ligne.produit, vrac: total, cartons: cartonsLigne },
+      apres: { ligneId: ligne.ligneId, produit: ligne.produit, vrac: total, cartons: cartonsLigne, part },
     });
   }
 

@@ -1,7 +1,14 @@
 import { supabaseServer } from "@/lib/supabase-server";
 import { lignesDispatcherDuCode } from "@/lib/diviser-code-vrac";
-import type { EntreeDetailLot } from "@/lib/diviser-code-vrac-shared";
 import { arrondi2, calculerQuantites, type DemandeQuantite, type ProduitDuCode, type QuantiteLigne } from "@/lib/quantite-vrac-shared";
+import {
+  codesDeLaLigne as codesDe,
+  modificationDeLaLigne,
+  produitDuCode,
+  quantitesDuCode,
+  type ArticleRegroupement,
+  type LigneProgramme,
+} from "@/lib/regroupement-shared";
 
 // Dashboard > Fabrication : changer le vrac prevu d'un code sur une ligne de programme, les cartons suivent (calcul : lib/quantite-vrac-shared.ts).
 //
@@ -12,20 +19,7 @@ import { arrondi2, calculerQuantites, type DemandeQuantite, type ProduitDuCode, 
 // Refuse quand une ligne qui doit changer a deja un Besoin valide (salle de pesage ou de conditionnement) ou une Fin programme, ou quand on veut
 // enlever le vrac d'une ligne qui a deja de la Fabrication saisie.
 
-type LigneBrute = Record<string, unknown> & {
-  id: number;
-  groupe_id: number | null;
-  date_jour: string | null;
-  article_id: number | null;
-  produit: string | null;
-  numero_lot: string | null;
-  numero_lot_detail: EntreeDetailLot[] | null;
-  vrac_a_fabriquer: number | null;
-  qt_carton: number | null;
-  programme_termine: boolean | null;
-};
-
-type ArticleBrut = { id: number; nom_article: string | null; contenance: number | null; piece_par_carton: number | null; vrac_article_id: number | null };
+type LigneBrute = LigneProgramme & { programme_termine: boolean | null };
 
 export type SaisiesDuCode = { vracKg: number; cartons: number };
 
@@ -41,20 +35,6 @@ export type ContexteQuantite =
       brutes: Map<number, LigneBrute>;
     }
   | { ok: false; message: string };
-
-const codesDe = (ligne: Pick<LigneBrute, "numero_lot">) => (ligne.numero_lot || "").split(",").map((c) => c.trim()).filter(Boolean);
-const nombreOuNull = (valeur: unknown) => (valeur === null || valeur === undefined ? null : Number(valeur));
-
-// Les quantites d'UN code sur une ligne, comme le Dashboard les affiche : une ligne a un seul code = les quantites de la ligne ; une ligne a
-// plusieurs codes = le detail (null = repartition incomplete, la ligne ne se modifie pas)
-function quantitesDuCode(ligne: LigneBrute, code: string): { vrac: number | null; cartons: number | null } | null {
-  const codes = codesDe(ligne);
-  if (codes.length <= 1) return { vrac: nombreOuNull(ligne.vrac_a_fabriquer), cartons: nombreOuNull(ligne.qt_carton) };
-  const detail = ligne.numero_lot_detail;
-  if (!Array.isArray(detail) || detail.length !== codes.length || !codes.every((lot) => detail.some((entree) => entree.code === lot))) return null;
-  const entree = detail.find((e) => e.code === code)!;
-  return { vrac: nombreOuNull(entree.qt_vrac), cartons: nombreOuNull(entree.qt_carton) };
-}
 
 export async function lireContexteQuantite(ligneId: number, codeSaisi: string): Promise<ContexteQuantite> {
   const code = String(codeSaisi ?? "").trim();
@@ -89,7 +69,7 @@ export async function lireContexteQuantite(ligneId: number, codeSaisi: string): 
     ? await supabaseServer.from("articles").select("id, nom_article, contenance, piece_par_carton, vrac_article_id").in("id", articleIds)
     : { data: [], error: null };
   if (articlesErreur) return { ok: false, message: articlesErreur.message };
-  const articles = new Map(((articlesData ?? []) as ArticleBrut[]).map((a) => [a.id, a]));
+  const articles = new Map(((articlesData ?? []) as ArticleRegroupement[]).map((a) => [a.id, a]));
   const vracDe = (l: LigneBrute) => (l.article_id === null ? null : (articles.get(l.article_id)?.vrac_article_id ?? null));
   // seulement les produits du MEME vrac
   const autresLignes = candidates.filter((autre) => vracDe(ligne) === null || vracDe(autre) === vracDe(ligne));
@@ -126,18 +106,7 @@ export async function lireContexteQuantite(ligneId: number, codeSaisi: string): 
     }
   }
 
-  const produit = (l: LigneBrute): ProduitDuCode => {
-    const article = l.article_id === null ? undefined : articles.get(l.article_id);
-    const quantites = quantitesDuCode(l, code)!;
-    return {
-      ligneId: l.id,
-      produit: l.produit || article?.nom_article || `ligne ${l.id}`,
-      vrac: quantites.vrac,
-      cartons: quantites.cartons,
-      contenance: nombreOuNull(article?.contenance),
-      piecesParCarton: nombreOuNull(article?.piece_par_carton),
-    };
-  };
+  const produit = (l: LigneBrute): ProduitDuCode => produitDuCode(l, code, l.article_id === null ? undefined : articles.get(l.article_id))!;
 
   return {
     ok: true,
@@ -147,23 +116,6 @@ export async function lireContexteQuantite(ligneId: number, codeSaisi: string): 
     bloques,
     saisies,
     brutes: new Map(toutes.map((l) => [l.id, l])),
-  };
-}
-
-// Les nouvelles valeurs de la ligne de programme quand les quantites d'un code changent
-export function modificationDeLaLigne(ligne: LigneBrute, code: string, quantites: { vrac: number | null; cartons: number | null }) {
-  const codes = codesDe(ligne);
-  const entree: EntreeDetailLot = { code, qt_vrac: quantites.vrac, qt_carton: quantites.cartons };
-  const detail = Array.isArray(ligne.numero_lot_detail) ? ligne.numero_lot_detail.map((e) => (e.code === code ? { ...e, ...entree } : e)) : null;
-  if (codes.length <= 1) {
-    return { vrac_a_fabriquer: quantites.vrac, qt_carton: quantites.cartons, ...(detail ? { numero_lot_detail: detail } : {}) };
-  }
-  const lots = detail!;
-  const total = (valeurs: (number | null)[]) => arrondi2(valeurs.reduce<number>((somme, v) => somme + Number(v ?? 0), 0));
-  return {
-    numero_lot_detail: lots,
-    vrac_a_fabriquer: lots.every((e) => e.qt_vrac === null) ? null : total(lots.map((e) => e.qt_vrac)),
-    qt_carton: lots.every((e) => e.qt_carton !== null && e.qt_carton !== undefined) ? total(lots.map((e) => e.qt_carton)) : ligne.qt_carton,
   };
 }
 

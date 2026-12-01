@@ -6,6 +6,7 @@ import { supabaseServer } from "@/lib/supabase-server";
 import { canDeletePageUser, canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
 import { extractTrailingNumber } from "@/lib/article-code-family";
 import { logAudit } from "@/lib/audit-log";
+import { regrouperApresEcriture } from "@/lib/regrouper-codes";
 
 // Le groupe_id est desormais un vrai groupe_id programme_lignes (positif,
 // voir syncProgrammeLignesMirror dans app/production/programme/actions.ts),
@@ -185,6 +186,8 @@ export async function saveProgrammeDispatchByGroupAction(formData: FormData) {
   }
 
   await applyPendingArticleCodeUpdates([groupeId]);
+  // Un meme code sur plusieurs lignes = un seul ordre de fabrication (voir lib/regrouper-codes.ts)
+  await regrouperApresEcriture([groupeId], currentUser);
 
   revalidatePath(`/production/programme/${numeroProgramme}/dispatch`);
   revalidatePath("/historique-programme-dispatcher");

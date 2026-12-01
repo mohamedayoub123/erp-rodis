@@ -5,7 +5,8 @@ import { computeQtCarton } from "@/lib/dispatcher-shared";
 // est DEJA sur la ligne, la quantite s'AJOUTE sur lui (AA1 3000 + AA2 1500, deplacer 500 : AA1 2500 + AA2 2000).
 // Fonctions pures (aucun acces base) : partagees entre le serveur (lib/diviser-code-vrac.ts) et le bouton du Dashboard.
 
-export type EntreeDetailLot = { code: string; qt_vrac: number | null; qt_carton: number | null };
+// vrac_produit : code regroupe sur une seule ligne (voir lib/regroupement-shared.ts) = la part de vrac de CE produit
+export type EntreeDetailLot = { code: string; qt_vrac: number | null; qt_carton: number | null; vrac_produit?: number | null };
 
 export const LONGUEUR_MAX_CODE = 40;
 
@@ -73,6 +74,8 @@ export function construireDivision(args: {
   quantiteNouveau: unknown;
   contenance: number | null;
   piecesParCarton: number | null;
+  // codes regroupes (voir lib/regroupement-shared.ts) : par code, la part de CE produit et les kg que la ligne fabrique pour d'autres produits
+  parts?: Record<string, { propre: number | null; autres: number }>;
 }): { ok: true; plan: PlanDivision } | { ok: false; message: string } {
   const { codes, detail, code } = args;
   if (!codes.includes(code)) return { ok: false, message: "Ce code n'existe plus sur cette ligne. Recharge la page." };
@@ -106,8 +109,18 @@ export function construireDivision(args: {
   if (!quantites.ok) return quantites;
   const { quantiteNouveau, quantiteGardee } = quantites;
 
+  // Code qui fabrique aussi pour d'autres produits : leur vrac reste sur le code d'origine, les cartons de cette ligne ne comptent que sa part
+  const autres = Number(args.parts?.[code]?.autres ?? 0);
+  if (autres > 0 && quantiteGardee <= autres) {
+    return {
+      ok: false,
+      message: `${code} fabrique aussi ${arrondi2(autres)} kg pour d'autres produits : il doit garder plus de ${arrondi2(autres)} kg (deplace moins de ${arrondi2(vracAvant - autres)} kg).`,
+    };
+  }
+  const propreGarde = arrondi2(quantiteGardee - autres);
+
   // Cartons de chaque morceau ; sans contenance / pieces par carton dans la fiche article : repartition au prorata des cartons d'origine
-  let cartonsGardes = computeQtCarton(quantiteGardee, args.contenance, args.piecesParCarton);
+  let cartonsGardes = computeQtCarton(propreGarde, args.contenance, args.piecesParCarton);
   let cartonsNouveau = computeQtCarton(quantiteNouveau, args.contenance, args.piecesParCarton);
   if (cartonsGardes === null || cartonsNouveau === null) {
     const cartonsAvantCode = entree.qt_carton;
@@ -115,21 +128,28 @@ export function construireDivision(args: {
       cartonsGardes = null;
       cartonsNouveau = null;
     } else {
-      cartonsGardes = Math.round((Number(cartonsAvantCode) * quantiteGardee) / vracAvant);
+      cartonsGardes = Math.round((Number(cartonsAvantCode) * propreGarde) / arrondi2(vracAvant - autres));
       cartonsNouveau = Number(cartonsAvantCode) - cartonsGardes;
     }
   }
 
-  const gardee: EntreeDetailLot = { code, qt_vrac: quantiteGardee, qt_carton: cartonsGardes };
+  const gardee: EntreeDetailLot = { code, qt_vrac: quantiteGardee, qt_carton: cartonsGardes, ...(autres > 0 ? { vrac_produit: propreGarde } : {}) };
   const ajoutSur = existant ? base.find((e) => e.code === existant)! : null;
   let nouvelle: EntreeDetailLot = { code: nouveauCode, qt_vrac: quantiteNouveau, qt_carton: cartonsNouveau };
   if (ajoutSur) {
     const total = arrondi2(Number(ajoutSur.qt_vrac ?? 0) + quantiteNouveau);
-    // cartons recalcules sur le total ; sans contenance / pieces par carton : ses cartons + les cartons retires au code d'origine
+    // le code qui recoit est-il regroupe (il fabrique pour d'autres, ou il est fabrique par une autre ligne) ? Ses cartons ne comptent que sa part
+    const cible = args.parts?.[ajoutSur.code];
+    const regroupee =
+      cible !== undefined &&
+      cible.propre !== null &&
+      (cible.autres > 0 || (ajoutSur.vrac_produit ?? null) !== null || (Number(ajoutSur.qt_vrac ?? 0) === 0 && Number(ajoutSur.qt_carton ?? 0) > 0));
+    const propre = regroupee ? arrondi2(Number(cible.propre) + quantiteNouveau) : total;
+    // cartons recalcules ; sans contenance / pieces par carton : ses cartons + les cartons retires au code d'origine
     const cartonsTotal =
-      computeQtCarton(total, args.contenance, args.piecesParCarton) ??
+      computeQtCarton(propre, args.contenance, args.piecesParCarton) ??
       (cartonsNouveau === null || ajoutSur.qt_carton === null || ajoutSur.qt_carton === undefined ? null : Number(ajoutSur.qt_carton) + cartonsNouveau);
-    nouvelle = { code: ajoutSur.code, qt_vrac: total, qt_carton: cartonsTotal };
+    nouvelle = { code: ajoutSur.code, qt_vrac: total, qt_carton: cartonsTotal, ...(regroupee ? { vrac_produit: propre } : {}) };
   }
   const detailApres = ajoutSur
     ? base.map((lot) => (lot.code === code ? gardee : lot.code === ajoutSur.code ? nouvelle : lot))

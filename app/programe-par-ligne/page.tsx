@@ -13,6 +13,8 @@ import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { fetchMachinesConditionnement } from "@/lib/machines-conditionnement";
 import { fetchCapacitesMachines } from "@/lib/machine-capacite-server";
+import { lireVracDOrigine } from "@/lib/regroupement-lecture";
+import type { LigneProgramme } from "@/lib/regroupement-shared";
 
 // Remplace l'ancienne liste fixe (lib/zone-chaine-list.ts, copiee d'un
 // Excel) par les vraies machines Conditionnement - chaque ligne de la
@@ -131,12 +133,28 @@ async function fetchPrefillLignes(groupeId: number): Promise<PrefillLigne[]> {
   const { data } = await supabaseServer
     .from("programme_lignes")
     .select(
-      "zone, chaine, article_id, produit, type_article, qt_carton, vrac_a_fabriquer, plateforme, programe, remarque, machine_fabrication_id"
+      "id, groupe_id, date_jour, numero_lot, numero_lot_detail, zone, chaine, article_id, produit, type_article, qt_carton, vrac_a_fabriquer, plateforme, programe, remarque, machine_fabrication_id"
     )
     .or(`groupe_id.eq.${groupeId},and(groupe_id.is.null,id.eq.${groupeId})`)
     .order("id", { ascending: true });
 
-  return (data ?? []) as PrefillLigne[];
+  const lignes = (data ?? []) as (PrefillLigne & LigneProgramme)[];
+  // Un code regroupe sur une seule ligne (un seul ordre de fabrication) : la copie reprend le vrac propre a chaque produit
+  const vracDOrigine = await lireVracDOrigine(lignes);
+
+  return lignes.map((ligne) => ({
+    zone: ligne.zone,
+    chaine: ligne.chaine,
+    article_id: ligne.article_id,
+    produit: ligne.produit,
+    type_article: ligne.type_article,
+    qt_carton: ligne.qt_carton,
+    vrac_a_fabriquer: vracDOrigine.get(ligne.id) ?? ligne.vrac_a_fabriquer,
+    plateforme: ligne.plateforme,
+    programe: ligne.programe,
+    remarque: ligne.remarque,
+    machine_fabrication_id: ligne.machine_fabrication_id,
+  }));
 }
 
 type SearchParams = Promise<{ groupe_id?: string }>;

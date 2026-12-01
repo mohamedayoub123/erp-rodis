@@ -15,6 +15,7 @@ import {
   TABLES_SAISIES_DU_CODE,
   type ResultatRenommage,
 } from "@/lib/renommer-code-ligne";
+import { preparerRenommageDUneLigne, preparerSuppression, regrouperApresEcriture } from "@/lib/regrouper-codes";
 import { supprimerToutesTracesProductionPourLigne } from "../suivi-production/actions";
 import { lireQuantitesParCode, SEUIL_FIN_PROGRAMME_CARTONS, type LigneQuantites } from "./dashboard/quantites-fin-programme";
 
@@ -59,6 +60,8 @@ async function supprimerUnCodeDeLaLigne(
     saisies[table] = (data ?? []) as Record<string, unknown>[];
   }
 
+  // code regroupe : le vrac des autres lignes du code est ajuste apres la suppression (lu avant, tant que tout est la)
+  const ajusterRegroupement = await preparerSuppression({ id: ligneId, groupe_id: Number(ligneAvant.groupe_id) || null }, [code], currentUser);
   const { error: cleanupError } = await supprimerToutesTracesProductionPourLigne(ligneId, currentUser, code);
   if (cleanupError) return { ok: false, message: cleanupError };
   const { error: codeVracError } = await supabaseServer
@@ -102,6 +105,7 @@ async function supprimerUnCodeDeLaLigne(
 
   const { error: ligneError } = await supabaseServer.from("programme_lignes").update(modifications).eq("id", ligneId);
   if (ligneError) return { ok: false, message: ligneError.message };
+  await ajusterRegroupement();
 
   revalidateSuiviPages();
   return { ok: true };
@@ -163,6 +167,14 @@ export async function deleteProgrammeLigneDashboardAction(
     }
   }
 
+  const ajusterRegroupement = ligneAvant
+    ? await preparerSuppression(
+        { id: ligneId, groupe_id: (ligneAvant as { groupe_id: number | null }).groupe_id },
+        codesDeLaLigne(ligneAvant as Record<string, unknown>),
+        currentUser
+      )
+    : null;
+
   const { error: cleanupError } = await supprimerToutesTracesProductionPourLigne(ligneId, currentUser);
   if (cleanupError) {
     return { ok: false, message: cleanupError };
@@ -173,6 +185,7 @@ export async function deleteProgrammeLigneDashboardAction(
   if (error) {
     return { ok: false, message: error.message };
   }
+  await ajusterRegroupement?.();
 
   if (ligneAvant) {
     await logAudit({
@@ -952,6 +965,8 @@ export async function cascadeRenameProductionCode(
       : Promise.resolve({ error: null }),
   ]);
 
+  await regrouperApresEcriture(groupeIds);
+
   revalidateSuiviPages();
   return { renamed: true };
 }
@@ -992,16 +1007,39 @@ export async function renameLotCodeAction(formData: FormData): Promise<ResultatR
   }
 
   const uneSeuleLigne = autres.length > 0 && portee === "ligne";
-  let avertissements: string[] = [];
+  const avertissements: string[] = [];
+  // code regroupe : les lignes que celle-ci fabrique changent de code avec elle
+  let suiveuses: typeof lignes = [];
   if (uneSeuleLigne) {
-    const resultat = await renommerCodeSurUneLigne(ligne, oldCode, newCode, autres);
-    if (resultat.erreur) return { erreur: resultat.erreur };
-    avertissements = resultat.avertissements;
+    const regroupement = await preparerRenommageDUneLigne(ligne, oldCode);
+    if (regroupement.erreur) return { erreur: regroupement.erreur };
+    // relues : une ligne qui sort d'un regroupement vient de reprendre son propre vrac
+    const relecture = await lignesAvecLeCode(oldCode);
+    if (relecture.erreur) return { erreur: relecture.erreur };
+    const aJour = relecture.lignes.find((autre) => autre.id === ligneId);
+    if (!aJour) return { erreur: "La ligne a change entre-temps. Recharge la page." };
+    suiveuses = relecture.lignes.filter((autre) => regroupement.suiveuses.includes(autre.id));
+    const gardent = relecture.lignes.filter((autre) => autre.id !== ligneId && !regroupement.suiveuses.includes(autre.id));
+    const aRenommer = [aJour, ...suiveuses];
+    for (const [rang, cible] of aRenommer.entries()) {
+      const resultat = await renommerCodeSurUneLigne(cible, oldCode, newCode, [...aRenommer.slice(rang + 1), ...gardent]);
+      if (resultat.erreur) {
+        if (rang === 0) {
+          // rien n'a ete renomme : une ligne sortie du regroupement juste avant le rejoint
+          await regrouperApresEcriture([ligne.groupe_id], currentUser);
+          return { erreur: resultat.erreur };
+        }
+        avertissements.push(`${decrireLigne(cible)} garde ${oldCode} : ${resultat.erreur}`);
+        continue;
+      }
+      avertissements.push(...resultat.avertissements);
+    }
+    await regrouperApresEcriture([ligne.groupe_id], currentUser);
   } else {
     await cascadeRenameProductionCode(oldCode, newCode);
   }
 
-  const changees = uneSeuleLigne ? [ligne] : lignes;
+  const changees = uneSeuleLigne ? [ligne, ...suiveuses] : lignes;
   await logAudit({
     utilisateur: currentUser,
     module: "ProgrammeLignes",
@@ -1010,7 +1048,9 @@ export async function renameLotCodeAction(formData: FormData): Promise<ResultatR
     resume:
       `Code ${oldCode} renomme en ${newCode} depuis le Dashboard : ` +
       (uneSeuleLigne
-        ? `la ligne ${decrireLigne(ligne)} seulement ; ${autres.length} autre(s) ligne(s) gardent ${oldCode}`
+        ? `la ligne ${decrireLigne(ligne)} seulement${
+            suiveuses.length > 0 ? ` et ${suiveuses.length} ligne(s) qu'elle fabrique` : ""
+          } ; ${autres.length - suiveuses.length} autre(s) ligne(s) gardent ${oldCode}`
         : `${lignes.length} ligne(s)`) +
       (avertissements.length > 0 ? ` ; ${avertissements.join(" ; ")}` : ""),
     avant: { code: oldCode, lignes: changees.map((autre) => autre.id) },
