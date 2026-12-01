@@ -66,6 +66,8 @@ type BcLigneRow = {
   n_doss_erp: string | null;
   quantite: number | null;
   statut: string | null;
+  // date de la commande (BC)
+  date_jour: string | null;
 };
 
 type ImportEvenementRow = {
@@ -84,6 +86,7 @@ type DossierStatutRow = {
 
 type BcRef = {
   code: string;
+  date: string | null;
   nDoss4d: string | null;
   nDossErp: string | null;
   quantite: number;
@@ -128,7 +131,7 @@ async function fetchAllBcLignes() {
   while (true) {
     const { data, error } = await supabaseServer
       .from("bons_commande_matiere_premiere")
-      .select("id, article_id, code, n_doss_4d, n_doss_erp, quantite, statut")
+      .select("id, article_id, code, n_doss_4d, n_doss_erp, quantite, statut, date_jour")
       .order("id", { ascending: true })
       .range(from, from + pageSize - 1);
 
@@ -375,6 +378,7 @@ export default async function StockAlerteMpPage({
     const list = bcRefsByArticle.get(ligne.article_id) ?? [];
     list.push({
       code: ligne.code,
+      date: ligne.date_jour,
       nDoss4d: ligne.n_doss_4d,
       nDossErp: ligne.n_doss_erp,
       // Reste a recevoir, pas la quantite commandee brute (voir Statistique
@@ -512,7 +516,7 @@ export default async function StockAlerteMpPage({
       { titre: "Total entree (12 mois)", largeur: 15, style: vertEntree },
       { titre: "Total entree (3 mois)", largeur: 15, style: vertEntree },
       { titre: "Stock alert", largeur: 12, style: gris },
-      { titre: "Commande (BC)", largeur: 54 },
+      { titre: "Commande (BC)", largeur: 74 },
       { titre: "Import", largeur: 62 },
       { titre: "Average consommation 12 mois", largeur: 17, style: gris },
       { titre: "Utilisation produit", largeur: 30, style: gris },
@@ -539,7 +543,7 @@ export default async function StockAlerteMpPage({
         {
           details: alerte.bcRefs.map((ref) => ({
             code: ref.code,
-            reste: ` - Qte commandee: ${ref.quantite} - 4D: ${ref.nDoss4d || "-"} / ERP: ${ref.nDossErp || "-"}`,
+            reste: ` - Date BC: ${ref.date ? formatDate(ref.date) : "-"} - Qte commandee: ${ref.quantite} - 4D: ${ref.nDoss4d || "-"} / ERP: ${ref.nDossErp || "-"}`,
           })),
         },
         {
@@ -749,8 +753,8 @@ export default async function StockAlerteMpPage({
                                 >
                                   {ref.code}
                                 </Link>{" "}
-                                - Qte commandee: {formatNumber(ref.quantite)} - 4D: {ref.nDoss4d || "-"} / ERP:{" "}
-                                {ref.nDossErp || "-"}
+                                - <span className="whitespace-nowrap font-semibold">Date BC: {ref.date ? formatDate(ref.date) : "-"}</span> - Qte
+                                commandee: {formatNumber(ref.quantite)} - 4D: {ref.nDoss4d || "-"} / ERP: {ref.nDossErp || "-"}
                               </li>
                             ))}
                           </ul>
