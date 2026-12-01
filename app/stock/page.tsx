@@ -10,13 +10,17 @@ import { RefreshButton } from "@/app/_components/refresh-button";
 import { formatDate, formatDateTime } from "@/lib/format-date";
 import { SearchableFilterInput } from "@/app/_components/searchable-filter-input";
 import { EditLotForm } from "./edit-lot-form";
+import { NOMS_CLIENT_MAX, chercherClientStock, fetchNomsClientsCommandes, motifSortieClient } from "@/lib/stock-client";
 
 const PAGE_SIZE = 200;
+// avec un client, la fonction de la base rend toutes ses lignes : le client puis la page sont choisis ensuite
+const TOUTES_LES_LIGNES = 1000000;
 
 type SearchParams = Promise<{
   page?: string;
   article_q?: string;
   code_q?: string;
+  client_q?: string;
   chambre?: string;
   pays?: string;
   date_from?: string;
@@ -184,6 +188,7 @@ export default async function StockPage({
   const canWriteMouvements = canWriteMouvementsEntree || canWriteMouvementsSortie;
   const articleQ = (params.article_q || "").trim();
   const codeQ = (params.code_q || "").trim();
+  const clientQ = (params.client_q || "").trim();
   const chambre = (params.chambre || "").trim();
   const pays = (params.pays || "").trim();
   const dateFrom = (params.date_from || "").trim();
@@ -195,28 +200,53 @@ export default async function StockPage({
   const currentPage = Math.max(1, Number(params.page || "1") || 1);
   const from = (currentPage - 1) * PAGE_SIZE;
 
-  const [{ data: rowsData, error }, { data: articleSuggestionsData }, { data: yearsData }] = await Promise.all([
-    supabaseServer.rpc("stock_pf_display_rows", {
-      p_article_q: articleQ || null,
-      p_code_q: codeQ || null,
-      p_chambre_q: chambre || null,
-      p_pays_q: pays || null,
-      p_date_from: dateFrom || null,
-      p_date_to: dateTo || null,
-      p_month_from: monthFrom || null,
-      p_month_to: monthTo || null,
-      p_year: selectedYear || null,
-      p_hide_zero: hideZeroStock,
-      p_limit: PAGE_SIZE,
-      p_offset: from,
-    }),
-    supabaseServer
-      .from("articles")
-      .select("id, nom_article")
-      .order("nom_article", { ascending: true })
-      .limit(5000),
-    supabaseServer.rpc("stock_pf_available_years"),
-  ]);
+  const filtresStock = {
+    p_article_q: articleQ || null,
+    p_code_q: codeQ || null,
+    p_chambre_q: chambre || null,
+    p_pays_q: pays || null,
+    p_date_from: dateFrom || null,
+    p_date_to: dateTo || null,
+    p_month_from: monthFrom || null,
+    p_month_to: monthTo || null,
+    p_year: selectedYear || null,
+    p_hide_zero: hideZeroStock,
+  };
+
+  // Sans client : la page demandee, comme toujours. Avec un client : ses SORTIES seulement, filtrees sur le resultat de la meme fonction (les
+  // colonnes "Stock code" et "Stock article" restent calculees sur tout le stock). Une panne ou un nom trop vague n'affiche aucune ligne,
+  // jamais le stock de tout le monde.
+  async function lireLignes() {
+    if (!clientQ) {
+      const { data, error } = await supabaseServer.rpc("stock_pf_display_rows", { ...filtresStock, p_limit: PAGE_SIZE, p_offset: from });
+      return { data, error, count: null as number | null, noms: [] as string[] };
+    }
+    const { noms, error: erreurClient } = await chercherClientStock(clientQ);
+    if (erreurClient) return { data: null, error: { message: erreurClient }, count: 0, noms };
+    if (noms.length === 0 || noms.length > NOMS_CLIENT_MAX) return { data: null, error: null, count: 0, noms };
+    const { data, error, count } = await supabaseServer
+      .rpc("stock_pf_display_rows", { ...filtresStock, p_limit: TOUTES_LES_LIGNES, p_offset: 0 }, { count: "exact" })
+      .eq("mouvement_type", "sortie")
+      .filter("note", "imatch", motifSortieClient(noms))
+      .order("date_jour", { ascending: false, nullsFirst: false })
+      .order("id", { ascending: false })
+      .range(from, from + PAGE_SIZE - 1);
+    // page au-dela de la derniere (filtre garde en memoire) : aucune ligne, comme sans client, et pas un message d'erreur
+    if (error?.code === "PGRST103") return { data: null, error: null, count: 0, noms };
+    return { data, error, count, noms };
+  }
+
+  const [{ data: rowsData, error, count: countClient, noms: nomsClient }, { data: articleSuggestionsData }, { data: yearsData }, clientSuggestions] =
+    await Promise.all([
+      lireLignes(),
+      supabaseServer
+        .from("articles")
+        .select("id, nom_article")
+        .order("nom_article", { ascending: true })
+        .limit(5000),
+      supabaseServer.rpc("stock_pf_available_years"),
+      fetchNomsClientsCommandes(),
+    ]);
 
   const pagedRows: DisplayStockRow[] = ((rowsData as Omit<DisplayStockRow, keyof ReturnType<typeof parseLatestSortieMeta>>[] | null) ?? []).map(
     (row) => ({
@@ -233,11 +263,13 @@ export default async function StockPage({
     );
   const articleOptions = [...new Set(articleSuggestions)].map((label, index) => ({ id: index, label }));
   const availableYears = ((yearsData as { year: number }[] | null) ?? []).map((row) => row.year);
+  const clientOptions = clientSuggestions.map((label, index) => ({ id: index, label }));
 
-  const totalRows = pagedRows[0]?.total_rows ?? 0;
+  // avec un client, les totaux de la fonction portent sur tout le stock : ils sont refaits sur les lignes affichees
+  const totalRows = clientQ ? (countClient ?? 0) : (pagedRows[0]?.total_rows ?? 0);
   const totalPages = Math.max(1, Math.ceil(totalRows / PAGE_SIZE));
-  const totalEntree = pagedRows[0]?.total_entree_visible ?? 0;
-  const totalSortie = pagedRows[0]?.total_sortie_visible ?? 0;
+  const totalEntree = clientQ ? 0 : (pagedRows[0]?.total_entree_visible ?? 0);
+  const totalSortie = clientQ ? pagedRows.reduce((sum, row) => sum + Number(row.qte_sortie), 0) : (pagedRows[0]?.total_sortie_visible ?? 0);
 
   // Stock article visible : pour chaque article distinct present sur cette
   // page, on garde son solde le plus recent (les lignes arrivent deja
@@ -256,6 +288,7 @@ export default async function StockPage({
     const search = new URLSearchParams();
     if (articleQ) search.set("article_q", articleQ);
     if (codeQ) search.set("code_q", codeQ);
+    if (clientQ) search.set("client_q", clientQ);
     if (chambre) search.set("chambre", chambre);
     if (pays) search.set("pays", pays);
     if (dateFrom) search.set("date_from", dateFrom);
@@ -325,6 +358,13 @@ export default async function StockPage({
               placeholder="Ecrire code / lot..."
               className="rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none"
               autoComplete="off"
+            />
+            <SearchableFilterInput
+              key={`client-${clientQ}`}
+              name="client_q"
+              defaultValue={clientQ}
+              options={clientOptions}
+              placeholder="Ecrire client..."
             />
             <input
               type="text"
@@ -412,13 +452,30 @@ export default async function StockPage({
             </Link>
           </form>
 
+          {clientQ && !error ? (
+            nomsClient.length === 0 ? (
+              <p className="mt-4 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                Aucune sortie trouvee pour le client « {clientQ} ».
+              </p>
+            ) : nomsClient.length > NOMS_CLIENT_MAX ? (
+              <p className="mt-4 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                « {clientQ} » correspond a {nomsClient.length} noms : ecris un nom plus precis ou choisis un client dans la liste.
+              </p>
+            ) : (
+              <p className="mt-4 rounded-2xl bg-sky-50 px-4 py-3 text-sm text-sky-900">
+                <span className="font-semibold">Sorties du client « {clientQ} » seulement.</span> Nom{nomsClient.length > 1 ? "s" : ""} trouve
+                {nomsClient.length > 1 ? "s" : ""} : {nomsClient.join(", ")}.
+              </p>
+            )
+          ) : null}
+
           <div className="mt-4 grid gap-3 md:grid-cols-3">
             <div className="rounded-2xl bg-emerald-50 px-4 py-3 text-sm">
               Entree visible :
               <span className="ml-2 font-bold text-emerald-900">{totalEntree}</span>
             </div>
             <div className="rounded-2xl bg-sky-50 px-4 py-3 text-sm">
-              Sortie visible :
+              {clientQ ? "Sortie visible pour ce client :" : "Sortie visible :"}
               <span className="ml-2 font-bold text-sky-900">{totalSortie}</span>
             </div>
             <div className="rounded-2xl bg-slate-50 px-4 py-3 text-sm">
