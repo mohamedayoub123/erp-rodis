@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { deleteArticleAction, updateArticleAction } from "./actions";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { articlesDuClientAction, deleteArticleAction, updateArticleAction } from "./actions";
+import type { ArticlesDuClient } from "@/lib/articles-client";
 import { DeleteIconButton } from "@/app/_components/delete-icon-button";
 import { SubmitButton } from "@/app/_components/submit-button";
 import { ExportExcelButton } from "@/app/_components/export-excel-button";
@@ -83,11 +84,14 @@ function formatRounded(value: number | null) {
 function FilterField({
   value,
   onChange,
+  onSelect,
   placeholder,
   options,
 }: {
   value: string;
   onChange: (value: string) => void;
+  // filtre qui ne s'applique qu'au choix (client) : appele a la place de onChange quand on choisit, et sur Entree
+  onSelect?: (value: string) => void;
   placeholder: string;
   options: string[];
 }) {
@@ -104,12 +108,17 @@ function FilterField({
   }, [options, value]);
 
   function selectOption(option: string) {
-    onChange(option);
+    (onSelect ?? onChange)(option);
     setShowDropdown(false);
   }
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
     if (!showDropdown || suggestions.length === 0) {
+      // nom tape qui n'est pas dans la liste : Entree le cherche quand meme
+      if (event.key === "Enter" && onSelect && value.trim()) {
+        event.preventDefault();
+        selectOption(value.trim());
+      }
       return;
     }
 
@@ -174,11 +183,13 @@ function FilterField({
 export function ArticlesProduitFiniTable({
   articles,
   depots,
+  clients,
   canEditArticles,
   canDeleteArticles,
 }: {
   articles: ArticleRow[];
   depots: { id: number; label: string }[];
+  clients: string[];
   canEditArticles: boolean;
   canDeleteArticles: boolean;
 }) {
@@ -186,6 +197,39 @@ export function ArticlesProduitFiniTable({
   const [q, setQ] = useState("");
   const [type, setType] = useState("");
   const [gamme, setGamme] = useState("");
+
+  // Client : contrairement aux autres cases, la liste des articles est demandee au serveur quand un client est CHOISI.
+  const [client, setClient] = useState("");
+  const [filtreClient, setFiltreClient] = useState<(ArticlesDuClient & { choisi: string }) | null>(null);
+  const [rechercheClient, setRechercheClient] = useState(false);
+  const [erreurClient, setErreurClient] = useState("");
+  // une reponse arrivee apres un autre choix (ou apres Effacer) est ignoree
+  const demandeClient = useRef(0);
+
+  // des que le texte change, l'ancien filtre client est retire : le tableau ne montre jamais un autre client que celui de la case
+  function changerClient(value: string) {
+    demandeClient.current += 1;
+    setClient(value);
+    setFiltreClient(null);
+    setRechercheClient(false);
+    setErreurClient("");
+  }
+
+  async function choisirClient(nom: string) {
+    changerClient(nom);
+    const demande = demandeClient.current;
+    setRechercheClient(true);
+    try {
+      const reponse = await articlesDuClientAction(nom);
+      if (demande !== demandeClient.current) return;
+      if (reponse.error) setErreurClient(reponse.error);
+      else setFiltreClient({ ...reponse, choisi: nom });
+    } catch {
+      if (demande !== demandeClient.current) return;
+      setErreurClient("La recherche a echoue (connexion ?). Choisis le client une nouvelle fois.");
+    }
+    setRechercheClient(false);
+  }
 
   const articleOptions = useMemo(
     () => [...new Set(articles.map((article) => article.nom_article).filter(Boolean))],
@@ -200,20 +244,24 @@ export function ArticlesProduitFiniTable({
     [articles]
   );
 
-  const hasFilters = Boolean(q.trim() || type.trim() || gamme.trim());
+  const hasFilters = Boolean(q.trim() || type.trim() || gamme.trim() || client.trim());
 
   const filteredArticles = useMemo(() => {
+    // pendant la recherche : liste vide, pour ne jamais exporter la liste complete a la place de celle du client
+    if (rechercheClient) return [];
     const qTrim = q.trim();
     const typeLower = type.trim().toLowerCase();
     const gammeLower = gamme.trim().toLowerCase();
+    const idsClient = filtreClient ? new Set(filtreClient.articleIds) : null;
 
     return articles.filter((article) => {
+      if (idsClient && !idsClient.has(article.id)) return false;
       if (qTrim && !matchesArticleSearch(article.nom_article, qTrim)) return false;
       if (typeLower && !String(article.type_article ?? "").toLowerCase().includes(typeLower)) return false;
       if (gammeLower && !String(article.gamme ?? "").toLowerCase().includes(gammeLower)) return false;
       return true;
     });
-  }, [articles, q, type, gamme]);
+  }, [articles, q, type, gamme, filtreClient, rechercheClient]);
 
   // Export = exactement ce que le filtre affiche (filteredArticles), jamais
   // la liste complete - demande explicite de l'utilisateur ("si ya filtre
@@ -243,17 +291,24 @@ export function ArticlesProduitFiniTable({
 
   useEffect(() => {
     setVisibleCount(VISIBLE_STEP);
-  }, [q, type, gamme]);
+  }, [q, type, gamme, filtreClient]);
 
   const visibleArticles = filteredArticles.slice(0, visibleCount);
   const hiddenCount = filteredArticles.length - visibleArticles.length;
 
   return (
     <section className="overflow-hidden rounded-[2rem] border border-black/5 bg-white shadow-[0_18px_50px_rgba(15,23,42,0.08)]">
-      <div className="grid gap-3 border-b border-slate-100 px-6 py-5 lg:grid-cols-[1.4fr_1fr_1fr_auto_auto]">
+      <div className="grid gap-3 border-b border-slate-100 px-6 py-5 lg:grid-cols-[1.4fr_1fr_1fr_1fr_auto_auto]">
         <FilterField value={q} onChange={setQ} placeholder="Ecrire article..." options={articleOptions} />
         <FilterField value={type} onChange={setType} placeholder="Ecrire type..." options={typeOptions} />
         <FilterField value={gamme} onChange={setGamme} placeholder="Ecrire gamme..." options={gammeOptions} />
+        <FilterField
+          value={client}
+          onChange={changerClient}
+          onSelect={choisirClient}
+          placeholder="Ecrire client..."
+          options={clients}
+        />
         {hasFilters ? (
           <button
             type="button"
@@ -261,6 +316,7 @@ export function ArticlesProduitFiniTable({
               setQ("");
               setType("");
               setGamme("");
+              changerClient("");
             }}
             className="rounded-2xl border border-slate-200 px-5 py-3 text-center text-sm font-semibold text-slate-700"
           >
@@ -276,14 +332,48 @@ export function ArticlesProduitFiniTable({
         </div>
       </div>
 
-      <p className="px-6 pt-4 text-xs font-semibold text-slate-500">
-        {filteredArticles.length} article{filteredArticles.length > 1 ? "s" : ""}
-        {hasFilters ? ` sur ${articles.length}` : ""}
+      {erreurClient ? (
+        <p role="alert" className="mx-6 mt-4 rounded-2xl bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
+          Filtre client non applique : {erreurClient}
+        </p>
+      ) : filtreClient ? (
+        <p className="mx-6 mt-4 rounded-2xl bg-sky-50 px-4 py-3 text-sm text-sky-900">
+          {filtreClient.articleIds.length > 0 ? (
+            <>
+              <span className="font-semibold">Client « {filtreClient.choisi} »</span> : {filtreClient.articleIds.length} article
+              {filtreClient.articleIds.length > 1 ? "s" : ""} commande{filtreClient.articleIds.length > 1 ? "s" : ""} ou livre
+              {filtreClient.articleIds.length > 1 ? "s" : ""} (commandes : {filtreClient.nbCommandes}, livraisons :{" "}
+              {filtreClient.nbLivres}). Nom{filtreClient.noms.length > 1 ? "s" : ""} trouve
+              {filtreClient.noms.length > 1 ? "s" : ""} : {filtreClient.noms.join(", ")}.
+            </>
+          ) : (
+            <>Aucune commande ni livraison trouvee pour « {filtreClient.choisi} ».</>
+          )}
+        </p>
+      ) : client.trim() && !rechercheClient ? (
+        <p className="mx-6 mt-4 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          Choisis un client dans la liste, ou appuie sur Entree, pour appliquer le filtre client.
+        </p>
+      ) : null}
+
+      <p className="px-6 pt-4 text-xs font-semibold text-slate-500" aria-live="polite">
+        {rechercheClient ? (
+          "Recherche des articles de ce client..."
+        ) : (
+          <>
+            {filteredArticles.length} article{filteredArticles.length > 1 ? "s" : ""}
+            {hasFilters ? ` sur ${articles.length}` : ""}
+          </>
+        )}
       </p>
 
       {filteredArticles.length === 0 ? (
         <div className="px-6 py-8 text-sm text-slate-500">
-          {hasFilters ? "Aucun resultat pour ce filtre." : "Aucun article trouve pour le moment."}
+          {rechercheClient
+            ? "Patiente quelques secondes..."
+            : hasFilters
+              ? "Aucun resultat pour ce filtre."
+              : "Aucun article trouve pour le moment."}
         </div>
       ) : (
         <div className="max-h-[75vh] overflow-auto">

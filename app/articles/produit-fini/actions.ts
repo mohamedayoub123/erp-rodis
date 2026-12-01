@@ -5,9 +5,22 @@ import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase-server";
 import {
   canDeletePageUser,
+  canViewPageUser,
   canWritePageUser,
   getCurrentStockUser,
 } from "@/lib/stock-auth";
+import { fetchArticlesDuClient, type ArticlesDuClient } from "@/lib/articles-client";
+
+// Filtre "Client" de la liste : lecture seule, avec le droit de voir la page.
+export async function articlesDuClientAction(client: string): Promise<ArticlesDuClient> {
+  const currentUser = await getCurrentStockUser();
+
+  if (!(await canViewPageUser(currentUser, "articlesProduitFini"))) {
+    return { articleIds: [], noms: [], nbCommandes: 0, nbLivres: 0, error: "Cet utilisateur ne peut pas voir les articles." };
+  }
+
+  return fetchArticlesDuClient(String(client ?? ""));
+}
 
 function normalizeArticle(value: string) {
   return value.replace(/ /g, "").trim().toUpperCase();
