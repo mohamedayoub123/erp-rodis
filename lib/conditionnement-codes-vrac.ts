@@ -256,11 +256,15 @@ export async function lireCodesVracPrets(ligneId: number): Promise<CodesVracPret
   const ligne = ligneData as { id: number; article_id: number | null } | null;
   if (!ligne) return { ok: false, message: "Ligne introuvable (page pas a jour, recharge-la)." };
   if (!ligne.article_id) return { ok: false, message: "Cette ligne n'a pas d'article : impossible de savoir quel vrac utiliser." };
+  return lireCodesVracPretsPourArticle(ligne.article_id);
+}
 
+// Meme calcul pour un ARTICLE (sans ligne de programme) : sert a la fiche "+" du Conditionnement, avant que sa ligne soit creee.
+export async function lireCodesVracPretsPourArticle(articleId: number): Promise<CodesVracPrets> {
   const { data: articleData, error: articleErreur } = await supabaseServer
     .from("articles")
     .select("id, nom_article, vrac_article_id, contenance, piece_par_carton")
-    .eq("id", ligne.article_id)
+    .eq("id", articleId)
     .maybeSingle();
   if (articleErreur) return { ok: false, message: articleErreur.message };
   const article = articleData as ArticleInfo | null;
@@ -541,6 +545,31 @@ export async function lireSituationVrac(ligneId: number, code: string): Promise<
   } catch {
     return null;
   }
+}
+
+// Fiche "+" du Conditionnement SANS maximum de cartons (voir lib/limites-saisie-production.ts) : le vrac du code doit pouvoir faire ces cartons.
+// Meme regles que la liste des codes vrac du Conditionnement (Fabrication entree, Test labo fait, pas "A recuperer" / "A detruire", pas perdu) :
+// un code qui n'y figure pas n'a pas de vrac utilisable. Aucun surplus tolere ici. Une verification impossible (lecture en erreur, article ou
+// contenance inconnus) refuse aussi la saisie : sans maximum, on ne laisse jamais passer une saisie qu'on n'a pas pu verifier.
+export async function messageSiVracInsuffisantFichePlus(articleId: number | null, code: string, cartons: number): Promise<string | null> {
+  if (!(cartons > 0)) return null;
+  if (!articleId) return "Choisis l'article : sans lui on ne peut pas verifier le vrac du code.";
+  if (!code) return "Indique le N de lot : sans lui on ne peut pas verifier le vrac.";
+  const prets = await lireCodesVracPretsPourArticle(articleId);
+  if (!prets.ok) return `Impossible de verifier le vrac du code ${code} : ${prets.message}`;
+  if (!(prets.kgParCarton > 0)) return "Impossible de verifier le vrac : la fiche de l'article n'a pas sa contenance ou son nombre de pieces par carton.";
+  const dispo = prets.codes.find((c) => c.code === code);
+  if (!dispo) {
+    return `Pas de vrac utilisable pour le code ${code} : il faut que sa Fabrication soit saisie, son Test labo fait (et pas "a recuperer" ni "a detruire") et qu'il reste du vrac.`;
+  }
+  const besoinKg = cartons * prets.kgParCarton;
+  if (besoinKg <= dispo.disponible + 1e-6) return null;
+  const formater = (valeur: number) => valeur.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
+  const cartonsPossibles = Math.max(0, Math.floor(dispo.disponible / prets.kgParCarton + 1e-9));
+  return (
+    `Pas possible : il reste ${formater(dispo.disponible)} kg de vrac sur le code ${code} (environ ${formater(cartonsPossibles)} cartons) ` +
+    `et tu veux faire ${formater(cartons)} cartons (${formater(besoinKg)} kg).`
+  );
 }
 
 // Controle du Conditionnement : ajouter cartonsAjoutes cartons sur (ligne, code) est-il possible avec le vrac des codes choisis ? Renvoie le

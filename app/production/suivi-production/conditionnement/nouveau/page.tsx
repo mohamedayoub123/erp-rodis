@@ -3,7 +3,7 @@ import { supabaseServer } from "@/lib/supabase-server";
 import { canWritePageUser, getCurrentStockUser, isAdminUser } from "@/lib/stock-auth";
 import { ChoixNomField } from "../choix-nom-field";
 import { CLE_PAGE_NOMS_CONDITIONNEMENT, URL_PAGE_NOMS_CONDITIONNEMENT, lireNomsConditionnement } from "@/lib/noms-conditionnement";
-import { MAX_CARTONS_FICHE_PLUS, MAX_FICHES_PLUS_PAR_CODE } from "@/lib/limites-saisie-production";
+import { MAX_CARTONS_FICHE_PLUS, MAX_FICHES_PLUS_PAR_CODE, sansLimiteFichePlus } from "@/lib/limites-saisie-production";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { fetchConditionnementZoneChaineOptions } from "@/lib/machines-conditionnement";
@@ -73,6 +73,8 @@ export default async function NouvelleFicheConditionnementPage({
   ]);
   const lienGererNoms = peutGererNoms ? URL_PAGE_NOMS_CONDITIONNEMENT : undefined;
   const estAdmin = isAdminUser(currentStockUser);
+  // Admin ou utilisateur sans maximum (aziz) : pas de limite de cartons ni de fiches "+" ; pour lui le vrac du code doit seulement suffire
+  const sansLimite = estAdmin || sansLimiteFichePlus(currentStockUser);
   const articles = await fetchAllArticles();
   const zoneChaineOptions = await fetchConditionnementZoneChaineOptions();
 
@@ -216,7 +218,15 @@ export default async function NouvelleFicheConditionnementPage({
                 <p className="mb-3 text-xs text-slate-500">
                   Ce qui est saisi ici est retire de ce qu&apos;il reste a faire (visible dans le
                   Dashboard).
-                  {estAdmin ? null : (
+                  {sansLimite ? (
+                    estAdmin ? null : (
+                      <>
+                        {" "}
+                        <strong>Pas de maximum de cartons</strong>, mais le vrac du code doit pouvoir faire ces cartons :
+                        sinon la fiche est refusee.
+                      </>
+                    )
+                  ) : (
                     <>
                       {" "}
                       <strong>Maximum {MAX_CARTONS_FICHE_PLUS} cartons</strong> par fiche, et{" "}
@@ -232,7 +242,7 @@ export default async function NouvelleFicheConditionnementPage({
                       type="number"
                       step="0.01"
                       name="qt_fabriquer"
-                      max={estAdmin ? undefined : MAX_CARTONS_FICHE_PLUS}
+                      max={sansLimite ? undefined : MAX_CARTONS_FICHE_PLUS}
                       defaultValue="0"
                       required
                       className="rounded-2xl border border-slate-200 px-4 py-3 text-sm font-normal text-slate-900 outline-none"

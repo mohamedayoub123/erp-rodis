@@ -4,11 +4,17 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase-server";
 import { canDeletePageUser, canWritePageUser, getCurrentStockUser, isAdminUser } from "@/lib/stock-auth";
-import { MAX_CARTONS_FICHE_PLUS, MAX_FICHES_PLUS_PAR_CODE } from "@/lib/limites-saisie-production";
+import { MAX_CARTONS_FICHE_PLUS, MAX_FICHES_PLUS_PAR_CODE, sansLimiteFichePlus } from "@/lib/limites-saisie-production";
 import { estValideurTestLabo } from "@/lib/valideurs-test-labo";
 import { verifierNomsConditionnement } from "@/lib/noms-conditionnement";
 import { logAudit } from "@/lib/audit-log";
-import { cleChoix, codesVracBloquesParQualite, lireChoixLigneCode, messageSiVracInsuffisant } from "@/lib/conditionnement-codes-vrac";
+import {
+  cleChoix,
+  codesVracBloquesParQualite,
+  lireChoixLigneCode,
+  messageSiVracInsuffisant,
+  messageSiVracInsuffisantFichePlus,
+} from "@/lib/conditionnement-codes-vrac";
 import { trouverMessageStockNegatif } from "@/lib/controle-stock-negatif";
 import { fetchVracDepotBParArticle } from "@/lib/vrac-depot-b";
 import { planifierSynchroVrac } from "@/lib/vrac-stock-depot-b";
@@ -2373,9 +2379,25 @@ function nombreSaisi(formData: FormData, champ: string) {
 // "+" Conditionnement / Emballage : au plus MAX_CARTONS_FICHE_PLUS cartons par fiche et MAX_FICHES_PLUS_PAR_CODE fiches "+" pour un
 // meme code (comptees dans le journal d'audit, module "Fiche + <etape>" - voir noterFichePlus). Seul un admin peut depasser.
 async function verifierLimitesFichePlus(formData: FormData, etape: EtapeFichePlus, champCartons: string) {
-  if (isAdminUser(await getCurrentStockUser())) return;
+  const utilisateur = await getCurrentStockUser();
+  if (isAdminUser(utilisateur)) return;
 
   const cartons = nombreSaisi(formData, champCartons);
+
+  // Utilisateur sans maximum (lib/limites-saisie-production.ts) : ni limite de cartons ni limite de fiches, mais au Conditionnement le vrac du
+  // code doit pouvoir faire les cartons saisis, sinon la saisie est refusee.
+  if (sansLimiteFichePlus(utilisateur)) {
+    if (etape === "Conditionnement") {
+      const message = await messageSiVracInsuffisantFichePlus(
+        Number(formData.get("article_id") || "0") || null,
+        String(formData.get("numero_lot") || "").trim(),
+        cartons
+      );
+      if (message) throw new Error(message);
+    }
+    return;
+  }
+
   if (cartons > MAX_CARTONS_FICHE_PLUS) {
     throw new Error(
       `Maximum ${MAX_CARTONS_FICHE_PLUS} cartons par fiche ${etape} avec le bouton + (tu as saisi ${cartons}). Au-dela, seul Mayoub peut enregistrer.`
