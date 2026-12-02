@@ -422,24 +422,34 @@ export async function fetchAllCodeTermineRows(ligneIds: number[]): Promise<CodeT
   if (ligneIds.length === 0) return [];
 
   const rows: CodeTermineRow[] = [];
-  let from = 0;
   const pageSize = 1000;
+  // Par paquets de numeros de ligne : toute la liste d'un coup (3000 numeros et
+  // plus = adresse de requete trop longue) faisait echouer la lecture, et
+  // l'erreur etait avalee - aucun "Fin programme" par code n'etait lu, donc
+  // tous les "Termine Manuel" disparaissaient des rapports qui lisent tout
+  // l'historique.
+  const paquetTaille = 500;
 
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("production_code_termine")
-      .select("programme_ligne_id, code, stage, utilisateur, termine_date")
-      .in("programme_ligne_id", ligneIds)
-      .order("id", { ascending: true })
-      .range(from, from + pageSize - 1);
+  for (let debut = 0; debut < ligneIds.length; debut += paquetTaille) {
+    const paquet = ligneIds.slice(debut, debut + paquetTaille);
+    let from = 0;
 
-    if (error) break;
+    while (true) {
+      const { data, error } = await supabaseServer
+        .from("production_code_termine")
+        .select("programme_ligne_id, code, stage, utilisateur, termine_date")
+        .in("programme_ligne_id", paquet)
+        .order("id", { ascending: true })
+        .range(from, from + pageSize - 1);
 
-    const chunk = (data ?? []) as CodeTermineRow[];
-    rows.push(...chunk);
+      if (error) break;
 
-    if (chunk.length < pageSize) break;
-    from += pageSize;
+      const chunk = (data ?? []) as CodeTermineRow[];
+      rows.push(...chunk);
+
+      if (chunk.length < pageSize) break;
+      from += pageSize;
+    }
   }
 
   return rows;

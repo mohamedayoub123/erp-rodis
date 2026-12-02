@@ -385,8 +385,21 @@ export default async function RapportEcartsPage({
     }
   }
 
-  function buildEcartRow(base: CodeRowBase) {
-    const { ligne, code, vracDemande, vracFabrique, cartonDemande, cartonFabrique, cartonEmballe } = base;
+  // Une ligne du rapport = un code d'UN produit. Quand le meme code (meme
+  // produit) est sur plusieurs lignes de programme - la derniere fournee d'un
+  // programme coupee en deux lignes, par exemple AB1209V 1500 + 1500 - les
+  // quantites des lignes sont ADDITIONNEES sur une seule ligne. Deux produits
+  // differents qui partagent un code gardent chacun leur ligne (leurs cartons
+  // ne se melangent pas).
+  function buildEcartRow(parts: CodeRowBase[]) {
+    const { ligne, code } = parts[0];
+    const somme = (champ: "vracDemande" | "vracFabrique" | "cartonDemande" | "cartonFabrique" | "cartonEmballe") =>
+      parts.reduce((total, part) => total + part[champ], 0);
+    const vracDemande = somme("vracDemande");
+    const vracFabrique = somme("vracFabrique");
+    const cartonDemande = somme("cartonDemande");
+    const cartonFabrique = somme("cartonFabrique");
+    const cartonEmballe = somme("cartonEmballe");
 
     // "Termine" = exactement quand la ligne a disparu des 3 colonnes du
     // Dashboard (reste <= 0 OU "Fin programme" appuye pour cette etape/ce
@@ -398,19 +411,20 @@ export default async function RapportEcartsPage({
     // "manuel" = complete via le bouton "Fin programme" (pas parce que la
     // quantite a ete atteinte) - distingue de "naturel" pour afficher
     // "Termine Manuel" au lieu de "Termine" sur ces etapes-la.
-    const vracManuel = Boolean(
-      ligne.programme_termine || ligne.vrac_termine || terminatedCodes.has(`${ligne.id}::${code}::vrac`)
-    );
-    const vracNaturel = vracDemande <= 0 || vracFabrique >= vracDemande;
-    const vracOk = vracManuel || vracNaturel;
-    const cartonManuel = Boolean(
-      ligne.programme_termine || ligne.carton_termine || terminatedCodes.has(`${ligne.id}::${code}::carton`)
-    );
-    const cartonNaturel = cartonDemande <= 0 || cartonFabrique >= cartonDemande;
-    const cartonOk = cartonManuel || cartonNaturel;
-    const emballageManuel = Boolean(
-      ligne.programme_termine || ligne.emballage_termine || terminatedCodes.has(`${ligne.id}::${code}::emballage`)
-    );
+    // Plusieurs lignes additionnees : "naturel" se juge sur les totaux ;
+    // "manuel" demande qu'AU MOINS une ligne ait le bouton ET que chaque
+    // autre ligne soit finie (bouton ou quantite atteinte) - une moitie pas
+    // finie garde l'etape "En cours".
+    const manuelDe = (etape: "vrac" | "carton" | "emballage", part: CodeRowBase) =>
+      Boolean(
+        part.ligne.programme_termine ||
+          (etape === "vrac"
+            ? part.ligne.vrac_termine
+            : etape === "carton"
+              ? part.ligne.carton_termine
+              : part.ligne.emballage_termine) ||
+          terminatedCodes.has(`${part.ligne.id}::${part.code}::${etape}`)
+      );
     // cartonDemande <= 0 : rien a emballer pour ce code, trivialement fait.
     // Sinon il faut que le conditionnement ait REELLEMENT produit quelque
     // chose (cartonFabrique > 0) et que l'emballage ait suivi - sinon une
@@ -420,6 +434,23 @@ export default async function RapportEcartsPage({
     // Moins d'un carton d'ecart = plus rien a emballer (meme regle que le
     // Dashboard) : le conditionnement peut saisir 247.33 cartons alors que
     // l'emballage compte 247 cartons entiers.
+    const naturelDe = (etape: "vrac" | "carton" | "emballage", part: CodeRowBase) =>
+      etape === "vrac"
+        ? part.vracDemande <= 0 || part.vracFabrique >= part.vracDemande
+        : etape === "carton"
+          ? part.cartonDemande <= 0 || part.cartonFabrique >= part.cartonDemande
+          : part.cartonDemande <= 0 || (part.cartonFabrique > 0 && part.cartonFabrique - part.cartonEmballe < 1);
+    const manuelGroupe = (etape: "vrac" | "carton" | "emballage") =>
+      parts.some((part) => manuelDe(etape, part)) &&
+      parts.every((part) => manuelDe(etape, part) || naturelDe(etape, part));
+
+    const vracManuel = manuelGroupe("vrac");
+    const vracNaturel = vracDemande <= 0 || vracFabrique >= vracDemande;
+    const vracOk = vracManuel || vracNaturel;
+    const cartonManuel = manuelGroupe("carton");
+    const cartonNaturel = cartonDemande <= 0 || cartonFabrique >= cartonDemande;
+    const cartonOk = cartonManuel || cartonNaturel;
+    const emballageManuel = manuelGroupe("emballage");
     const emballageNaturel = cartonDemande <= 0 || (cartonFabrique > 0 && cartonFabrique - cartonEmballe < 1);
     const emballageOk = emballageManuel || emballageNaturel;
     const hasStarted = vracFabrique > 0 || cartonFabrique > 0 || cartonEmballe > 0;
@@ -442,9 +473,13 @@ export default async function RapportEcartsPage({
       statutFabrication: stageStatut(vracManuel, vracNaturel, vracFabrique > 0),
       statutConditionnement: stageStatut(cartonManuel, cartonNaturel, cartonFabrique > 0),
       statutEmballage: stageStatut(emballageManuel, emballageNaturel, cartonEmballe > 0),
-      id: ligne.id,
-      key: `${ligne.id}::${code}`,
-      date: ligne.date_jour,
+      // Une seule ligne de programme : son numero (bouton Supprimer). Plusieurs
+      // lignes additionnees : pas de numero, donc pas de bouton Supprimer (il
+      // effacerait une seule des lignes au hasard).
+      id: parts.length === 1 ? ligne.id : null,
+      nbLignes: parts.length,
+      key: parts.length === 1 ? `${ligne.id}::${code}` : `${code}::${parts.map((part) => part.ligne.id).join("+")}`,
+      date: parts.map((part) => part.ligne.date_jour).sort()[0],
       code,
       pd: pdLabelsForNumeroLot(code, pdLabelByCode),
       produit: ligne.produit || "-",
@@ -462,12 +497,23 @@ export default async function RapportEcartsPage({
     };
   }
 
-  const allRows = lignesWithLot.flatMap((ligne) =>
-    ligneOwnCodes(ligne).flatMap((code) => {
-      const base = baseRowsByKey.get(`${ligne.id}::${code}`);
-      return base ? [buildEcartRow(base)] : [];
-    })
-  );
+  // Regroupe par code ET produit (article), dans l'ordre d'apparition ; un
+  // meme (ligne, code) n'est jamais compte deux fois.
+  const groupesParCode = new Map<string, CodeRowBase[]>();
+  const dejaVus = new Set<string>();
+  for (const ligne of lignesWithLot) {
+    for (const code of ligneOwnCodes(ligne)) {
+      const cleBase = `${ligne.id}::${code}`;
+      const base = baseRowsByKey.get(cleBase);
+      if (!base || dejaVus.has(cleBase)) continue;
+      dejaVus.add(cleBase);
+      const cleGroupe = `${code}::${ligne.article_id ?? `produit:${(ligne.produit || "").trim().toLowerCase()}`}`;
+      const liste = groupesParCode.get(cleGroupe) ?? [];
+      liste.push(base);
+      groupesParCode.set(cleGroupe, liste);
+    }
+  }
+  const allRows = [...groupesParCode.values()].map((parts) => buildEcartRow(parts));
 
   const codeOptions = [...new Set(allRows.map((row) => row.code))]
     .sort((a, b) => a.localeCompare(b, "fr", { sensitivity: "base" }))
@@ -718,7 +764,17 @@ export default async function RapportEcartsPage({
                         <StatutBadge statut={row.statut} />
                       </td>
                       <td className="px-4 py-3 text-slate-600">{formatDate(row.date)}</td>
-                      <td className="px-4 py-3 font-medium text-slate-900">{row.code}</td>
+                      <td className="px-4 py-3 font-medium text-slate-900">
+                        {row.code}
+                        {row.nbLignes > 1 ? (
+                          <span
+                            className="block text-xs font-normal text-slate-400"
+                            title="Ce code est sur plusieurs lignes de programme : les quantites sont additionnees."
+                          >
+                            {row.nbLignes} lignes additionnees
+                          </span>
+                        ) : null}
+                      </td>
                       <td className="px-4 py-3 text-slate-600">{row.pd}</td>
                       <td className="px-4 py-3 text-slate-600">{row.produit}</td>
                       <td className="bg-amber-50/30 px-4 py-3">
@@ -743,11 +799,13 @@ export default async function RapportEcartsPage({
                       <DiffCell value={row.conditionnementEmballageDiff} />
                       {canDelete ? (
                         <td className="px-4 py-3">
-                          <DeleteProgrammeLigneButton
-                            ligneId={row.id}
-                            produit={row.produit || row.code}
-                            deleteAction={deleteProgrammeLigneRapportAction}
-                          />
+                          {row.id !== null ? (
+                            <DeleteProgrammeLigneButton
+                              ligneId={row.id}
+                              produit={row.produit || row.code}
+                              deleteAction={deleteProgrammeLigneRapportAction}
+                            />
+                          ) : null}
                         </td>
                       ) : null}
                     </tr>
