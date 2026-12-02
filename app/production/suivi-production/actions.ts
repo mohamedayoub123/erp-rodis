@@ -16,6 +16,7 @@ import {
   messageSiVracInsuffisantFichePlus,
 } from "@/lib/conditionnement-codes-vrac";
 import { messageSiLotPasAuDepotB } from "@/lib/lots-vrac-depot-b";
+import { messageSiEmballageDepasseConditionnement } from "@/lib/emballage-vs-conditionnement";
 import { trouverMessageStockNegatif } from "@/lib/controle-stock-negatif";
 import { fetchVracDepotBParArticle } from "@/lib/vrac-depot-b";
 import { planifierSynchroVrac } from "@/lib/vrac-stock-depot-b";
@@ -1993,6 +1994,13 @@ export async function saveEmballageRapportAction(formData: FormData) {
     const modeCorrection =
       fourneeId !== null && fourneeExistante !== null && Number(fourneeExistante.quantite ?? 0) === Number(quantite ?? 0);
 
+    // On n'emballe pas plus de cartons que le Conditionnement (le tirage) n'en a fabriques, a 5 cartons pres (lib/emballage-vs-conditionnement.ts) :
+    // refus AVANT d'ecrire quoi que ce soit. Une simple correction (meme nombre de cartons) n'ajoute rien, donc pas de controle.
+    if (!modeCorrection && quantite && quantite > 0) {
+      const refusEmballage = await messageSiEmballageDepasseConditionnement({ ligneId, code, articleId: null, cartonsAjoutes: quantite });
+      if (refusEmballage) throw new Error(refusEmballage);
+    }
+
     // date_emballage/date_peremption restent sur production_rapports
     // (proprietes du lot/code) - tout le reste (chef/machine/operateur/
     // scotcheuse/arrets/temps...) va desormais directement sur la ligne
@@ -2382,6 +2390,14 @@ export async function createManualEmballageEntryAction(formData: FormData) {
   try {
     // Controle AVANT la creation de la ligne (sinon une ligne vide resterait apres le refus).
     await verifierLimitesFichePlus(formData, "Emballage", "quantite");
+    // Emballage <= Conditionnement + 5 cartons : controle ici aussi, AVANT la creation de la ligne (sinon une ligne vide resterait apres le refus)
+    const refusEmballage = await messageSiEmballageDepasseConditionnement({
+      ligneId: null,
+      code: String(formData.get("numero_lot") || "").trim(),
+      articleId: Number(formData.get("article_id") || "0") || null,
+      cartonsAjoutes: nombreSaisi(formData, "quantite"),
+    });
+    if (refusEmballage) throw new Error(refusEmballage);
     const { id, numeroLot } = await createManualEntryLigne(
       formData,
       "productionSuiviProductionEmballage",
