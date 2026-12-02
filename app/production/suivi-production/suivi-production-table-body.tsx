@@ -371,7 +371,7 @@ export function SuiviProductionTableBody({
             ) : null}
             {showCond ? (
               <Link
-                href={`/production/suivi-production/conditionnement/${row.ligne.id}?code=${encodeURIComponent(row.displayCode)}`}
+                href={`/production/suivi-production/conditionnement/${row.ligne.id}?code=${encodeURIComponent(row.displayCode)}&modifier=1`}
                 className="rounded-full border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:border-slate-400"
               >
                 Modifier cond.

@@ -90,7 +90,8 @@ type DerniereFourneeInfo = {
   date_saisie_conditionnement: string | null;
 };
 
-type SearchParams = Promise<{ code?: string; erreur?: string; nouvelle?: string }>;
+// modifier=1 : on arrive par "Modifier cond." de Suivi Production, le choix "Modifier cette fournee" est alors coche d'avance
+type SearchParams = Promise<{ code?: string; erreur?: string; nouvelle?: string; modifier?: string }>;
 
 export default async function RapportConditionnementPage({
   params,
@@ -102,7 +103,7 @@ export default async function RapportConditionnementPage({
   noStore();
   const { ligneId } = await params;
   const ligneIdNumber = Number(ligneId);
-  const { code: codeParam, erreur, nouvelle } = await searchParams;
+  const { code: codeParam, erreur, nouvelle, modifier } = await searchParams;
   // Code du lot precis pour cette saisie (ex: "AA4141V" parmi les 3 codes
   // d'une ligne decoupee en plusieurs lots) - vide seulement pour un lien
   // genere avant l'ajout du suivi par code (comportement combine legacy).
@@ -234,8 +235,9 @@ export default async function RapportConditionnementPage({
               ) : null}
               {derniereFournee && canWrite ? (
                 <p className="mt-1 text-xs text-slate-500">
-                  Modifie cette fournee (Save corrige la ligne ci-dessous) - pour ajouter une VRAIE nouvelle
-                  fournee plutot que corriger celle-ci,{" "}
+                  Modifie cette fournee (Save corrige la ligne ci-dessous ; si tu changes le nombre de cartons, tu
+                  choisis sous le champ : modifier cette fournee ou en ajouter une nouvelle) - pour ajouter une VRAIE
+                  nouvelle fournee plutot que corriger celle-ci,{" "}
                   <a
                     href={`/production/suivi-production/conditionnement/${ligneId}?code=${encodeURIComponent(code)}&nouvelle=1`}
                     className="font-semibold text-sky-700 underline"
@@ -408,6 +410,7 @@ export default async function RapportConditionnementPage({
                   code={code}
                   nomChamp="qt_fabriquer"
                   quantiteInitiale={derniereFournee?.id ? Number(derniereFournee.qt_fabriquer ?? 0) : null}
+                  modeParDefaut={modifier === "1" ? "modifier" : "ajouter"}
                 />
               </div>
 

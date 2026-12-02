@@ -769,6 +769,11 @@ export async function updateLigneZoneChaineAction(ligneId: number, zone: string,
 export async function saveConditionnementRapportAction(formData: FormData) {
   const ligneId = Number(String(formData.get("ligne_id") || "0"));
   const code = String(formData.get("code") || "").trim();
+  // Choix sous le champ des cartons quand on change le nombre d'une fournee deja saisie : "modifier" = le total de CETTE fournee devient
+  // le nombre tape (45 -> 92 ajoute seulement 47 cartons) ; autre chose / rien = comportement d'avant (le nombre tape s'ajoute).
+  const modeModifierDemande = String(formData.get("mode_quantite") || "") === "modifier";
+  // Pour qu'un refus renvoie sur la fiche avec le choix "Modifier" deja coche
+  const suiteModifier = modeModifierDemande ? "&modifier=1" : "";
 
   try {
     const currentUser = await getCurrentStockUser();
@@ -797,7 +802,7 @@ export async function saveConditionnementRapportAction(formData: FormData) {
     const erreurConditionnement = await messageSiConditionnementInvalide(ligneId, code);
     if (erreurConditionnement) {
       redirect(
-        `/production/suivi-production/conditionnement/${ligneId}?code=${encodeURIComponent(code)}&erreur=${encodeURIComponent(erreurConditionnement)}`
+        `/production/suivi-production/conditionnement/${ligneId}?code=${encodeURIComponent(code)}${suiteModifier}&erreur=${encodeURIComponent(erreurConditionnement)}`
       );
     }
 
@@ -809,7 +814,7 @@ export async function saveConditionnementRapportAction(formData: FormData) {
     ]);
     if (modesSaisie.parLigne) {
       redirect(
-        `/production/suivi-production/conditionnement/${ligneId}?code=${encodeURIComponent(code)}&erreur=${encodeURIComponent(MESSAGE_DEJA_PAR_LIGNE)}`
+        `/production/suivi-production/conditionnement/${ligneId}?code=${encodeURIComponent(code)}${suiteModifier}&erreur=${encodeURIComponent(MESSAGE_DEJA_PAR_LIGNE)}`
       );
     }
 
@@ -875,6 +880,13 @@ export async function saveConditionnementRapportAction(formData: FormData) {
   const fourneeExistante = fourneeExistanteResult.data as { qt_fabriquer: number | null } | null;
   const modeCorrection =
     fourneeId !== null && fourneeExistante !== null && Number(fourneeExistante.qt_fabriquer ?? 0) === Number(qtFabriquer ?? 0);
+  // MODIFICATION d'une fournee deja saisie dont on change le nombre de cartons (choix "Modifier cette fournee") : la ligne est corrigee (elle
+  // ne se duplique pas), son total devient le nombre tape, et seule la DIFFERENCE compte pour le vrac et la reservation MP (45 -> 92 = 47 en
+  // plus, pas 92). Sans ce choix, le nombre tape s'ajoute comme avant (nouvelle fournee).
+  const quantiteAvant = Number(fourneeExistante?.qt_fabriquer ?? 0);
+  const modeModification =
+    !modeCorrection && modeModifierDemande && fourneeId !== null && fourneeExistante !== null && qtFabriquer !== null && qtFabriquer > 0;
+  const cartonsEnPlus = modeModification ? (qtFabriquer ?? 0) - quantiteAvant : (qtFabriquer ?? 0);
 
   // Alimente le journal carton (meme principe que le Dashboard) pour que le
   // "reste" par rapport a la quantite prevue se recalcule tout seul.
@@ -915,18 +927,20 @@ export async function saveConditionnementRapportAction(formData: FormData) {
 
   // Vrac des codes choisis (Dashboard > Conditionnement) : les cartons ajoutes retirent leur vrac du code ; au-dela du vrac fabrique le surplus
   // est limite a 15 cartons, plus que ca la saisie est refusee (le vrac est insuffisant). Pas de controle pour un doublon ignore ni pour une
-  // correction sans changement de quantite (rien n'est ajoute).
-  if (!modeCorrection && qtFabriquer && qtFabriquer > 0 && !dejaCompteIdentique) {
-    const erreurVrac = await messageSiVracInsuffisant(ligneId, code, qtFabriquer);
+  // correction sans changement de quantite (rien n'est ajoute). Une MODIFICATION (45 -> 92) n'ajoute que la difference (47) : c'est elle qui
+  // est comparee au vrac qui reste (les 45 deja saisis ont deja retire leur vrac).
+  const controleVrac = modeModification ? cartonsEnPlus > 0 : !!qtFabriquer && qtFabriquer > 0 && !dejaCompteIdentique;
+  if (!modeCorrection && controleVrac) {
+    const erreurVrac = await messageSiVracInsuffisant(ligneId, code, cartonsEnPlus);
     if (erreurVrac) {
       redirect(
-        `/production/suivi-production/conditionnement/${ligneId}?code=${encodeURIComponent(code)}&erreur=${encodeURIComponent(erreurVrac)}`
+        `/production/suivi-production/conditionnement/${ligneId}?code=${encodeURIComponent(code)}${suiteModifier}&erreur=${encodeURIComponent(erreurVrac)}`
       );
     }
   }
 
   const cartonInsert =
-    modeCorrection && fourneeId
+    (modeCorrection || modeModification) && fourneeId
       ? await supabaseServer
           .from("production_carton_entries")
           .update({
@@ -961,7 +975,25 @@ export async function saveConditionnementRapportAction(formData: FormData) {
       throw new Error(cartonInsert.error.message);
     }
 
-    if (!modeCorrection && qtFabriquer && qtFabriquer > 0 && !dejaCompteIdentique) {
+    if (modeModification) {
+      // Seuls les cartons EN PLUS retirent leur part de la reservation MP et rouvrent l'Emballage ; une baisse ne rend rien (une
+      // reservation deja consommee ne revient pas toute seule).
+      if (cartonsEnPlus > 0) {
+        await consommerCartonProportionnel(ligneId, code, cartonsEnPlus, currentUser);
+        await rouvrirEmballageSiTermine(ligneId, code, currentUser);
+      }
+      await logAudit({
+        utilisateur: currentUser,
+        module: "SuiviProduction",
+        action: "modification",
+        cible: code,
+        resume: `Conditionnement modifie pour ${code} (ligne ${ligneId}) : ${quantiteAvant} -> ${qtFabriquer} cartons (${
+          cartonsEnPlus >= 0 ? "+" : ""
+        }${Math.round(cartonsEnPlus * 100) / 100})`,
+        avant: { fournee_id: fourneeId, quantite: quantiteAvant },
+        apres: { fournee_id: fourneeId, quantite: qtFabriquer },
+      });
+    } else if (!modeCorrection && qtFabriquer && qtFabriquer > 0 && !dejaCompteIdentique) {
       await consommerCartonProportionnel(ligneId, code, qtFabriquer, currentUser);
       await rouvrirEmballageSiTermine(ligneId, code, currentUser);
     }
@@ -974,7 +1006,7 @@ export async function saveConditionnementRapportAction(formData: FormData) {
     }
     const message = error instanceof Error ? error.message : "Erreur inconnue pendant l'enregistrement.";
     redirect(
-      `/production/suivi-production/conditionnement/${ligneId}?code=${encodeURIComponent(code)}&erreur=${encodeURIComponent(message)}`
+      `/production/suivi-production/conditionnement/${ligneId}?code=${encodeURIComponent(code)}${suiteModifier}&erreur=${encodeURIComponent(message)}`
     );
   }
 }
