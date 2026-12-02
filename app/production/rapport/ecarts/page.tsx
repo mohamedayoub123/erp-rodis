@@ -4,6 +4,7 @@ import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { DeleteProgrammeLigneButton } from "../../suivi/dashboard/delete-programme-ligne-button";
 import { SearchableFilterInput } from "@/app/_components/searchable-filter-input";
+import { matchesArticleSearch } from "@/lib/article-search";
 import { canDeletePageUser, getCurrentStockUser } from "@/lib/stock-auth";
 import {
   buildPdLabelByCode,
@@ -71,6 +72,7 @@ const STATUT_OPTIONS: Statut[] = ["Termine", "Termine Manuel", "En cours", "Pas 
 type SearchParams = Promise<{
   code?: string;
   pd?: string;
+  produit?: string;
   page?: string;
   taille?: string;
   statut?: string | string[];
@@ -89,11 +91,12 @@ export default async function RapportEcartsPage({
   const canDelete = await canDeletePageUser(currentUser, "productionRapportEcarts");
   const codeFilter = (params.code || "").trim().toLowerCase();
   const pdFilter = (params.pd || "").trim().toLowerCase();
+  const produitFilter = (params.produit || "").trim().toLowerCase();
   const statutParam = Array.isArray(params.statut) ? params.statut : params.statut ? [params.statut] : [];
   const statutFilter = new Set(statutParam.filter((s): s is Statut => STATUT_OPTIONS.includes(s as Statut)));
   const dateDebutFilter = (params.date_debut || "").trim();
   const dateFinFilter = (params.date_fin || "").trim();
-  const hasSearchFilters = Boolean(codeFilter || pdFilter || dateDebutFilter || dateFinFilter);
+  const hasSearchFilters = Boolean(codeFilter || pdFilter || produitFilter || dateDebutFilter || dateFinFilter);
   const hasFilters = hasSearchFilters || statutFilter.size > 0;
   const currentPage = Math.max(1, Number(params.page || "1") || 1);
   const pageSizeChoice: number | "tout" =
@@ -207,6 +210,29 @@ export default async function RapportEcartsPage({
     return result;
   }
 
+  // Cascade UNIQUEMENT la part du pool pas deja attribuee directement par
+  // computeProduitParCode (entrees qui portent deja le bon
+  // programme_ligne_id + code) - le reste (entrees historiques en code
+  // partage "") continue de se repartir par demande. Meme fonction que
+  // Rapport Balance Matiere, pour ne pas raconter 2 histoires differentes sur
+  // le meme code.
+  function residualCascade(
+    tuples: { key: string; demande: number; dejaAttribue: number }[],
+    totalPool: number
+  ): Map<string, number> {
+    const dejaAttribueTotal = tuples.reduce((sum, t) => sum + t.dejaAttribue, 0);
+    const residualPool = Math.max(0, totalPool - dejaAttribueTotal);
+    const residualByTuple = cascadeFamily(
+      tuples.map((t) => ({ key: t.key, demande: Math.max(0, t.demande - t.dejaAttribue) })),
+      residualPool
+    );
+    const result = new Map<string, number>();
+    for (const t of tuples) {
+      result.set(t.key, t.dejaAttribue + (residualByTuple.get(t.key) ?? 0));
+    }
+    return result;
+  }
+
   type CodeRowBase = {
     ligne: ProgrammeLigneRow;
     code: string;
@@ -220,10 +246,16 @@ export default async function RapportEcartsPage({
   const lignesWithLot = lignes.filter((ligne) => ligne.numero_lot);
   const lignesById = new Map(lignesWithLot.map((ligne) => [ligne.id, ligne]));
 
-  // Etape 1 : decoupage par code AU SEIN de chaque ligne (deja fabrique
-  // cascade dans l'ordre des codes de CETTE ligne) - meme decoupage que le
-  // Dashboard : vrac/carton via splitLigneIntoDisplayRows, emballage via
-  // computeProduitParCode qui lit le code par entree quand il est connu.
+  // Etape 1 : decoupage par code AU SEIN de chaque ligne. La demande par code
+  // vient du split fige (numero_lot_detail). Pour une ligne a PLUSIEURS codes,
+  // le FABRIQUE reel (vrac, carton) et l'emballage viennent de
+  // computeProduitParCode : somme directe des entrees qui portent deja le bon
+  // code - c'est ce que montre Suivi production. Avant, le fabrique venait du
+  // meme split "demande - restant" que la demande, ce qui le PLAFONNAIT a la
+  // demande du code (AB1575 : 2300 affiche au lieu de 2409,8 saisi en vrac, 229
+  // au lieu de 236,44 en carton). Repli sur l'ancienne repartition en cascade
+  // seulement pour les entrees historiques encore en code partage "". Une
+  // ligne a un seul code garde son calcul d'avant (total de ses entrees).
   const baseRowsByKey = new Map<string, CodeRowBase>();
   for (const ligne of lignesWithLot) {
     const vracEntriesForLigne = (vracByLigne.get(ligne.id) ?? []) as { code: string; quantite: number }[];
@@ -237,29 +269,32 @@ export default async function RapportEcartsPage({
     const cartonSplits = splitLigneIntoDisplayRows(ligne, "qt_carton", totalCartonFabrique);
 
     const codes = vracSplits.map((split) => split.displayCode);
-    const cartonPrevuByCode = new Map(cartonSplits.map((split) => [split.displayCode, split.displayQuantite]));
-    const cartonFabriqueByCode = new Map(
-      cartonSplits.map((split) => [
-        split.displayCode,
-        split.displayQuantite !== null ? (split.displayQuantite ?? 0) - (split.displayRestant ?? 0) : null,
-      ])
+    const plusieursCodes = vracSplits.some((split) => split.displayQuantite !== null);
+    const vracDemandeByCode = new Map(
+      vracSplits.map((split) => [split.displayCode, split.displayQuantite ?? ligne.vrac_a_fabriquer ?? 0])
     );
+    const cartonDemandeByCode = new Map(
+      cartonSplits.map((split) => [split.displayCode, split.displayQuantite ?? ligne.qt_carton ?? 0])
+    );
+    const vracFabriqueByCode = plusieursCodes
+      ? computeProduitParCode(vracEntriesForLigne, codes, (code) => vracDemandeByCode.get(code) ?? 0)
+      : null;
+    const cartonFabriqueByCode = plusieursCodes
+      ? computeProduitParCode(cartonEntriesForLigne, codes, (code) => cartonDemandeByCode.get(code) ?? 0)
+      : null;
 
     const emballageProduitByCode = computeProduitParCode(
       emballageEntriesForLigne,
       codes,
-      (code) => cartonFabriqueByCode.get(code) ?? 0
+      (code) => cartonFabriqueByCode?.get(code) ?? 0
     );
 
     for (const vracSplit of vracSplits) {
       const code = vracSplit.displayCode;
-      const vracDemande = vracSplit.displayQuantite ?? ligne.vrac_a_fabriquer ?? 0;
-      const vracFabrique =
-        vracSplit.displayQuantite !== null
-          ? (vracSplit.displayQuantite ?? 0) - (vracSplit.displayRestant ?? 0)
-          : totalVracFabrique;
-      const cartonDemande = cartonPrevuByCode.get(code) ?? ligne.qt_carton ?? 0;
-      const cartonFabrique = cartonFabriqueByCode.get(code) ?? totalCartonFabrique;
+      const vracDemande = vracDemandeByCode.get(code) ?? 0;
+      const vracFabrique = vracFabriqueByCode ? (vracFabriqueByCode.get(code) ?? 0) : totalVracFabrique;
+      const cartonDemande = cartonDemandeByCode.get(code) ?? 0;
+      const cartonFabrique = cartonFabriqueByCode ? (cartonFabriqueByCode.get(code) ?? 0) : totalCartonFabrique;
       const cartonEmballe = emballageProduitByCode.get(code) ?? 0;
 
       baseRowsByKey.set(`${ligne.id}::${code}`, {
@@ -309,16 +344,32 @@ export default async function RapportEcartsPage({
       0
     );
 
-    const vracByTuple = cascadeFamily(
-      tupleKeys.map((key) => ({ key, demande: baseRowsByKey.get(key)?.vracDemande ?? 0 })),
+    // On ne repartit que ce qui n'est pas deja attribue directement a un
+    // code par l'etape 1 (meme regle que Rapport Balance Matiere) - sinon une
+    // ligne sans aucune entree a elle prenait la production d'une autre ligne
+    // qui partage son code.
+    const vracByTuple = residualCascade(
+      tupleKeys.map((key) => ({
+        key,
+        demande: baseRowsByKey.get(key)?.vracDemande ?? 0,
+        dejaAttribue: baseRowsByKey.get(key)?.vracFabrique ?? 0,
+      })),
       familyVracPool
     );
-    const cartonByTuple = cascadeFamily(
-      tupleKeys.map((key) => ({ key, demande: baseRowsByKey.get(key)?.cartonDemande ?? 0 })),
+    const cartonByTuple = residualCascade(
+      tupleKeys.map((key) => ({
+        key,
+        demande: baseRowsByKey.get(key)?.cartonDemande ?? 0,
+        dejaAttribue: baseRowsByKey.get(key)?.cartonFabrique ?? 0,
+      })),
       familyCartonPool
     );
-    const emballageByTuple = cascadeFamily(
-      tupleKeys.map((key) => ({ key, demande: cartonByTuple.get(key) ?? 0 })),
+    const emballageByTuple = residualCascade(
+      tupleKeys.map((key) => ({
+        key,
+        demande: cartonByTuple.get(key) ?? 0,
+        dejaAttribue: baseRowsByKey.get(key)?.cartonEmballe ?? 0,
+      })),
       familyEmballagePool
     );
 
@@ -366,7 +417,10 @@ export default async function RapportEcartsPage({
     // ligne qui n'a encore rien fabrique affichait a tort "Termine" ici
     // (cartonFabrique <= 0 etait vrai aussi bien "rien a faire" que "rien
     // fait pour l'instant").
-    const emballageNaturel = cartonDemande <= 0 || (cartonFabrique > 0 && cartonEmballe >= cartonFabrique);
+    // Moins d'un carton d'ecart = plus rien a emballer (meme regle que le
+    // Dashboard) : le conditionnement peut saisir 247.33 cartons alors que
+    // l'emballage compte 247 cartons entiers.
+    const emballageNaturel = cartonDemande <= 0 || (cartonFabrique > 0 && cartonFabrique - cartonEmballe < 1);
     const emballageOk = emballageManuel || emballageNaturel;
     const hasStarted = vracFabrique > 0 || cartonFabrique > 0 || cartonEmballe > 0;
     // "Termine Manuel" seulement si au moins une etape depend du bouton
@@ -422,10 +476,26 @@ export default async function RapportEcartsPage({
     .sort((a, b) => a.localeCompare(b, "fr", { sensitivity: "base" }))
     .map((label, id) => ({ id, label }));
 
+  // Produit : meme recherche que la liste deroulante (chaque mot tape commence
+  // un mot du nom, dans n'importe quel ordre) OU le texte tape se trouve tel
+  // quel dans le nom (ex: "herapy" trouve "THERAPY").
+  const produitOptions = [
+    ...new Set(allRows.map((row) => row.produit.trim()).filter((produit) => produit && produit !== "-")),
+  ]
+    .sort((a, b) => a.localeCompare(b, "fr", { sensitivity: "base" }))
+    .map((label, id) => ({ id, label }));
+
   const rows = allRows
     .filter((row) => {
       if (codeFilter && !row.code.toLowerCase().includes(codeFilter)) return false;
       if (pdFilter && !row.pd.toLowerCase().includes(pdFilter)) return false;
+      if (
+        produitFilter &&
+        !matchesArticleSearch(row.produit, produitFilter) &&
+        !row.produit.toLowerCase().includes(produitFilter)
+      ) {
+        return false;
+      }
       if (statutFilter.size > 0 && !statutFilter.has(row.statut)) return false;
       if (dateDebutFilter && row.date < dateDebutFilter) return false;
       if (dateFinFilter && row.date > dateFinFilter) return false;
@@ -463,6 +533,7 @@ export default async function RapportEcartsPage({
     if (params.taille) qs.set("taille", params.taille);
     if (params.code) qs.set("code", params.code);
     if (params.pd) qs.set("pd", params.pd);
+    if (params.produit) qs.set("produit", params.produit);
     if (params.date_debut) qs.set("date_debut", params.date_debut);
     if (params.date_fin) qs.set("date_fin", params.date_fin);
     for (const statut of statutFilter) qs.append("statut", statut);
@@ -487,8 +558,8 @@ export default async function RapportEcartsPage({
               </p>
               {sinceDate ? (
                 <p className="mt-1 text-xs text-slate-400">
-                  Affiche les 3 derniers mois par defaut - cherche un code ou un PD pour
-                  retrouver plus ancien.
+                  Affiche les 3 derniers mois par defaut - cherche un code, un PD ou un
+                  produit pour retrouver plus ancien.
                 </p>
               ) : null}
             </div>
@@ -501,7 +572,7 @@ export default async function RapportEcartsPage({
         </section>
 
         <section className="rounded-[1.75rem] border border-black/5 bg-white p-5 shadow-[0_18px_40px_rgba(15,23,42,0.06)]">
-          <form className="grid gap-3 sm:grid-cols-[1fr_1fr_auto_auto]">
+          <form className="grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto_auto]">
             <SearchableFilterInput
               name="code"
               defaultValue={params.code || ""}
@@ -513,6 +584,12 @@ export default async function RapportEcartsPage({
               defaultValue={params.pd || ""}
               options={pdOptions}
               placeholder="N programme (PD1, PD2...)"
+            />
+            <SearchableFilterInput
+              name="produit"
+              defaultValue={params.produit || ""}
+              options={produitOptions}
+              placeholder="Produit"
             />
             <button
               type="submit"
@@ -529,7 +606,7 @@ export default async function RapportEcartsPage({
               </Link>
             ) : null}
 
-            <div className="flex flex-wrap items-end gap-4 sm:col-span-4">
+            <div className="flex flex-wrap items-end gap-4 sm:col-span-5">
               <label className="grid gap-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
                 Date programme depuis
                 <input
@@ -550,7 +627,7 @@ export default async function RapportEcartsPage({
               </label>
             </div>
 
-            <div className="flex flex-wrap items-center gap-4 sm:col-span-4">
+            <div className="flex flex-wrap items-center gap-4 sm:col-span-5">
               <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                 Statut general
               </span>
@@ -571,7 +648,7 @@ export default async function RapportEcartsPage({
               ))}
             </div>
 
-            <label className="grid gap-1 text-xs font-semibold uppercase tracking-wide text-slate-500 sm:col-span-4 sm:w-48">
+            <label className="grid gap-1 text-xs font-semibold uppercase tracking-wide text-slate-500 sm:col-span-5 sm:w-48">
               Lignes par page
               <select
                 name="taille"
@@ -655,15 +732,15 @@ export default async function RapportEcartsPage({
                         <StatutBadge statut={row.statutConditionnement} />
                       </td>
                       <td className="bg-sky-50/30 px-4 py-3 text-slate-600">{Math.round(row.cartonDemande)}</td>
-                      <td className="bg-sky-50/30 px-4 py-3 text-slate-600">{Math.round(row.cartonFabrique)}</td>
-                      <DiffCell value={row.cartonDiff} whole />
+                      <td className="bg-sky-50/30 px-4 py-3 text-slate-600">{formatQty(row.cartonFabrique)}</td>
+                      <DiffCell value={row.cartonDiff} />
                       <td className="bg-emerald-50/30 px-4 py-3">
                         <StatutBadge statut={row.statutEmballage} />
                       </td>
                       <td className="bg-emerald-50/30 px-4 py-3 text-slate-600">{Math.round(row.cartonDemande)}</td>
-                      <td className="bg-emerald-50/30 px-4 py-3 text-slate-600">{Math.round(row.cartonEmballe)}</td>
-                      <DiffCell value={row.cartonEmballeDiff} whole />
-                      <DiffCell value={row.conditionnementEmballageDiff} whole />
+                      <td className="bg-emerald-50/30 px-4 py-3 text-slate-600">{formatQty(row.cartonEmballe)}</td>
+                      <DiffCell value={row.cartonEmballeDiff} />
+                      <DiffCell value={row.conditionnementEmballageDiff} />
                       {canDelete ? (
                         <td className="px-4 py-3">
                           <DeleteProgrammeLigneButton
