@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase-server";
+import { propagerNomArticle } from "@/lib/renommer-article";
 import {
   canDeletePageUser,
   canWritePageUser,
@@ -159,6 +160,17 @@ export async function updateArticleAction(formData: FormData) {
     throw new Error(`Un autre article existe deja avec ce nom: ${nomArticle}`);
   }
 
+  // L'ancien nom, pour que le nouveau nom suive partout (programmes, PD, dispatcher) - voir lib/renommer-article.ts
+  const { data: articleAvant, error: lectureError } = await supabaseServer
+    .from("articles")
+    .select("nom_article")
+    .eq("id", articleId)
+    .maybeSingle();
+  if (lectureError) {
+    throw new Error(lectureError.message);
+  }
+  const ancienNom = (articleAvant as { nom_article: string | null } | null)?.nom_article ?? null;
+
   const { error } = await supabaseServer
     .from("articles")
     .update({
@@ -179,6 +191,8 @@ export async function updateArticleAction(formData: FormData) {
     throw new Error(error.message);
   }
 
+  const renommage = await propagerNomArticle(articleId, ancienNom, nomArticle, await getCurrentStockUser());
+
   revalidatePath("/articles/produit-fini");
   revalidatePath("/stock");
   revalidatePath("/");
@@ -186,6 +200,17 @@ export async function updateArticleAction(formData: FormData) {
   revalidatePath("/tableau-commandes");
   revalidatePath("/production/recette-fabrication");
   revalidatePath("/production/recette-conditionnement");
+  revalidatePath("/production/suivi-production");
+  revalidatePath("/production/rapport/ecarts");
+  revalidatePath("/production/suivi/dashboard");
+  revalidatePath("/programe-par-ligne");
+  revalidatePath("/historique-programme");
+
+  if (renommage.erreur) {
+    throw new Error(
+      `Le nom de l'article est change, mais les programmes n'ont pas tous suivi (${renommage.erreur}). Enregistre encore une fois pour recommencer.`
+    );
+  }
 }
 
 // Refuse (contrainte de cle etrangere) si l'article a deja des lots/
