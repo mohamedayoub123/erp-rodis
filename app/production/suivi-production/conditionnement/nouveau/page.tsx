@@ -9,7 +9,8 @@ import { RefreshButton } from "@/app/_components/refresh-button";
 import { fetchConditionnementZoneChaineOptions } from "@/lib/machines-conditionnement";
 import { DatesFabricationPeremption } from "../dates-fabrication-peremption";
 import { createManualConditionnementEntryAction } from "../../actions";
-import { ProduitPickerField } from "../../produit-picker-field";
+import { ProduitEtLotFields } from "./produit-lot-fields";
+import { lireLotsDepotBAction } from "../lots-depot-b-action";
 import { SubmitButton } from "@/app/_components/submit-button";
 import { TimeTextInput } from "@/app/_components/time-text-input";
 
@@ -92,7 +93,8 @@ export default async function NouvelleFicheConditionnementPage({
               </h1>
               <p className="mt-2 text-sm text-slate-600">
                 Pour un lot qui ne vient pas d&apos;un programme deja dispatche - choisis Zone/Chaine,
-                Produit et N de lot, puis remplis le reste comme sur &quot;Entrer&quot;.
+                Produit et N de lot (un lot qui a du stock de vrac au Depot B), puis remplis le reste comme
+                sur &quot;Entrer&quot;.
               </p>
             </div>
 
@@ -137,21 +139,10 @@ export default async function NouvelleFicheConditionnementPage({
                       ))}
                     </select>
                   </label>
-                  <label className="grid gap-1 text-xs font-semibold text-slate-500">
-                    Produit
-                    <ProduitPickerField
-                      articles={articles.map((article) => ({ id: article.id, label: article.nom_article }))}
-                    />
-                  </label>
-                  <label className="grid gap-1 text-xs font-semibold text-slate-500">
-                    N de lot
-                    <input
-                      type="text"
-                      name="numero_lot"
-                      required
-                      className="rounded-2xl border border-slate-200 px-4 py-3 text-sm font-normal text-slate-900 outline-none"
-                    />
-                  </label>
+                  <ProduitEtLotFields
+                    articles={articles.map((article) => ({ id: article.id, label: article.nom_article }))}
+                    chargerLots={lireLotsDepotBAction}
+                  />
                 </div>
               </div>
 

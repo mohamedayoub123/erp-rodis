@@ -15,6 +15,7 @@ import {
   messageSiVracInsuffisant,
   messageSiVracInsuffisantFichePlus,
 } from "@/lib/conditionnement-codes-vrac";
+import { messageSiLotPasAuDepotB } from "@/lib/lots-vrac-depot-b";
 import { trouverMessageStockNegatif } from "@/lib/controle-stock-negatif";
 import { fetchVracDepotBParArticle } from "@/lib/vrac-depot-b";
 import { planifierSynchroVrac } from "@/lib/vrac-stock-depot-b";
@@ -2318,7 +2319,13 @@ async function createManualEntryLigne(
 // lue et affichee par cette page.
 export async function createManualConditionnementEntryAction(formData: FormData) {
   try {
-    // Controle AVANT la creation de la ligne (sinon une ligne vide resterait apres le refus).
+    // Controles AVANT la creation de la ligne (sinon une ligne vide resterait apres le refus).
+    // Le N de lot doit etre un lot qui a du stock de vrac au Depot B pour ce produit (pour tout le monde, admins compris).
+    const refusLot = await messageSiLotPasAuDepotB(
+      Number(formData.get("article_id") || "0") || null,
+      String(formData.get("numero_lot") || "")
+    );
+    if (refusLot) throw new Error(refusLot);
     await verifierLimitesFichePlus(formData, "Conditionnement", "qt_fabriquer");
     await verifierNomsConditionnement(formData);
     const { id, numeroLot } = await createManualEntryLigne(
