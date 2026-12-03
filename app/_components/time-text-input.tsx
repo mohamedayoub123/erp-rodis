@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { useRestaurationBrouillon } from "./brouillon-formulaire";
 
 // Masque de saisie heure "HH:MM" (24h garanti, jamais le selecteur natif du
 // navigateur - voir commentaire sur les <input type="time"> remplaces).
@@ -125,9 +126,18 @@ export function TimeTextInput({
   const [state, setState] = useState<TimeMaskState>(() => parseTimeValue(defaultValue ?? ""));
   // Vrai quand on vient de toucher le champ : le prochain chiffre commence une nouvelle heure
   const nouvelleSaisie = useRef(false);
+  const champ = useRef<HTMLInputElement>(null);
+
+  // Heure remise de l'exterieur (brouillon du formulaire, fiche en direct) : on la prend telle quelle, sans la retaper chiffre par chiffre
+  useRestaurationBrouillon(champ, (nomChamp, valeurs) => {
+    if (nomChamp !== name) return false;
+    setState(parseTimeValue(valeurs[0] ?? ""));
+    return true;
+  });
 
   return (
     <input
+      ref={champ}
       type="text"
       name={name}
       inputMode="numeric"

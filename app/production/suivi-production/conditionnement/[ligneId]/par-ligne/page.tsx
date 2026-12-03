@@ -18,6 +18,8 @@ import { ArretsParCause } from "./arrets-par-cause";
 import { SubmitButton } from "@/app/_components/submit-button";
 import { TimeTextInputMaintenant } from "@/app/_components/time-text-input-maintenant";
 import { BrouillonFormulaire } from "@/app/_components/brouillon-formulaire";
+import { FicheEnDirect } from "@/app/_components/fiche-en-direct";
+import { configFicheDirect } from "@/lib/fiche-direct-salle";
 import { SQL_VRAC_CODE_PAYS, colonnesVracEtCodePaysPresentes } from "@/lib/conditionnement-vrac-code-pays";
 
 // Meme liste que l'Entree simple (conditionnement/[ligneId]/page.tsx) - dupliquee volontairement pour ne
@@ -134,6 +136,10 @@ export default async function ConditionnementParLignePage({
   // Chaque Enregistrer est une NOUVELLE fournee : date de fabrication = aujourd'hui (jour, mois, annee
   // remplis automatiquement, modifiables).
 
+  // Fiche en direct : plusieurs personnes sur la meme fiche (meme ligne, meme code) se voient remplir (null tant que la cle publique Supabase
+  // n'est pas renseignee : la fiche marche alors comme avant)
+  const direct = configFicheDirect("conditionnement-par-ligne", ligne.id, code, currentStockUser);
+
   return (
     <main className="min-h-screen bg-[linear-gradient(180deg,#edf8ff_0%,#f8fcff_48%,#ffffff_100%)] px-4 py-6 text-slate-900 lg:px-8">
       <div className="mx-auto w-full space-y-6">
@@ -210,6 +216,7 @@ export default async function ConditionnementParLignePage({
             <form action={saveConditionnementParLigneAction} className="grid gap-6">
               {/* Ce qui est deja rempli reste apres une actualisation de la page (efface a l'enregistrement) */}
               <BrouillonFormulaire cle={`conditionnement-par-ligne:${ligne.id}:${code}`} erreur={erreur} />
+              {direct ? <FicheEnDirect {...direct} cleBrouillon={`conditionnement-par-ligne:${ligne.id}:${code}`} /> : null}
               <input type="hidden" name="ligne_id" value={ligne.id} />
               <input type="hidden" name="code" value={code} />
 

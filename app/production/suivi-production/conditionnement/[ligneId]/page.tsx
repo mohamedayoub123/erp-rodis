@@ -17,6 +17,8 @@ import { LigneZoneChaineEditor } from "./zone-chaine-editor";
 import { formatDateTime } from "@/lib/format-date";
 import { SubmitButton } from "@/app/_components/submit-button";
 import { TimeTextInput } from "@/app/_components/time-text-input";
+import { FicheEnDirect } from "@/app/_components/fiche-en-direct";
+import { configFicheDirect } from "@/lib/fiche-direct-salle";
 
 const ARRET_CAUSES = [
   { field: "arret_depot", label: "ARRET CAUSE DE DEPOT" },
@@ -194,6 +196,15 @@ export default async function RapportConditionnementPage({
     ? derniereFournee.date_jour?.slice(0, 10) || rapport?.date_fabrication_conditionnement || ""
     : "";
 
+  // Fiche en direct : plusieurs personnes sur la MEME fiche (meme ligne, meme code, meme fournee a corriger - ou toutes sur le formulaire vide
+  // "nouvelle fournee") se voient remplir. null tant que la cle publique Supabase n'est pas renseignee : la fiche marche alors comme avant.
+  const direct = configFicheDirect(
+    "conditionnement-simple",
+    ligne.id,
+    `${code}|${modeNouvelle || !derniereFournee ? "nouvelle" : `fournee:${derniereFournee.id}`}`,
+    currentStockUser
+  );
+
   return (
     <main className="min-h-screen bg-[linear-gradient(180deg,#edf8ff_0%,#f8fcff_48%,#ffffff_100%)] px-4 py-6 text-slate-900 lg:px-8">
       <div className="mx-auto w-full space-y-6">
@@ -283,6 +294,7 @@ export default async function RapportConditionnementPage({
             </p>
           ) : (
             <form action={saveConditionnementRapportAction} className="grid gap-6">
+              {direct ? <FicheEnDirect {...direct} /> : null}
               <input type="hidden" name="ligne_id" value={ligne.id} />
               <input type="hidden" name="code" value={code} />
               <input type="hidden" name="fournee_id" value={derniereFournee?.id ?? ""} />

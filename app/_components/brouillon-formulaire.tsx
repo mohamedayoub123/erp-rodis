@@ -59,8 +59,28 @@ function nomDuChamp(champ: ChampDuFormulaire): string | null {
   return nom && !NOMS_IGNORES.has(nom) ? nom : null;
 }
 
+// Efface le brouillon d'un formulaire (utilise par la fiche en direct : quelqu'un d'autre vient d'enregistrer cette fiche)
+export function effacerBrouillon(cle: string) {
+  effacer(`${PREFIXE}${cle}`);
+}
+
+// Noms de TOUS les champs repris par le brouillon (meme les cases decochees, qui n'apparaissent pas dans photographier)
+export function nomsDesChamps(formulaire: HTMLFormElement): string[] {
+  const noms = new Set<string>();
+  for (const champ of formulaire.querySelectorAll<ChampDuFormulaire>("input, select, textarea")) {
+    const nom = nomDuChamp(champ);
+    if (!nom) continue;
+    if (champ instanceof HTMLInputElement) {
+      if (TYPES_IGNORES.has(champ.type) || champ.readOnly) continue;
+      if (champ.type === "hidden" && !champ.hasAttribute("data-brouillon") && !champ.dataset.brouillonNom) continue;
+    }
+    noms.add(nom);
+  }
+  return [...noms];
+}
+
 // Etat actuel du formulaire : nom du champ -> valeur(s). Cases a cocher : seulement celles qui sont cochees.
-function photographier(formulaire: HTMLFormElement): Champs {
+export function photographier(formulaire: HTMLFormElement): Champs {
   const champs: Champs = {};
   for (const champ of formulaire.querySelectorAll<ChampDuFormulaire>("input, select, textarea")) {
     const nom = nomDuChamp(champ);
@@ -93,7 +113,7 @@ function ecrireValeur(champ: ChampDuFormulaire, valeur: string) {
   champ.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
-function restaurer(formulaire: HTMLFormElement, champs: Champs) {
+export function restaurer(formulaire: HTMLFormElement, champs: Champs) {
   for (const [nom, valeurs] of Object.entries(champs)) {
     if (!Array.isArray(valeurs)) continue;
     const cibles = [
