@@ -19,6 +19,7 @@ import { SubmitButton } from "@/app/_components/submit-button";
 import { TimeTextInputMaintenant } from "@/app/_components/time-text-input-maintenant";
 import { BrouillonFormulaire } from "@/app/_components/brouillon-formulaire";
 import { FicheEnDirect } from "@/app/_components/fiche-en-direct";
+import { FicheEnDirectInactif } from "@/app/_components/fiche-en-direct-inactif";
 import { configFicheDirect } from "@/lib/fiche-direct-salle";
 import { SQL_VRAC_CODE_PAYS, colonnesVracEtCodePaysPresentes } from "@/lib/conditionnement-vrac-code-pays";
 
@@ -217,6 +218,7 @@ export default async function ConditionnementParLignePage({
               {/* Ce qui est deja rempli reste apres une actualisation de la page (efface a l'enregistrement) */}
               <BrouillonFormulaire cle={`conditionnement-par-ligne:${ligne.id}:${code}`} erreur={erreur} />
               {direct ? <FicheEnDirect {...direct} cleBrouillon={`conditionnement-par-ligne:${ligne.id}:${code}`} /> : null}
+              <FicheEnDirectInactif visible={!direct && isAdminUser(currentStockUser)} />
               <input type="hidden" name="ligne_id" value={ligne.id} />
               <input type="hidden" name="code" value={code} />
 

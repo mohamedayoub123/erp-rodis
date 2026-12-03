@@ -14,7 +14,7 @@ export type ConfigFicheDirect = {
   utilisateur: string;
 };
 
-export type TypeFicheDirect = "conditionnement-par-ligne" | "conditionnement-simple";
+export type TypeFicheDirect = "conditionnement-par-ligne" | "conditionnement-simple" | "emballage" | "fabrication";
 
 export function nomSalleFicheDirect(type: TypeFicheDirect, ligneId: number, code: string): string | null {
   const secret = process.env.STOCK_AUTH_SECRET;

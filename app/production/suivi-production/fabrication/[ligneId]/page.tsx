@@ -2,7 +2,8 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { unstable_noStore as noStore } from "next/cache";
 import { supabaseServer } from "@/lib/supabase-server";
-import { canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
+import { canWritePageUser, getCurrentStockUser, isAdminUser } from "@/lib/stock-auth";
+import { configFicheDirect } from "@/lib/fiche-direct-salle";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { formatDate } from "../../../suivi/data";
@@ -155,6 +156,10 @@ export default async function RapportFabricationPage({
 
   const machines = await fetchMachinesByType("Fabrication");
 
+  // Fiche en direct : une salle par ligne + code (un seul rapport de Fabrication par ligne et par code). null tant que la cle publique
+  // Supabase n'est pas renseignee : la fiche marche alors comme avant.
+  const direct = configFicheDirect("fabrication", ligne.id, code, currentStockUser);
+
   return (
     <main className="min-h-screen bg-[linear-gradient(180deg,#edf8ff_0%,#f8fcff_48%,#ffffff_100%)] px-4 py-6 text-slate-900 lg:px-8">
       <div className="mx-auto w-full space-y-6">
@@ -221,6 +226,8 @@ export default async function RapportFabricationPage({
               qtMiseEnRecuperationInitiale={qtMiseEnRecuperation}
               machines={machines}
               ligneDateJour={ligne.date_jour}
+              direct={direct}
+              avisDirectInactif={!direct && isAdminUser(currentStockUser)}
             />
           )}
         </section>

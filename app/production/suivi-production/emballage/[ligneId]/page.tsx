@@ -1,7 +1,10 @@
 import { notFound } from "next/navigation";
 import { unstable_noStore as noStore } from "next/cache";
 import { supabaseServer } from "@/lib/supabase-server";
-import { canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
+import { canWritePageUser, getCurrentStockUser, isAdminUser } from "@/lib/stock-auth";
+import { FicheEnDirect } from "@/app/_components/fiche-en-direct";
+import { FicheEnDirectInactif } from "@/app/_components/fiche-en-direct-inactif";
+import { configFicheDirect } from "@/lib/fiche-direct-salle";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { formatDate } from "../../../suivi/data";
@@ -152,6 +155,15 @@ export default async function RapportEmballagePage({
     notFound();
   }
 
+  // Fiche en direct : plusieurs personnes sur la MEME fiche (meme ligne, meme code, meme fournee a corriger - ou toutes sur le formulaire vide
+  // "nouvelle fournee") se voient remplir. null tant que la cle publique Supabase n'est pas renseignee : la fiche marche alors comme avant.
+  const direct = configFicheDirect(
+    "emballage",
+    ligne.id,
+    `${code}|${modeNouvelle || !derniereFournee ? "nouvelle" : `fournee:${derniereFournee.id}`}`,
+    currentStockUser
+  );
+
   return (
     <main className="min-h-screen bg-[linear-gradient(180deg,#edf8ff_0%,#f8fcff_48%,#ffffff_100%)] px-4 py-6 text-slate-900 lg:px-8">
       <div className="mx-auto w-full space-y-6">
@@ -211,6 +223,8 @@ export default async function RapportEmballagePage({
             </p>
           ) : (
             <form action={saveEmballageRapportAction} className="grid gap-6">
+              {direct ? <FicheEnDirect {...direct} /> : null}
+              <FicheEnDirectInactif visible={!direct && isAdminUser(currentStockUser)} />
               <input type="hidden" name="ligne_id" value={ligne.id} />
               <input type="hidden" name="code" value={code} />
               <input type="hidden" name="fournee_id" value={derniereFournee?.id ?? ""} />

@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { LotSearchField } from "@/app/depots/transfer-order/lot-search-field";
+import { useRestaurationBrouillon } from "@/app/_components/brouillon-formulaire";
 import { MAX_RECUPERATIONS, nomChampRecuperation, type Recuperation } from "@/lib/vrac-recuperations";
 
 type Lot = { numeroLot: string; solde: number; libelle?: string };
@@ -37,6 +38,22 @@ export function VracRecupereFields({
       ? recuperationsInitiales.map((element, index) => ({ cle: index, code: element.code, quantite: String(element.quantite) }))
       : [{ cle: 0, code: "", quantite: "0" }]
   );
+
+  const racine = useRef<HTMLDivElement>(null);
+
+  // Nombre de lignes de recuperation remis de l'exterieur (fiche en direct : quelqu'un a ajoute ou retire une ligne) : on ajoute / retire des
+  // lignes vides, leurs champs (code, quantite) arrivent ensuite un par un
+  useRestaurationBrouillon(racine, (nomChamp, valeurs) => {
+    if (nomChamp !== "recuperations_nb") return false;
+    const voulu = Math.min(MAX_RECUPERATIONS, Math.max(1, Number(valeurs[0]) || 1));
+    setLignes((courantes) => {
+      if (courantes.length === voulu) return courantes;
+      if (courantes.length > voulu) return courantes.slice(0, voulu);
+      const ajoutees = Array.from({ length: voulu - courantes.length }, () => ({ cle: prochaineCle.current++, code: "", quantite: "0" }));
+      return [...courantes, ...ajoutees];
+    });
+    return true;
+  });
 
   function modifier(cle: number, changement: Partial<Ligne>) {
     setLignes((courantes) => courantes.map((ligne) => (ligne.cle === cle ? { ...ligne, ...changement } : ligne)));
@@ -97,8 +114,11 @@ export function VracRecupereFields({
     );
   }
 
+  // "contents" : cette enveloppe ne change rien a la grille du parent (ses elements restent des cases de la grille)
   return (
-    <>
+    <div ref={racine} className="contents">
+      {/* Nombre de lignes : pas de name (rien n'est envoye au serveur), seulement repris par le brouillon et la fiche en direct */}
+      <input type="hidden" data-brouillon-nom="recuperations_nb" value={lignes.length} />
       {champsDeLaLigne(0)}
       {lignes.slice(1).map((ligne, position) => (
         <div key={ligne.cle} className="col-span-full grid items-start gap-4 md:grid-cols-[1fr_1fr_auto]">
@@ -126,6 +146,6 @@ export function VracRecupereFields({
           </button>
         </div>
       ) : null}
-    </>
+    </div>
   );
 }

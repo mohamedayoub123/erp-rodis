@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { unstable_noStore as noStore } from "next/cache";
 import { supabaseServer } from "@/lib/supabase-server";
-import { canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
+import { canWritePageUser, getCurrentStockUser, isAdminUser } from "@/lib/stock-auth";
 import { ChoixNomField } from "../choix-nom-field";
 import { CLE_PAGE_NOMS_CONDITIONNEMENT, URL_PAGE_NOMS_CONDITIONNEMENT, lireNomsConditionnement } from "@/lib/noms-conditionnement";
 import { BackButton } from "@/app/_components/back-button";
@@ -18,6 +18,7 @@ import { formatDateTime } from "@/lib/format-date";
 import { SubmitButton } from "@/app/_components/submit-button";
 import { TimeTextInput } from "@/app/_components/time-text-input";
 import { FicheEnDirect } from "@/app/_components/fiche-en-direct";
+import { FicheEnDirectInactif } from "@/app/_components/fiche-en-direct-inactif";
 import { configFicheDirect } from "@/lib/fiche-direct-salle";
 
 const ARRET_CAUSES = [
@@ -295,6 +296,7 @@ export default async function RapportConditionnementPage({
           ) : (
             <form action={saveConditionnementRapportAction} className="grid gap-6">
               {direct ? <FicheEnDirect {...direct} /> : null}
+              <FicheEnDirectInactif visible={!direct && isAdminUser(currentStockUser)} />
               <input type="hidden" name="ligne_id" value={ligne.id} />
               <input type="hidden" name="code" value={code} />
               <input type="hidden" name="fournee_id" value={derniereFournee?.id ?? ""} />

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useRestaurationBrouillon } from "./brouillon-formulaire";
 
 // Jour / Mois (nomme) / Annee separes - un champ date natif affiche
 // l'ordre jour/mois selon la langue du navigateur, ce qui a deja cause une
@@ -242,10 +243,27 @@ export function DateJmaFormField({
   const [month, setMonth] = useState(initial.month);
   const [year, setYear] = useState(initial.year);
   const value = combine(day, month, year);
+  const racine = useRef<HTMLDivElement>(null);
+
+  // Date remise de l'exterieur (brouillon du formulaire, fiche en direct) : jour / mois / annee reprennent la date recue
+  useRestaurationBrouillon(racine, (nomChamp, valeurs) => {
+    if (nomChamp !== name) return false;
+    const recu = splitIso(valeurs[0] ?? "");
+    if (!recu.year || !recu.month || !recu.day) {
+      // Date pas encore complete chez l'autre (jour pas encore tape) : seul le jour est vide
+      setDay("");
+      return true;
+    }
+    setDay(recu.day);
+    setMonth(recu.month);
+    setYear(recu.year);
+    return true;
+  });
 
   return (
-    <div className="flex items-center gap-2">
-      <input type="hidden" name={name} value={value} />
+    <div ref={racine} className="flex items-center gap-2">
+      {/* data-brouillon : repris par le brouillon et la fiche en direct (la date complete est dans ce champ cache) */}
+      <input type="hidden" name={name} value={value} data-brouillon="" />
       <DateJmaFields
         day={day}
         month={month}

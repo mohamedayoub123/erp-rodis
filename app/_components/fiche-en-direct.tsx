@@ -33,6 +33,9 @@ const INTERVALLE_FILET_MS = 1500;
 const ATTENTE_REACT_MS = 500;
 const FRAPPE_PROTEGEE_MS = 1500;
 const SURLIGNAGE_MS = 2200;
+// Apres MON Save : la fiche est soit quittee (redirection), soit remise a zero par React, soit remplie par le brouillon (erreur de saisie).
+// Rien de ce qui change pendant ce temps n'est un travail a partager : on n'envoie RIEN, sinon une fiche videe par le Save effacerait celle des autres.
+const SILENCE_APRES_ENVOI_MS = 10000;
 
 type ChampDuFormulaire = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
@@ -131,6 +134,8 @@ export function FicheEnDirect({ url, cle, salle, utilisateur, cleBrouillon, ouvr
     let helloEnvoye = false;
     let premierEtatRecu = false;
     let focusActuel: string | null = null;
+    // Jusqu'a quand je n'envoie plus rien (apres mon propre Save) ; 0 = pas de silence
+    let silenceJusqua = 0;
     const minuteurs = new Set<number>();
 
     function apres(delai: number, action: () => void) {
@@ -148,6 +153,16 @@ export function FicheEnDirect({ url, cle, salle, utilisateur, cleBrouillon, ouvr
     // --- ce que JE change : envoye aux autres -----------------------------------------------------------------------------------------
     function synchroniser() {
       if (fini) return;
+      if (silenceJusqua > 0) {
+        if (Date.now() < silenceJusqua) return;
+        // Fin du silence : ce que la fiche montre maintenant devient la reference (rien n'est envoye), seuls les changements d'apres sont partages
+        silenceJusqua = 0;
+        const reference = photographier(formulaire);
+        for (const nom of Object.keys(dernier)) delete dernier[nom];
+        Object.assign(dernier, reference);
+        enAttente.clear();
+        return;
+      }
       const courant = photographier(formulaire);
       const noms = new Set([...Object.keys(courant), ...Object.keys(dernier)]);
       for (const nom of noms) {
@@ -290,6 +305,8 @@ export function FicheEnDirect({ url, cle, salle, utilisateur, cleBrouillon, ouvr
     }
 
     function surEnvoi() {
+      silenceJusqua = Date.now() + SILENCE_APRES_ENVOI_MS;
+      if (attenteChangement !== null) window.clearTimeout(attenteChangement);
       envoyer({ type: "envoye", de: moi.id, utilisateur });
     }
 

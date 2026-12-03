@@ -3,6 +3,9 @@
 import { useMemo, useRef, useState } from "react";
 import { saveFabricationRapportAction } from "../../actions";
 import { DateJmaFormField, MOIS_OPTIONS } from "@/app/_components/date-jma-input";
+import { useRestaurationBrouillon } from "@/app/_components/brouillon-formulaire";
+import { FicheEnDirect } from "@/app/_components/fiche-en-direct";
+import { FicheEnDirectInactif } from "@/app/_components/fiche-en-direct-inactif";
 import { SubmitButton } from "@/app/_components/submit-button";
 import {
   combineTempsJourMois,
@@ -94,11 +97,22 @@ export function TempsField({
   const time = renderTimeState(timeState);
   // Vrai quand on vient de toucher le champ heure : le prochain chiffre commence une nouvelle heure
   const nouvelleSaisie = useRef(false);
+  const racine = useRef<HTMLLabelElement>(null);
+
+  // Temps remis de l'exterieur (brouillon du formulaire, fiche en direct) : jour, mois et heure reprennent le temps recu
+  useRestaurationBrouillon(racine, (nomChamp, valeurs) => {
+    if (nomChamp !== name) return false;
+    const recu = splitTempsJourMois(valeurs[0] ?? "");
+    setDay(recu.day);
+    setMonth(recu.month);
+    setTimeState(parseTimeValue(recu.time));
+    return true;
+  });
 
   return (
-    <label className="grid gap-1 text-xs font-semibold text-slate-500">
+    <label ref={racine} className="grid gap-1 text-xs font-semibold text-slate-500">
       {label}
-      <input type="hidden" name={name} value={combineTempsJourMois(day, month, time)} />
+      <input type="hidden" name={name} value={combineTempsJourMois(day, month, time)} data-brouillon="" />
       <div className="flex gap-1">
         <input
           type="number"
@@ -158,6 +172,8 @@ export function FabricationForm({
   qtMiseEnRecuperationInitiale,
   machines,
   ligneDateJour,
+  direct = null,
+  avisDirectInactif = false,
 }: {
   ligneId: number;
   code: string;
@@ -167,6 +183,10 @@ export function FabricationForm({
   qtMiseEnRecuperationInitiale: number;
   machines: { nom: string; typeProduit: string[] }[];
   ligneDateJour: string;
+  // Fiche en direct : salle signee par le serveur (null = direct pas actif, la fiche marche comme avant)
+  direct?: { url: string; cle: string; salle: string; utilisateur: string } | null;
+  // Vrai pour un admin quand le direct n'est pas actif : la fiche le dit en une phrase
+  avisDirectInactif?: boolean;
 }) {
   const [cuvesPoids, setCuvesPoids] = useState({
     cuve_1_poids: rapport?.cuve_1_poids ?? "0",
@@ -192,6 +212,8 @@ export function FabricationForm({
 
   return (
     <form action={saveFabricationRapportAction} className="grid gap-6">
+      {direct ? <FicheEnDirect {...direct} /> : null}
+      <FicheEnDirectInactif visible={avisDirectInactif} />
       <input type="hidden" name="ligne_id" value={ligneId} />
       <input type="hidden" name="code" value={code} />
 
