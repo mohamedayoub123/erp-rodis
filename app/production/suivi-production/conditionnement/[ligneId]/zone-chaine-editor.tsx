@@ -40,6 +40,11 @@ export function LigneZoneChaineEditor({
       try {
         await updateLigneZoneChaineAction(ligneId, nextZone, nextChaine);
         setSaved(true);
+        // Chaque chaine a SA fiche en direct et SON brouillon (voir les pages) : on recharge la fiche pour qu'elle reparte vide, sans ce
+        // qu'une autre chaine avait rempli, et se branche sur la salle de la nouvelle chaine. Le message d'erreur d'un Save refuse est enleve.
+        const adresse = new URL(window.location.href);
+        adresse.searchParams.delete("erreur");
+        window.location.replace(adresse.toString());
       } catch (error) {
         setErrorMessage(error instanceof Error ? error.message : "Erreur pendant la modification.");
       }

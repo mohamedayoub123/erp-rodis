@@ -21,6 +21,7 @@ import { BrouillonFormulaire } from "@/app/_components/brouillon-formulaire";
 import { FicheEnDirect } from "@/app/_components/fiche-en-direct";
 import { FicheEnDirectInactif } from "@/app/_components/fiche-en-direct-inactif";
 import { configFicheDirect } from "@/lib/fiche-direct-salle";
+import { cleZoneChaine } from "@/lib/zone-chaine-fiche";
 import { SQL_VRAC_CODE_PAYS, colonnesVracEtCodePaysPresentes } from "@/lib/conditionnement-vrac-code-pays";
 
 // Meme liste que l'Entree simple (conditionnement/[ligneId]/page.tsx) - dupliquee volontairement pour ne
@@ -139,7 +140,11 @@ export default async function ConditionnementParLignePage({
 
   // Fiche en direct : plusieurs personnes sur la meme fiche (meme ligne, meme code) se voient remplir (null tant que la cle publique Supabase
   // n'est pas renseignee : la fiche marche alors comme avant)
-  const direct = configFicheDirect("conditionnement-par-ligne", ligne.id, code, currentStockUser);
+  // UNE SALLE ET UN BROUILLON PAR CHAINE : deux iPad sur la meme ligne mais sur 2 chaines ne se voient pas (quand on change la chaine en haut de
+  // la fiche, elle est rechargee et repart vide pour la nouvelle chaine).
+  const cleChaine = cleZoneChaine(ligne.zone, ligne.chaine);
+  const direct = configFicheDirect("conditionnement-par-ligne", ligne.id, `${code}|${cleChaine}`, currentStockUser);
+  const cleBrouillon = `conditionnement-par-ligne:${ligne.id}:${code}:${cleChaine}`;
 
   return (
     <main className="min-h-screen bg-[linear-gradient(180deg,#edf8ff_0%,#f8fcff_48%,#ffffff_100%)] px-4 py-6 text-slate-900 lg:px-8">
@@ -216,11 +221,14 @@ export default async function ConditionnementParLignePage({
           ) : (
             <form action={saveConditionnementParLigneAction} className="grid gap-6">
               {/* Ce qui est deja rempli reste apres une actualisation de la page (efface a l'enregistrement) */}
-              <BrouillonFormulaire cle={`conditionnement-par-ligne:${ligne.id}:${code}`} erreur={erreur} />
-              {direct ? <FicheEnDirect {...direct} cleBrouillon={`conditionnement-par-ligne:${ligne.id}:${code}`} /> : null}
+              <BrouillonFormulaire cle={cleBrouillon} erreur={erreur} />
+              {direct ? <FicheEnDirect {...direct} cleBrouillon={cleBrouillon} /> : null}
               <FicheEnDirectInactif visible={!direct && isAdminUser(currentStockUser)} />
               <input type="hidden" name="ligne_id" value={ligne.id} />
               <input type="hidden" name="code" value={code} />
+              {/* Chaine affichee sur CETTE fiche : c'est elle qui est enregistree sur la fournee (voir lib/zone-chaine-fiche.ts) */}
+              <input type="hidden" name="zone" value={ligne.zone} />
+              <input type="hidden" name="chaine" value={ligne.chaine} />
 
               <div>
                 <h2 className="mb-3 text-lg font-bold text-slate-900">Equipe</h2>

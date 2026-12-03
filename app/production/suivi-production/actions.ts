@@ -8,6 +8,7 @@ import { MAX_CARTONS_FICHE_PLUS, MAX_FICHES_PLUS_PAR_CODE, sansLimiteFichePlus }
 import { estValideurTestLabo } from "@/lib/valideurs-test-labo";
 import { verifierNomsConditionnement } from "@/lib/noms-conditionnement";
 import { logAudit } from "@/lib/audit-log";
+import { zoneChaineDeLaFiche } from "@/lib/zone-chaine-fiche";
 import {
   cleChoix,
   codesVracBloquesParQualite,
@@ -867,7 +868,9 @@ export async function saveConditionnementRapportAction(formData: FormData) {
       ? supabaseServer.from("production_carton_entries").select("qt_fabriquer").eq("id", fourneeId).maybeSingle()
       : Promise.resolve({ data: null }),
   ]);
-  const ligneChaine = ligneChaineData as { chaine: string | null; zone: string | null } | null;
+  // Chaine AFFICHEE sur la fiche (champs caches zone / chaine) et non celle de la ligne au moment du Save : deux iPad sur 2 chaines pour
+  // une meme ligne ne se melangent plus (voir lib/zone-chaine-fiche.ts). Repli : la chaine de la ligne, comme avant.
+  const ligneChaine = await zoneChaineDeLaFiche(formData, ligneChaineData as { chaine: string | null; zone: string | null } | null);
   // Correction d'une fournee DEJA saisie (voir la page, hidden "fournee_id")
   // plutot qu'un ajout : seulement si la quantite n'a pas change, car
   // consommerCartonProportionnel a deja deduit la reservation MP pour cette
@@ -1106,7 +1109,8 @@ export async function saveConditionnementParLigneAction(formData: FormData) {
         date_peremption: datePeremption,
       }),
     ]);
-    const ligneChaine = ligneChaineData as { chaine: string | null; zone: string | null } | null;
+    // Chaine AFFICHEE sur la fiche (champs caches zone / chaine), repli : celle de la ligne (voir lib/zone-chaine-fiche.ts)
+    const ligneChaine = await zoneChaineDeLaFiche(formData, ligneChaineData as { chaine: string | null; zone: string | null } | null);
 
     const { error: insertError } = await supabaseServer.from("production_carton_entries").insert([
       {

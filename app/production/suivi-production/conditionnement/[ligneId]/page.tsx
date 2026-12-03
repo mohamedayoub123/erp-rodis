@@ -20,6 +20,7 @@ import { TimeTextInput } from "@/app/_components/time-text-input";
 import { FicheEnDirect } from "@/app/_components/fiche-en-direct";
 import { FicheEnDirectInactif } from "@/app/_components/fiche-en-direct-inactif";
 import { configFicheDirect } from "@/lib/fiche-direct-salle";
+import { cleZoneChaine } from "@/lib/zone-chaine-fiche";
 
 const ARRET_CAUSES = [
   { field: "arret_depot", label: "ARRET CAUSE DE DEPOT" },
@@ -199,10 +200,12 @@ export default async function RapportConditionnementPage({
 
   // Fiche en direct : plusieurs personnes sur la MEME fiche (meme ligne, meme code, meme fournee a corriger - ou toutes sur le formulaire vide
   // "nouvelle fournee") se voient remplir. null tant que la cle publique Supabase n'est pas renseignee : la fiche marche alors comme avant.
+  // UNE SALLE PAR CHAINE aussi : deux iPad sur la meme ligne mais sur 2 chaines ne se voient pas (quand on change la chaine en haut de la
+  // fiche, elle est rechargee pour la nouvelle chaine).
   const direct = configFicheDirect(
     "conditionnement-simple",
     ligne.id,
-    `${code}|${modeNouvelle || !derniereFournee ? "nouvelle" : `fournee:${derniereFournee.id}`}`,
+    `${code}|${modeNouvelle || !derniereFournee ? "nouvelle" : `fournee:${derniereFournee.id}`}|${cleZoneChaine(ligne.zone, ligne.chaine)}`,
     currentStockUser
   );
 
@@ -300,6 +303,9 @@ export default async function RapportConditionnementPage({
               <input type="hidden" name="ligne_id" value={ligne.id} />
               <input type="hidden" name="code" value={code} />
               <input type="hidden" name="fournee_id" value={derniereFournee?.id ?? ""} />
+              {/* Chaine affichee sur CETTE fiche : c'est elle qui est enregistree sur la fournee (voir lib/zone-chaine-fiche.ts) */}
+              <input type="hidden" name="zone" value={ligne.zone} />
+              <input type="hidden" name="chaine" value={ligne.chaine} />
 
               <div>
                 <h2 className="mb-3 text-lg font-bold text-slate-900">Equipe</h2>
