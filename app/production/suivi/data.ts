@@ -26,6 +26,8 @@ export type ProgrammeLigneRow = {
   programme_termine_date: string | null;
   // "MB6598/AYOUB" : numero MB du programme (le meme numero est dans la remarque des Transfer Orders, ex "PLASTIQUE MB-6598"), puis qui l'a cree
   programe: string | null;
+  // true = programme confirme sur Ravitailleur par ligne ; sinon c'est encore un brouillon (voir fetchAllProgrammeLignes)
+  confirme_production?: boolean | null;
 };
 
 export type CartonEntryRow = {
@@ -81,7 +83,7 @@ export async function fetchAllProgrammeLignes(options?: {
     let query = supabaseServer
       .from("programme_lignes")
       .select(
-        "id, groupe_id, zone, chaine, article_id, produit, qt_carton, vrac_a_fabriquer, plateforme, date_jour, created_at, vrac_termine, vrac_termine_date, carton_termine, carton_termine_date, emballage_termine, emballage_termine_date, numero_lot, numero_lot_detail, programme_termine, programme_termine_date, programe"
+        "id, groupe_id, zone, chaine, article_id, produit, qt_carton, vrac_a_fabriquer, plateforme, date_jour, created_at, vrac_termine, vrac_termine_date, carton_termine, carton_termine_date, emballage_termine, emballage_termine_date, numero_lot, numero_lot_detail, programme_termine, programme_termine_date, programe, confirme_production"
       )
       // Lignes marquees "erreur de saisie" (voir scripts/sql/exclude_pd1_pd2_bad_data.sql)
       // - masquees des rapports/suivi sans rien supprimer (stock et

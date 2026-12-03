@@ -309,6 +309,39 @@ export default async function RapportEcartsPage({
     }
   }
 
+  // Un code (d'un produit) peut etre sur plusieurs lignes de programme : une ligne CONFIRMEE (Ravitailleur par ligne) et son ancien BROUILLON
+  // (programme saisi mais jamais confirme, sans aucune saisie de production), qui reste a cote avec les memes quantites demandees. Le brouillon
+  // n'est pas une 2e demande : l'additionner doublait la demande (AAFDIC0073 : 184 cartons et 1700 kg de vrac au lieu de 92 et 850). Quand le
+  // code a au moins une vraie ligne, ses brouillons sont ignores (ni additionnes, ni pris dans la repartition de l'etape 2) ; un code qui n'a
+  // QUE des brouillons les garde comme avant.
+  const cleGroupeDe = (ligne: ProgrammeLigneRow, code: string) =>
+    `${code}::${ligne.article_id ?? `produit:${(ligne.produit || "").trim().toLowerCase()}`}`;
+  const estBrouillon = (ligne: ProgrammeLigneRow) =>
+    ligne.confirme_production !== true &&
+    !ligne.programme_termine &&
+    (vracByLigne.get(ligne.id)?.length ?? 0) === 0 &&
+    (cartonByLigne.get(ligne.id)?.length ?? 0) === 0 &&
+    (emballageByLigne.get(ligne.id)?.length ?? 0) === 0;
+  const brouillonsIgnores = new Set<string>();
+  {
+    const tuplesParGroupe = new Map<string, { cle: string; brouillon: boolean }[]>();
+    for (const ligne of lignesWithLot) {
+      const brouillon = estBrouillon(ligne);
+      for (const code of ligneOwnCodes(ligne)) {
+        const cle = `${ligne.id}::${code}`;
+        if (!baseRowsByKey.has(cle)) continue;
+        const cleGroupe = cleGroupeDe(ligne, code);
+        const liste = tuplesParGroupe.get(cleGroupe) ?? [];
+        liste.push({ cle, brouillon });
+        tuplesParGroupe.set(cleGroupe, liste);
+      }
+    }
+    for (const tuples of tuplesParGroupe.values()) {
+      if (!tuples.some((tuple) => !tuple.brouillon)) continue;
+      for (const tuple of tuples) if (tuple.brouillon) brouillonsIgnores.add(tuple.cle);
+    }
+  }
+
   // Etape 2 : les lignes (produits differents) qui partagent un meme code
   // (lot regroupe par le Dispatcher) doivent se repartir la production de
   // CE code - sinon un produit affiche tout le fabrique en surplus pendant
@@ -327,9 +360,9 @@ export default async function RapportEcartsPage({
     if (ligneIds.length <= 1) continue;
     const orderedIds = [...ligneIds].sort((a, b) => a - b);
 
-    const tupleKeys = orderedIds.flatMap((ligneId) =>
-      ligneOwnCodes(lignesById.get(ligneId)!).map((code) => `${ligneId}::${code}`)
-    );
+    const tupleKeys = orderedIds
+      .flatMap((ligneId) => ligneOwnCodes(lignesById.get(ligneId)!).map((code) => `${ligneId}::${code}`))
+      .filter((key) => !brouillonsIgnores.has(key));
 
     const familyVracPool = orderedIds.reduce(
       (sum, id) => sum + sumEntries((vracByLigne.get(id) ?? []) as { quantite: number }[]),
@@ -507,7 +540,8 @@ export default async function RapportEcartsPage({
       const base = baseRowsByKey.get(cleBase);
       if (!base || dejaVus.has(cleBase)) continue;
       dejaVus.add(cleBase);
-      const cleGroupe = `${code}::${ligne.article_id ?? `produit:${(ligne.produit || "").trim().toLowerCase()}`}`;
+      if (brouillonsIgnores.has(cleBase)) continue;
+      const cleGroupe = cleGroupeDe(ligne, code);
       const liste = groupesParCode.get(cleGroupe) ?? [];
       liste.push(base);
       groupesParCode.set(cleGroupe, liste);
