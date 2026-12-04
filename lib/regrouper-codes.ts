@@ -1,6 +1,5 @@
 import { supabaseServer } from "@/lib/supabase-server";
 import { logAudit } from "@/lib/audit-log";
-import { lignesDispatcherDuCode } from "@/lib/diviser-code-vrac";
 import { lignesAvecLeCode, renommerCodeSurUneLigne } from "@/lib/renommer-code-ligne";
 import { lireProgramme, partsDeLaLigne } from "@/lib/regroupement-lecture";
 import { arrondi2, estRegroupe } from "@/lib/quantite-vrac-shared";
@@ -112,42 +111,10 @@ async function lireFaits(groupe: GroupeDuCode): Promise<{ faits: Map<number, Fai
   return { faits, erreur: null };
 }
 
-// Le PD (le dernier de chaque ligne) et le dispatcher en cours suivent : seule leur quantite de vrac change. Les lignes concernees sont cherchees
-// avec les quantites d'AVANT.
-async function preparerPd(
-  lignes: Map<number, LigneProgramme>,
-  code: string,
-  changements: { ligneId: number; produit: string; avant: number | null; apres: number | null }[]
-): Promise<{ suivis: { table: string; id: number; vrac: number | null; produit: string }[]; avertissements: string[] }> {
-  const tables = [
-    { table: "programme_dispatcher_history", colonne: "source_groupe_id", libelle: "Le PD", dernierSeulement: true },
-    { table: "programme_dispatcher_lignes", colonne: "groupe_id", libelle: "Le dispatcher en cours", dernierSeulement: false },
-  ] as const;
-  const suivis: { table: string; id: number; vrac: number | null; produit: string }[] = [];
-  const avertissements: string[] = [];
-  for (const { table, colonne, libelle, dernierSeulement } of tables) {
-    const pris = new Set<number>();
-    for (const changement of changements) {
-      if (changement.avant === changement.apres) continue;
-      const ligne = lignes.get(changement.ligneId)!;
-      const trouve = await lignesDispatcherDuCode(table, colonne, ligne, code, Number(changement.avant ?? 0), dernierSeulement);
-      if (trouve.erreur) {
-        avertissements.push(`${libelle} n'a pas pu etre lu : ${trouve.erreur}`);
-        continue;
-      }
-      const libres = trouve.lignes.filter((r) => !pris.has(Number(r.id)));
-      const retenues = dernierSeulement ? libres.slice(0, 1) : libres;
-      if (retenues.length === 0 && table === "programme_dispatcher_history") {
-        avertissements.push(`${libelle} : la ligne de ${changement.produit} (${code}) n'a pas ete retrouvee, il n'a pas change`);
-      }
-      for (const retenue of retenues) {
-        pris.add(Number(retenue.id));
-        suivis.push({ table, id: Number(retenue.id), vrac: changement.apres, produit: changement.produit });
-      }
-    }
-  }
-  return { suivis, avertissements };
-}
+// LE DISPATCH NE CHANGE JAMAIS : le PD (historique des Dispatch, le papier) et le dispatcher en cours gardent le vrac de CHAQUE produit tel qu'il a
+// ete dispatche. Le regroupement ne s'applique qu'aux lignes de programme (programme_lignes) que lisent le Dashboard et la Fabrication : c'est la
+// qu'un code porte par plusieurs produits devient UN seul ordre de fabrication. (Avant le 2026-12-04 le PD et le dispatcher "suivaient" : une ligne
+// affichait 0 kg et une autre tout le vrac sur le papier du Dispatch.)
 
 // Regroupe les codes partages des programmes donnes (seules les lignes visibles au Dashboard : confirmees, non exclues, non terminees).
 export async function regrouperMemesCodes(
@@ -188,11 +155,6 @@ export async function regrouperMemesCodes(
         continue;
       }
 
-      const pd = await preparerPd(
-        lignes,
-        groupe.code,
-        plan.changements.map((c) => ({ ligneId: c.ligneId, produit: c.produit, avant: c.avant.vrac, apres: c.apres.vrac }))
-      );
       const echec = await ecrireLignes(
         lignes,
         plan.changements.map((c) => ({ ligneId: c.ligneId, code: groupe.code, quantites: c.apres }))
@@ -200,11 +162,6 @@ export async function regrouperMemesCodes(
       if (echec) {
         laisser(echec);
         continue;
-      }
-      resultat.avertissements.push(...pd.avertissements);
-      for (const suivi of pd.suivis) {
-        const { error } = await supabaseServer.from(suivi.table).update({ qt_vrac: suivi.vrac }).eq("id", suivi.id);
-        if (error) resultat.avertissements.push(`${groupe.code} : le PD n'a pas pu etre mis a jour (${suivi.produit}) : ${error.message}`);
       }
       resultat.faits.push(fait);
 
@@ -216,7 +173,7 @@ export async function regrouperMemesCodes(
         cible: groupe.code,
         resume:
           `Code ${groupe.code} regroupe en un seul ordre de fabrication : ${texte(plan.total)} kg sur ${porteur?.produit ?? `la ligne ${plan.porteur}`} ; ` +
-          `les autres lignes du code passent a 0 kg et gardent leurs cartons`,
+          `les autres lignes du code passent a 0 kg et gardent leurs cartons (le Dispatch et le PD gardent le vrac de chaque produit)`,
         avant: { code: groupe.code, lignes: plan.changements.map((c) => ({ ligneId: c.ligneId, produit: c.produit, ...c.avant })) },
         apres: { code: groupe.code, lignes: plan.changements.map((c) => ({ ligneId: c.ligneId, produit: c.produit, ...c.apres })) },
       });
@@ -340,20 +297,11 @@ export async function preparerRenommageDUneLigne(
   const resteAuPorteur = arrondi2(Number(porteur.vrac) - retire);
   const rendu = arrondi2(siennes.propre);
   const lignes = new Map(groupe.membres.map((m) => [m.ligne.id, m.ligne]));
-  // le PD suit les 2 quantites (cherchees avant toute ecriture)
-  const pd = await preparerPd(lignes, code, [
-    { ligneId: porteur.ligneId, produit: porteur.produit, avant: porteur.vrac, apres: resteAuPorteur },
-    { ligneId: ligne.id, produit: sienne.produit, avant: sienne.vrac, apres: rendu },
-  ]);
+  // seules les lignes de programme changent : le PD et le dispatcher gardent le vrac de chaque produit
   const echec = await ecrireLignes(lignes, [
     { ligneId: porteur.ligneId, code, quantites: { vrac: resteAuPorteur, cartons: porteur.cartons, part: parTous.get(porteur.ligneId)!.propre } },
     { ligneId: ligne.id, code, quantites: { vrac: rendu, cartons: sienne.cartons, part: null } },
   ]);
   if (echec) return { suiveuses: [], erreur: echec };
-  for (const suivi of pd.suivis) {
-    const { error } = await supabaseServer.from(suivi.table).update({ qt_vrac: suivi.vrac }).eq("id", suivi.id);
-    if (error) console.error(`Regroupement des codes : le PD n'a pas pu etre mis a jour (${suivi.produit}) : ${error.message}`);
-  }
-  for (const avertissement of pd.avertissements) console.warn("Regroupement des codes :", avertissement);
   return { suiveuses: [], erreur: null };
 }

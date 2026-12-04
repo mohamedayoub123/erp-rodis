@@ -56,7 +56,11 @@ export function DispatcherRowEditor({
     setError(null);
     startTransition(async () => {
       try {
-        await updateDispatcherLigneAction(id, code, qtVrac);
+        const resultat = await updateDispatcherLigneAction(id, code, qtVrac);
+        if (resultat?.erreur) {
+          setError(resultat.erreur);
+          return;
+        }
         router.refresh();
       } catch (e) {
         setError(e instanceof Error ? e.message : "Erreur");

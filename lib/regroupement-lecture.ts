@@ -1,5 +1,6 @@
 import { supabaseServer } from "@/lib/supabase-server";
 import {
+  estUnRegroupement,
   groupesDuProgramme,
   partsDuCode,
   vracDOrigine,
@@ -56,6 +57,18 @@ export async function partsDeLaLigne(ligne: { id: number; groupe_id: number | nu
     if (siennes) parts.set(groupe.code, siennes);
   }
   return { groupes, parts, erreur: null };
+}
+
+export const MESSAGE_CODE_REGROUPE_AU_DISPATCH =
+  "Ce code est fabrique en UN seul ordre pour plusieurs produits : le Dispatch garde le vrac de chaque produit. " +
+  "Pour changer sa quantite, utilise le bouton Modifier du Dashboard (sinon le total a fabriquer serait faux).";
+
+// Vrai si ce code est fabrique en un seul ordre pour plusieurs produits (regroupement). Le Dispatch montre alors le vrac de CHAQUE produit alors que
+// la ligne de programme porte le total : une quantite changee depuis le Dispatch fausserait le total fabrique, elle se change depuis le Dashboard.
+export async function codeEstRegroupe(ligne: { id: number; groupe_id: number | null }, code: string): Promise<boolean> {
+  const { groupes } = await partsDeLaLigne(ligne);
+  const groupe = groupes.find((g) => g.code === code);
+  return !!groupe && estUnRegroupement(groupe.membres.map((m) => m.produit));
 }
 
 // Copier un programme : les lignes regroupees retrouvent le vrac de leur propre produit (ligne -> vrac d'origine)

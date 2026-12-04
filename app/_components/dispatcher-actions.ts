@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { supabaseServer } from "@/lib/supabase-server";
 import { canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
+import { MESSAGE_CODE_REGROUPE_AU_DISPATCH, codeEstRegroupe } from "@/lib/regroupement-lecture";
 
 // Modification manuelle d'une ligne Dispatcher (code + qt vrac) - appelee
 // directement depuis DispatcherRowEditor (pas liee a un <form>), donc en
@@ -30,7 +31,7 @@ export async function updateDispatcherLigneAction(id: number, code: string, qtVr
 
   const { data: rowData, error: rowError } = await supabaseServer
     .from("programme_dispatcher_lignes")
-    .select("id, zone, article_id, groupe_id, qt_vrac, qt_carton")
+    .select("id, zone, article_id, groupe_id, code, qt_vrac, qt_carton")
     .eq("id", id)
     .maybeSingle();
 
@@ -43,13 +44,29 @@ export async function updateDispatcherLigneAction(id: number, code: string, qtVr
     zone: string;
     article_id: number | null;
     groupe_id: number | null;
+    code: string | null;
     qt_vrac: number | null;
     qt_carton: number | null;
   };
 
-  // Quantite inchangee (seul le code change) : les cartons ne se recalculent pas - une ligne dont le vrac est fabrique par une autre (code
-  // regroupe, voir lib/regrouper-codes.ts) est a 0 kg et garde ses cartons
+  // Quantite inchangee (seul le code change) : les cartons ne se recalculent pas
   const quantiteInchangee = (row.qt_vrac === null ? null : Number(row.qt_vrac)) === qtVrac;
+
+  // Code regroupe (un seul ordre de fabrication pour plusieurs produits, voir lib/regrouper-codes.ts) : le Dispatch garde le vrac de CHAQUE
+  // produit, la ligne de programme porte le total. Changer une quantite ici fausserait le total fabrique : refuse AVANT toute ecriture, a faire
+  // depuis le Dashboard (Modifier). Meme lien (programme, article) sans ambiguite que la synchronisation plus bas.
+  const ancienCode = (row.code || "").trim();
+  if (!quantiteInchangee && row.article_id && row.groupe_id && ancienCode) {
+    const { data: correspondantes } = await supabaseServer
+      .from("programme_lignes")
+      .select("id")
+      .eq("groupe_id", row.groupe_id)
+      .eq("article_id", row.article_id);
+    const trouvees = (correspondantes ?? []) as { id: number }[];
+    if (trouvees.length === 1 && (await codeEstRegroupe({ id: trouvees[0].id, groupe_id: row.groupe_id }, ancienCode))) {
+      return { erreur: MESSAGE_CODE_REGROUPE_AU_DISPATCH };
+    }
+  }
   let qtCarton: number | null = quantiteInchangee ? row.qt_carton : null;
   if (!quantiteInchangee && row.article_id && qtVrac && qtVrac > 0) {
     const { data: articleData } = await supabaseServer
@@ -138,4 +155,5 @@ export async function updateDispatcherLigneAction(id: number, code: string, qtVr
   revalidatePath("/articles/produit-fini");
   revalidatePath("/production/suivi/dashboard");
   revalidatePath("/production/suivi/calendrier");
+  return { erreur: null as string | null };
 }

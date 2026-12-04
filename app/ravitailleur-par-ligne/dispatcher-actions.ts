@@ -9,7 +9,7 @@ import { extractTrailingNumber } from "@/lib/article-code-family";
 import { computeQtCarton } from "@/lib/dispatcher-shared";
 import { logAudit } from "@/lib/audit-log";
 import { preparerSuppression, regrouperApresEcriture, renommerAvecLeRegroupement } from "@/lib/regrouper-codes";
-import { partsDeLaLigne } from "@/lib/regroupement-lecture";
+import { MESSAGE_CODE_REGROUPE_AU_DISPATCH, codeEstRegroupe } from "@/lib/regroupement-lecture";
 
 // Le code genere au Dispatch (Programme par ligne) reste "en attente"
 // (pending_article_code_updates) jusqu'a ce que le programme soit confirme
@@ -340,8 +340,8 @@ export async function updateDispatcherLigneAction(id: number, code: string, qtVr
   // Quantite inchangee (seul le code change) : les cartons ne se recalculent pas - une ligne dont le vrac est fabrique par une autre (code
   // regroupe, voir lib/regrouper-codes.ts) est a 0 kg et garde ses cartons
   const quantiteInchangee = (row.qt_vrac === null ? null : Number(row.qt_vrac)) === qtVrac;
-  // Code regroupe fabrique par cette ligne : kg de vrac fabriques ici pour d'autres produits, qui ne comptent pas dans ses cartons
-  let vracDesAutres = 0;
+  // Code regroupe (un seul ordre de fabrication pour plusieurs produits) : le Dispatch garde le vrac de CHAQUE produit, la ligne de programme porte
+  // le total. Changer une quantite ici fausserait le total fabrique : refuse AVANT toute ecriture, a faire depuis le Dashboard (Modifier).
   if (!quantiteInchangee && row.article_id && row.groupe_id && oldCode) {
     const { data: correspondantes } = await supabaseServer
       .from("programme_lignes")
@@ -351,9 +351,8 @@ export async function updateDispatcherLigneAction(id: number, code: string, qtVr
       .eq("zone", row.zone)
       .eq("chaine", row.chaine);
     const trouvees = (correspondantes ?? []) as { id: number }[];
-    if (trouvees.length === 1) {
-      const regroupement = await partsDeLaLigne({ id: trouvees[0].id, groupe_id: row.groupe_id });
-      vracDesAutres = regroupement.parts.get(oldCode)?.autres ?? 0;
+    if (trouvees.length === 1 && (await codeEstRegroupe({ id: trouvees[0].id, groupe_id: row.groupe_id }, oldCode))) {
+      return { erreur: MESSAGE_CODE_REGROUPE_AU_DISPATCH };
     }
   }
 
@@ -368,7 +367,7 @@ export async function updateDispatcherLigneAction(id: number, code: string, qtVr
     const article = articleData as { contenance: number | null; piece_par_carton: number | null } | null;
 
     if (article?.contenance && article.piece_par_carton) {
-      qtCarton = computeQtCarton(qtVrac > vracDesAutres ? qtVrac - vracDesAutres : qtVrac, article.contenance, article.piece_par_carton);
+      qtCarton = computeQtCarton(qtVrac, article.contenance, article.piece_par_carton);
     }
   }
 
@@ -465,12 +464,7 @@ export async function updateDispatcherLigneAction(id: number, code: string, qtVr
                 ? entry
                 : quantiteInchangee
                   ? { ...entry, code: trimmedCode }
-                  : {
-                      code: trimmedCode,
-                      qt_vrac: qtVrac,
-                      qt_carton: qtCarton,
-                      ...(vracDesAutres > 0 && qtVrac !== null && qtVrac > vracDesAutres ? { vrac_produit: qtVrac - vracDesAutres } : {}),
-                    }
+                  : { code: trimmedCode, qt_vrac: qtVrac, qt_carton: qtCarton }
             )
           : detailActuel.filter((_, i) => i !== matchIndex);
         const newNumeroLot = newDetail.map((entry) => entry.code).join(", ") || null;
@@ -541,6 +535,7 @@ export async function updateDispatcherLigneAction(id: number, code: string, qtVr
   revalidatePath("/articles/produit-fini");
   revalidatePath("/production/suivi/dashboard");
   revalidatePath("/production/suivi/calendrier");
+  return { erreur: null as string | null };
 }
 
 export async function deleteAllDispatcherLignesAction(formData: FormData) {
