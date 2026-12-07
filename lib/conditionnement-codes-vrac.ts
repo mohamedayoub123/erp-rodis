@@ -2,6 +2,7 @@ import { supabaseServer } from "@/lib/supabase-server";
 import { calculerConsommationVrac, type DemandeLigneCode } from "@/lib/vrac-consommation";
 import { SURPLUS_MAX_CARTONS, messageVracInsuffisant, type SituationVrac } from "@/lib/vrac-surplus";
 import { aujourdhuiIso, calculerClotures, datePerteDe, resteEstPerdu, type MarqueTermine } from "@/lib/vrac-perte";
+import { lireLotsVracDepotBPourArticle } from "@/lib/lots-vrac-depot-b";
 
 // Dashboard > Conditionnement : la colonne N Lot est vide au depart, la personne choisit le ou les CODES VRAC qu'elle conditionne sur la
 // ligne. La quantite de vrac consommee sur chaque code n'est plus tapee : elle se CALCULE avec les cartons produits (cartons x contenance x
@@ -26,6 +27,8 @@ export type CodeVracDisponible = {
   clos: boolean;
   // Jour (AAAA-MM-JJ) ou le reste d'un code termine sera PERDU (Fin programme + 5 jours, lib/vrac-perte.ts) ; null si le code n'est pas termine
   perteLe: string | null;
+  // false = propose parce que son vrac est au Depot B, mais son Test labo n'est pas encore saisi (signale dans la liste)
+  testLaboFait: boolean;
 };
 
 export type ResultatChoix =
@@ -241,8 +244,9 @@ export type CodesVracPrets =
   | { ok: false; message: string };
 
 // Les codes vrac que cette ligne peut conditionner : ceux du VRAC de son article (ex : LAIT WHITE SECRET 200 ml -> "vrac lait white secret", donc
-// aussi les codes fabriques pour le 300 ml et le 500 ml) dont la Fabrication est deja ENTREE, avec le Test labo fait et sans statut "A recuperer"
-// / "A detruire", et qui ont encore du vrac. Le reste de chaque code = vrac fabrique (entrees Fabrication, recuperations comprises) - vrac DEJA
+// aussi les codes fabriques pour le 300 ml et le 500 ml) dont la Fabrication est deja ENTREE, sans statut "A recuperer" / "A detruire", et qui ont
+// encore du vrac. Le Test labo n'arrete PAS le Conditionnement quand le vrac du code est au Depot B (demande de l'utilisateur) : un code sans
+// Test labo est propose s'il a du stock au Depot B (et signale), sinon il ne l'est pas. Le reste de chaque code = vrac fabrique (entrees Fabrication, recuperations comprises) - vrac DEJA
 // CONSOMME par les cartons produits (cartons x contenance x pieces par carton, plafonne au vrac fabrique : lib/vrac-consommation.ts). Un code
 // dont le Conditionnement est termine (Fin programme) reste propose tant qu'il a du vrac : une nouvelle ligne peut le conditionner (autre
 // contenance en urgence), ses cartons retirent alors le vrac qui reste.
@@ -399,9 +403,15 @@ export async function lireCodesVracPretsPourArticle(articleId: number): Promise<
   const clotures = calculerClotures(lignesDuVrac, termines);
   const aujourdhui = aujourdhuiIso();
   const seuilCarton = Math.max(kgParCarton(article), 1);
+  // Les codes SANS Test labo ne passent que si leur vrac est au Depot B (lu seulement s'il y en a ; lecture en erreur = ils ne sont pas proposes)
+  const codesAuDepotB = new Set<string>();
+  if ([...parCode.values()].some((s) => s.fabrique > 0 && !s.testLabo && !s.bloque)) {
+    const depotB = await lireLotsVracDepotBPourArticle(articleId);
+    if (depotB.ok) for (const lot of depotB.lots) if (!lot.aRecuperer) codesAuDepotB.add(lot.code);
+  }
   const codes: CodeVracDisponible[] = [];
   for (const [code, s] of parCode) {
-    if (s.fabrique <= 0 || !s.testLabo || s.bloque) continue;
+    if (s.fabrique <= 0 || s.bloque || (!s.testLabo && !codesAuDepotB.has(code))) continue;
     const dateCloture = clotures.get(code) ?? null;
     if (dateCloture && resteEstPerdu(dateCloture, aujourdhui)) continue;
     const disponible = arrondi3(s.fabrique - (consommation.parCodeVrac.get(code)?.consomme ?? 0));
@@ -413,6 +423,7 @@ export async function lireCodesVracPretsPourArticle(articleId: number): Promise<
       derniereDate: s.derniereDate,
       clos: codeClos(code),
       perteLe: dateCloture ? datePerteDe(dateCloture) : null,
+      testLaboFait: s.testLabo,
     });
   }
   // Les codes en cours d'abord (du plus recent au plus ancien), puis les codes dont le Conditionnement est termine
@@ -548,7 +559,8 @@ export async function lireSituationVrac(ligneId: number, code: string): Promise<
 }
 
 // Fiche "+" du Conditionnement SANS maximum de cartons (voir lib/limites-saisie-production.ts) : le vrac du code doit pouvoir faire ces cartons.
-// Meme regles que la liste des codes vrac du Conditionnement (Fabrication entree, Test labo fait, pas "A recuperer" / "A detruire", pas perdu) :
+// Meme regles que la liste des codes vrac du Conditionnement (Fabrication entree, pas "A recuperer" / "A detruire", pas perdu, Test labo fait ou
+// vrac au Depot B) :
 // un code qui n'y figure pas n'a pas de vrac utilisable. Aucun surplus tolere ici. Une verification impossible (lecture en erreur, article ou
 // contenance inconnus) refuse aussi la saisie : sans maximum, on ne laisse jamais passer une saisie qu'on n'a pas pu verifier.
 export async function messageSiVracInsuffisantFichePlus(articleId: number | null, code: string, cartons: number): Promise<string | null> {
@@ -560,7 +572,7 @@ export async function messageSiVracInsuffisantFichePlus(articleId: number | null
   if (!(prets.kgParCarton > 0)) return "Impossible de verifier le vrac : la fiche de l'article n'a pas sa contenance ou son nombre de pieces par carton.";
   const dispo = prets.codes.find((c) => c.code === code);
   if (!dispo) {
-    return `Pas de vrac utilisable pour le code ${code} : il faut que sa Fabrication soit saisie, son Test labo fait (et pas "a recuperer" ni "a detruire") et qu'il reste du vrac.`;
+    return `Pas de vrac utilisable pour le code ${code} : il faut qu'il lui reste du vrac au Depot B (et qu'il ne soit pas "a recuperer" ni "a detruire" au Test labo).`;
   }
   const besoinKg = cartons * prets.kgParCarton;
   if (besoinKg <= dispo.disponible + 1e-6) return null;

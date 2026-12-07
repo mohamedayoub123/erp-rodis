@@ -282,7 +282,7 @@ export default async function PlanningDashboardPage({
   const fabricationEntree = (ligneId: number, code: string) =>
     (vracByLigne.get(ligneId) ?? []).some((entry) => entry.code === code);
   const etatEntrerConditionnement = (ligne: { id: number; groupe_id: number | null }, code: string): "rouge" | "jaune" | "bleu" => {
-    // Code vrac choisi (Fabrication deja entree et Test labo fait sur ce code vrac, controles au moment du choix) : pret. Pas encore choisi :
+    // Code vrac choisi (du vrac a conditionner, controle au moment du choix ; le Test labo n'est pas obligatoire) : pret. Pas encore choisi :
     // jaune (le Conditionnement serait refuse tant que le code vrac n'est pas choisi dans la colonne N Lot).
     if (choixDisponible && Boolean(ligne.groupe_id) && choixDeLaLigne(ligne.id, code).length > 0) return "bleu";
     if (attendChoixCodeVrac(ligne, code)) return "jaune";

@@ -57,7 +57,7 @@ export function CodeVracCell({
         }
         setListe(reponse.codes);
         setVracNom(reponse.vracNom);
-        if (reponse.codes.length === 0) setMessage("Aucun code vrac pret pour cet article (Fabrication entree + Test labo fait).");
+        if (reponse.codes.length === 0) setMessage("Aucun code vrac disponible pour cet article.");
       } catch {
         setMessage("Chargement impossible (session fermee ?). Recharge la page.");
       }
@@ -116,6 +116,7 @@ export function CodeVracCell({
   }
 
   const idListe = `codes-vrac-${ligneId}-${code}`;
+  const codeTrouve = liste?.find((c) => c.code.toLowerCase() === saisie.trim().toLowerCase()) ?? null;
 
   return (
     <div className="flex min-w-[9rem] flex-col gap-1">
@@ -165,15 +166,17 @@ export function CodeVracCell({
           />
           <datalist id={idListe}>
             {(liste ?? []).map((c) => (
-              <option key={c.code} value={c.code} label={`${formater(c.disponible)} kg disponibles${c.clos ? " (termine" + (c.perteLe ? ", perdu le " + jourMois(c.perteLe) : "") + ")" : ""}`} />
+              <option key={c.code} value={c.code} label={`${formater(c.disponible)} kg disponibles${c.clos ? " (termine" + (c.perteLe ? ", perdu le " + jourMois(c.perteLe) : "") + ")" : ""}${c.testLaboFait ? "" : " - Test labo pas fait"}`} />
             ))}
           </datalist>
           {vracNom ? <span className="text-[11px] text-slate-500">Vrac : {vracNom}</span> : null}
-          {saisie.trim() && liste?.find((c) => c.code.toLowerCase() === saisie.trim().toLowerCase()) ? (
+          {codeTrouve ? (
             <span className="text-[11px] text-slate-500">
-              {formater(liste.find((c) => c.code.toLowerCase() === saisie.trim().toLowerCase())!.disponible)} kg disponibles : le vrac se decompte
-              tout seul avec les cartons.
+              {formater(codeTrouve.disponible)} kg disponibles : le vrac se decompte tout seul avec les cartons.
             </span>
+          ) : null}
+          {codeTrouve && !codeTrouve.testLaboFait ? (
+            <span className="w-fit rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">Test labo pas encore fait</span>
           ) : null}
           <div className="flex items-center gap-1">
             <button

@@ -16,7 +16,7 @@ import {
   messageSiVracInsuffisant,
   messageSiVracInsuffisantFichePlus,
 } from "@/lib/conditionnement-codes-vrac";
-import { messageSiLotPasAuDepotB } from "@/lib/lots-vrac-depot-b";
+import { lireLotsVracDepotBPourArticle, messageSiLotPasAuDepotB } from "@/lib/lots-vrac-depot-b";
 import { messageSiEmballageDepasseConditionnement } from "@/lib/emballage-vs-conditionnement";
 import { trouverMessageStockNegatif } from "@/lib/controle-stock-negatif";
 import { fetchVracDepotBParArticle } from "@/lib/vrac-depot-b";
@@ -364,8 +364,8 @@ export async function messageSiConditionnementInvalide(ligneId: number, code: st
     lireChoixLigneCode(ligneId, code),
   ]);
 
-  // Dashboard > Conditionnement > colonne N Lot : le code vrac se CHOISIT (liste des codes dont la Fabrication est entree et le Test labo fait,
-  // controles au moment du choix). Code(s) vrac choisi(s) : on ne controle plus la Fabrication / le Test labo du code de la ligne, seulement
+  // Dashboard > Conditionnement > colonne N Lot : le code vrac se CHOISIT (liste des codes qui ont du vrac a conditionner, voir
+  // lib/conditionnement-codes-vrac.ts). Code(s) vrac choisi(s) : on ne controle plus la Fabrication / le Test labo du code de la ligne, seulement
   // que le statut qualite d'un code choisi n'est pas passe a "A recuperer" / "A detruire" depuis. Table absente (script SQL pas lance) =
   // ancien fonctionnement.
   if (choixResult.ok) {
@@ -402,10 +402,20 @@ export async function messageSiConditionnementInvalide(ligneId: number, code: st
   }
 
   if (!vientDunProgramme) return null;
-  if (!fabricationFaite) {
+  // Pas de Fabrication sur CETTE ligne, mais le vrac du code est au Depot B (fabrique sur une autre ligne...) : le Conditionnement ne s'arrete pas
+  if (!fabricationFaite && !(await codeAVracAuDepotB(ligneId, code))) {
     return "La Fabrication doit etre faite (vrac produit) avant de pouvoir saisir le Conditionnement pour ce code.";
   }
   return null;
+}
+
+// Le code a-t-il du vrac a conditionner au Depot B pour le produit de la ligne ? (le vrac "A recuperer" ne compte pas ; lecture en erreur = non)
+async function codeAVracAuDepotB(ligneId: number, code: string): Promise<boolean> {
+  const { data } = await supabaseServer.from("programme_lignes").select("article_id").eq("id", ligneId).maybeSingle();
+  const articleId = (data as { article_id: number | null } | null)?.article_id ?? null;
+  if (!articleId) return false;
+  const depotB = await lireLotsVracDepotBPourArticle(articleId);
+  return depotB.ok && depotB.lots.some((lot) => lot.code === code && !lot.aRecuperer);
 }
 
 // Une ligne "Programme par ligne" decoupee en plusieurs lots (voir
