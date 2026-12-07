@@ -83,7 +83,7 @@ export function ProduitEtLotFields({
             <option key={unLot.code} value={unLot.code}>
               {unLot.code} - {formater(unLot.stockKg)} kg de vrac
               {unLot.cartonsPossibles !== null && kgParCarton > 0 ? ` (environ ${formater(unLot.cartonsPossibles)} cartons)` : ""}
-              {unLot.aRecuperer ? " - A RECUPERER" : ""}
+              {unLot.recupereKg <= 0 ? "" : unLot.recupereKg >= unLot.stockKg - 0.01 ? " - A RECUPERER" : ` - dont ${formater(unLot.recupereKg)} kg a recuperer`}
             </option>
           ))}
         </select>

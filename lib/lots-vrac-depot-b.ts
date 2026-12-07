@@ -1,20 +1,24 @@
 import { supabaseServer } from "@/lib/supabase-server";
 import { SOURCE_VRAC_PRODUCTION, lireDepotBId } from "@/lib/vrac-stock-depot-b";
 import { kgParCarton, type ArticleInfo } from "@/lib/conditionnement-codes-vrac";
+import { lireStockRecupere } from "@/lib/vrac-recupere-conditionnement";
 
 // Fiche "+" du Conditionnement : le N de lot se CHOISIT dans la liste des lots qui ont du stock de vrac au Depot B pour le produit choisi
-// (le vrac fabrique entre au Depot B sous l'article vrac du produit, numero de lot = le code : lib/vrac-stock-depot-b.ts). Un lot qui n'a pas
-// de stock au Depot B (ou un lot qui n'existe pas) n'est ni propose ni accepte a l'enregistrement.
+// (le vrac fabrique entre au Depot B sous l'article vrac du produit, numero de lot = le code : lib/vrac-stock-depot-b.ts ; le vrac "a
+// recuperer" du meme article compte aussi : tout vrac disponible peut etre conditionne). Un lot qui n'a pas de stock au Depot B (ou un lot qui
+// n'existe pas) n'est ni propose ni accepte a l'enregistrement.
 
 export type LotVracDepotB = {
   code: string;
-  // stock de vrac qui reste au Depot B sur ce code (kg)
+  // stock de vrac qui reste au Depot B sur ce code (kg) : fabrique + a recuperer
   stockKg: number;
+  // part de vrac fabrique (miroir de la production)
+  fabriqueKg: number;
+  // part "a recuperer" (module Vrac a recuperer, ou Test labo "A recuperer") : signalee dans la liste
+  recupereKg: number;
   // nombre de cartons que ce stock permet de faire pour le produit choisi (null si sa contenance / ses pieces par carton sont inconnues)
   cartonsPossibles: number | null;
   dateFabrication: string | null;
-  // vrac du Test labo "A recuperer" : il est au Depot B mais n'est pas du vrac a conditionner
-  aRecuperer: boolean;
 };
 
 export type LotsVracDepotB =
@@ -35,7 +39,7 @@ type LigneStockVrac = {
   note: string | null;
 };
 
-// Les lots (un par numero de lot) du Depot B qui ont du stock de vrac pour le produit : lecture seule du miroir de production.
+// Les lots (un par numero de lot) du Depot B qui ont du stock de vrac pour le produit : lecture seule.
 export async function lireLotsVracDepotBPourArticle(articleId: number): Promise<LotsVracDepotB> {
   const { data: articleData, error: articleErreur } = await supabaseServer
     .from("articles")
@@ -83,17 +87,34 @@ export async function lireLotsVracDepotBPourArticle(articleId: number): Promise<
     parCode.set(code, suivi);
   }
 
+  // Le vrac "a recuperer" du meme article vrac (ce que les cartons en ont deja pris est retire)
+  const recupere = new Map<string, number>();
+  try {
+    for (const suivi of (await lireStockRecupere([article.vrac_article_id])).values()) {
+      const restant = suivi.kg - suivi.sortiCartons;
+      if (restant < STOCK_MIN_KG) continue;
+      const code = [...parCode.keys()].find((c) => c.toUpperCase() === suivi.code.toUpperCase()) ?? suivi.code;
+      if (!parCode.has(code)) parCode.set(code, { solde: 0, dateFabrication: suivi.dateFabrication, aRecuperer: false });
+      recupere.set(code, (recupere.get(code) ?? 0) + restant);
+    }
+  } catch (erreur) {
+    return { ok: false, message: erreur instanceof Error ? erreur.message : "Lecture du Depot B impossible." };
+  }
+
   const kgCarton = kgParCarton(article);
   const lots: LotVracDepotB[] = [];
   for (const [code, suivi] of parCode) {
-    const stockKg = arrondi2(suivi.solde);
+    const fabriqueKg = Math.max(0, arrondi2(suivi.solde));
+    const enRecuperation = recupere.get(code) ?? 0;
+    const stockKg = arrondi2(fabriqueKg + enRecuperation);
     if (stockKg < STOCK_MIN_KG) continue;
     lots.push({
       code,
       stockKg,
+      fabriqueKg,
+      recupereKg: arrondi2(enRecuperation + (suivi.aRecuperer ? fabriqueKg : 0)),
       cartonsPossibles: kgCarton > 0 ? Math.floor(stockKg / kgCarton + 1e-9) : null,
       dateFabrication: suivi.dateFabrication,
-      aRecuperer: suivi.aRecuperer,
     });
   }
   // Les plus recents d'abord

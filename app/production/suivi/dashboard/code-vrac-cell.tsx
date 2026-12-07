@@ -166,13 +166,18 @@ export function CodeVracCell({
           />
           <datalist id={idListe}>
             {(liste ?? []).map((c) => (
-              <option key={c.code} value={c.code} label={`${formater(c.disponible)} kg disponibles${c.clos ? " (termine" + (c.perteLe ? ", perdu le " + jourMois(c.perteLe) : "") + ")" : ""}${c.testLaboFait ? "" : " - Test labo pas fait"}`} />
+              <option key={c.code} value={c.code} label={`${formater(c.disponible)} kg disponibles${c.clos ? " (termine" + (c.perteLe ? ", perdu le " + jourMois(c.perteLe) : "") + ")" : ""}${c.recupereKg > 0 ? " - dont " + formater(c.recupereKg) + " kg a recuperer" : ""}${c.testLaboFait ? "" : " - Test labo pas fait"}`} />
             ))}
           </datalist>
           {vracNom ? <span className="text-[11px] text-slate-500">Vrac : {vracNom}</span> : null}
           {codeTrouve ? (
             <span className="text-[11px] text-slate-500">
               {formater(codeTrouve.disponible)} kg disponibles : le vrac se decompte tout seul avec les cartons.
+            </span>
+          ) : null}
+          {codeTrouve && codeTrouve.recupereKg > 0 ? (
+            <span className="w-fit rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">
+              Dont {formater(codeTrouve.recupereKg)} kg de vrac a recuperer
             </span>
           ) : null}
           {codeTrouve && !codeTrouve.testLaboFait ? (

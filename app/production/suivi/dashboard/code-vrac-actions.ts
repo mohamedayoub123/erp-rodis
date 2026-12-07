@@ -74,7 +74,7 @@ export async function ajouterCodeVracConditionnementAction(ligneId: number, code
     if (!candidat) {
       return {
         ok: false,
-        message: `Le code ${codeSaisi} n'est pas dans la liste des codes prets${prets.vracNom ? ` de ${prets.vracNom}` : ""} (Fabrication entree, du vrac encore disponible au Depot B, pas "A recuperer" ni "A detruire"). Choisis un code de la liste.`,
+        message: `Le code ${codeSaisi} n'est pas dans la liste des codes prets${prets.vracNom ? ` de ${prets.vracNom}` : ""} (du vrac encore disponible au Depot B, pas "A detruire"). Choisis un code de la liste.`,
       };
     }
 

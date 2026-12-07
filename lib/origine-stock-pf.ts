@@ -45,6 +45,7 @@ export function origineLigneStock(ligne: Ligne, groupe: number, numero: { annee:
     return { libelle: code ? `Recuperation vrac (code ${code})` : "Recuperation vrac", href: code ? suiviDuCode(code) : null };
   }
   if (source === "web:vrac-a-recuperer") return { libelle: "Vrac a recuperer", href: "/production/vrac-a-recuperer" };
+  if (source === "web:conditionnement-recuperation") return { libelle: "Vrac a recuperer conditionne", href: lot ? suiviDuCode(lot) : null };
   if (source === "web:inventaire-pf") return { libelle: "Inventaire", href: "/stock/inventaire" };
   if (source === "web:programme-plastique") return { libelle: "Programme plastique", href: "/production-plastique" };
   if (source && !source.startsWith("web:")) return { libelle: "Import Excel", href: null };

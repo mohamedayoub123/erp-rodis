@@ -366,14 +366,14 @@ export async function messageSiConditionnementInvalide(ligneId: number, code: st
 
   // Dashboard > Conditionnement > colonne N Lot : le code vrac se CHOISIT (liste des codes qui ont du vrac a conditionner, voir
   // lib/conditionnement-codes-vrac.ts). Code(s) vrac choisi(s) : on ne controle plus la Fabrication / le Test labo du code de la ligne, seulement
-  // que le statut qualite d'un code choisi n'est pas passe a "A recuperer" / "A detruire" depuis. Table absente (script SQL pas lance) =
+  // que le statut qualite d'un code choisi n'est pas passe a "A detruire" depuis. Table absente (script SQL pas lance) =
   // ancien fonctionnement.
   if (choixResult.ok) {
     const choix = choixResult.parLigneCode.get(cleChoix(ligneId, code)) ?? [];
     if (choix.length > 0) {
       const bloques = await codesVracBloquesParQualite(choix.map((c) => c.codeVrac));
       if (bloques.length > 0) {
-        return `Le code vrac ${bloques.join(", ")} est marque "A recuperer" ou "A detruire" au Test labo - il ne peut pas etre conditionne.`;
+        return `Le code vrac ${bloques.join(", ")} est marque "A detruire" au Test labo - il ne peut pas etre conditionne.`;
       }
       return null;
     }
@@ -392,11 +392,9 @@ export async function messageSiConditionnementInvalide(ligneId: number, code: st
     }
   }
 
+  // "A recuperer" ne bloque pas (demande de l'utilisateur : tout vrac disponible peut etre conditionne) ; "A detruire" bloque toujours
   const dispositionQualite = (rapportResult.data as { disposition_qualite: string | null } | null)
     ?.disposition_qualite;
-  if (dispositionQualite === "a_recuperer") {
-    return 'Ce vrac est marque "A recuperer" au Test labo - il ne peut pas etre conditionne tel quel.';
-  }
   if (dispositionQualite === "a_detruire") {
     return 'Ce vrac est marque "A detruire" au Test labo - il ne peut pas etre conditionne.';
   }
@@ -409,13 +407,13 @@ export async function messageSiConditionnementInvalide(ligneId: number, code: st
   return null;
 }
 
-// Le code a-t-il du vrac a conditionner au Depot B pour le produit de la ligne ? (le vrac "A recuperer" ne compte pas ; lecture en erreur = non)
+// Le code a-t-il du vrac au Depot B (fabrique ou a recuperer) pour le produit de la ligne ? (lecture en erreur = non)
 async function codeAVracAuDepotB(ligneId: number, code: string): Promise<boolean> {
   const { data } = await supabaseServer.from("programme_lignes").select("article_id").eq("id", ligneId).maybeSingle();
   const articleId = (data as { article_id: number | null } | null)?.article_id ?? null;
   if (!articleId) return false;
   const depotB = await lireLotsVracDepotBPourArticle(articleId);
-  return depotB.ok && depotB.lots.some((lot) => lot.code === code && !lot.aRecuperer);
+  return depotB.ok && depotB.lots.some((lot) => lot.code === code);
 }
 
 // Une ligne "Programme par ligne" decoupee en plusieurs lots (voir

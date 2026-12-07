@@ -4,6 +4,17 @@ import { fetchAllRowsFirstPageCount } from "@/lib/fetch-all-rows-parallel";
 import { calculerConsommationVrac, cleLigneCode, type DemandeLigneCode } from "@/lib/vrac-consommation";
 import { codeEffectifEntree, kgParCarton, type ArticleInfo } from "@/lib/conditionnement-codes-vrac";
 import { SOURCE_VRAC_A_RECUPERER } from "@/lib/vrac-a-recuperer";
+import {
+  NOTE_CONDITIONNEMENT_RECUPERATION,
+  SOURCE_CONDITIONNEMENT_RECUPERATION,
+  cartonsPuisentDansLeRecupere,
+  demandesSansRecupere,
+  joursDePerte,
+  lireStockRecupere,
+  repartirVracRecupere,
+  type CartonsRecents,
+  type StockRecupere,
+} from "@/lib/vrac-recupere-conditionnement";
 import { aujourdhuiIso, calculerClotures, datePerteDe, resteEstPerdu, type MarqueTermine } from "@/lib/vrac-perte";
 
 // STOCK DE VRAC DU DEPOT B. Le vrac fabrique pour un code ENTRE dans le Depot B (article vrac du produit, numero de lot = le code) et SORT avec
@@ -49,7 +60,7 @@ const arrondi3 = (valeur: number) => Math.round(valeur * 1000) / 1000;
 const arrondi2 = (valeur: number) => Math.round(valeur * 100) / 100;
 
 type EntreeVrac = { programme_ligne_id: number; code: string | null; quantite: number | string | null; date_jour: string | null };
-type EntreeCarton = { programme_ligne_id: number; code: string | null; quantite: number | string | null; date_jour: string | null };
+type EntreeCarton = { programme_ligne_id: number; code: string | null; quantite: number | string | null; date_jour: string | null; created_at?: string | null };
 type LigneProgramme = { id: number; article_id: number | null; numero_lot: string | null; produit: string | null };
 type ChoixBrut = { id: number; programme_ligne_id: number; code: string; code_vrac: string };
 
@@ -65,6 +76,8 @@ export type DonneesVrac = {
   // Fin programme du Conditionnement (marques de production_code_termine) : sert a perdre le reste 5 jours apres
   termines: MarqueTermine[];
   aujourdhui: string;
+  // Vrac "a recuperer" par (article vrac, code) : une partie des cartons recents le consomme a la place du vrac fabrique
+  stockRecupere: Map<string, StockRecupere>;
 };
 
 export type CibleVrac = {
@@ -88,6 +101,48 @@ export type CibleVrac = {
 
 function jour(valeur: string | null | undefined): string | null {
   return valeur ? String(valeur).slice(0, 10) : null;
+}
+
+// Cartons demandes par (ligne, code) et ce qui, dans ces cartons, est pris sur le vrac "a recuperer" (lib/vrac-recupere-conditionnement.ts)
+function lireConsommationCartons(donnees: DonneesVrac, fabriqueParCode: Map<string, number>) {
+  const articleParId = new Map(donnees.articles.map((a) => [a.id, a]));
+  const ligneParId = new Map(donnees.lignes.map((l) => [l.id, l]));
+  const demandes = new Map<string, DemandeLigneCode>();
+  const recents: CartonsRecents[] = [];
+  const dateCartonsParLigneCode = new Map<string, string>();
+  const dernierJourRecent = new Map<string, string>();
+  for (const entree of donnees.entreesCarton) {
+    const ligne = ligneParId.get(entree.programme_ligne_id);
+    const code = codeEffectifEntree(entree.code, ligne?.numero_lot ?? null);
+    if (!code) continue;
+    const cle = cleLigneCode(entree.programme_ligne_id, code);
+    const existante = demandes.get(cle) ?? {
+      ligneId: entree.programme_ligne_id,
+      code,
+      cartons: 0,
+      kgParCarton: kgParCarton(ligne?.article_id ? articleParId.get(ligne.article_id) : undefined),
+    };
+    const cartons = Number(entree.quantite ?? 0);
+    existante.cartons += cartons;
+    demandes.set(cle, existante);
+    const date = jour(entree.date_jour);
+    if (cartons > 0 && date && date > (dateCartonsParLigneCode.get(cle) ?? "")) dateCartonsParLigneCode.set(cle, date);
+    if (!cartonsPuisentDansLeRecupere(entree.created_at)) continue;
+    recents.push({ ligneId: entree.programme_ligne_id, code, kg: cartons * existante.kgParCarton, jour: String(entree.created_at).slice(0, 10) });
+    if (date && date > (dernierJourRecent.get(cle) ?? "")) dernierJourRecent.set(cle, date);
+  }
+
+  const choix = donnees.choix.map((c) => ({ id: c.id, ligneId: c.programme_ligne_id, code: c.code, codeVrac: c.code_vrac }));
+  const repartition = repartirVracRecupere({
+    choix,
+    demandes: [...demandes.values()],
+    recents,
+    fabriqueParCodeVrac: fabriqueParCode,
+    pertes: joursDePerte(donnees.lignes, donnees.termines),
+    stock: donnees.stockRecupere,
+    articleVracDeLigne: (ligneId) => articleParId.get(ligneParId.get(ligneId)?.article_id ?? -1)?.vrac_article_id ?? null,
+  });
+  return { choix, demandes, repartition, dateCartonsParLigneCode, dernierJourRecent };
 }
 
 // Calcul pur (aucun acces base) : pour chaque code vrac fabrique, ce qui est entre (vrac fabrique) et ce qui est sorti (cartons produits).
@@ -117,28 +172,8 @@ export function calculerCiblesVrac(donnees: DonneesVrac): { cibles: CibleVrac[];
     }
   }
 
-  const demandes = new Map<string, DemandeLigneCode>();
-  const dateCartonsParLigneCode = new Map<string, string>();
-  for (const entree of donnees.entreesCarton) {
-    const ligne = ligneParId.get(entree.programme_ligne_id);
-    const code = codeEffectifEntree(entree.code, ligne?.numero_lot ?? null);
-    if (!code) continue;
-    const cle = cleLigneCode(entree.programme_ligne_id, code);
-    const existante = demandes.get(cle) ?? {
-      ligneId: entree.programme_ligne_id,
-      code,
-      cartons: 0,
-      kgParCarton: kgParCarton(ligne?.article_id ? articleParId.get(ligne.article_id) : undefined),
-    };
-    const cartons = Number(entree.quantite ?? 0);
-    existante.cartons += cartons;
-    demandes.set(cle, existante);
-    const date = jour(entree.date_jour);
-    if (cartons > 0 && date && date > (dateCartonsParLigneCode.get(cle) ?? "")) dateCartonsParLigneCode.set(cle, date);
-  }
-
-  const choix = donnees.choix.map((c) => ({ id: c.id, ligneId: c.programme_ligne_id, code: c.code, codeVrac: c.code_vrac }));
-  const resultat = calculerConsommationVrac({ choix, demandes: [...demandes.values()], fabriqueParCodeVrac: fabriqueParCode });
+  const { choix, demandes, repartition, dateCartonsParLigneCode } = lireConsommationCartons(donnees, fabriqueParCode);
+  const resultat = calculerConsommationVrac({ choix, demandes: demandesSansRecupere([...demandes.values()], repartition), fabriqueParCodeVrac: fabriqueParCode });
 
   // Date de la derniere fournee de cartons qui a consomme chaque code vrac (pour dater la sortie)
   const dateSortieParCode = new Map<string, string>();
@@ -293,6 +328,44 @@ export type PlanSynchro = {
   inchangees: number;
 };
 
+// Vrac "a recuperer" utilise par les cartons (lib/vrac-recupere-conditionnement.ts) : UNE ligne de sortie par (article, code), recalculee comme
+// le miroir du vrac fabrique. Le vrac fabrique sort d'abord, seul ce que les cartons recents demandent en plus est pris ici.
+export function lignesSortieRecupere(donnees: DonneesVrac, depotBId: number): LigneVoulue[] {
+  const fabriqueParCode = new Map<string, number>();
+  for (const entree of donnees.entreesVrac) {
+    const code = (entree.code ?? "").trim();
+    if (code) fabriqueParCode.set(code, (fabriqueParCode.get(code) ?? 0) + Number(entree.quantite ?? 0));
+  }
+  const { repartition, dernierJourRecent } = lireConsommationCartons(donnees, fabriqueParCode);
+
+  const voulues: LigneVoulue[] = [];
+  for (const [cle, kg] of repartition.parStock) {
+    const suivi = donnees.stockRecupere.get(cle);
+    const sortie = arrondi2(kg);
+    if (!suivi || !(sortie > TOLERANCE)) continue;
+    // Date de la sortie : le dernier jour des cartons recents des lignes qui ont puise dans ce stock
+    const jours = (repartition.lignesParStock.get(cle) ?? []).map((c) => dernierJourRecent.get(c) ?? "").sort();
+    const dateJour = jours[jours.length - 1] || donnees.aujourdhui;
+    voulues.push({
+      cle: cleLigne(suivi.articleId, suivi.code, "S"),
+      ligne: {
+        article_id: suivi.articleId,
+        depot_id: depotBId,
+        date_jour: dateJour,
+        numero_lot: suivi.code,
+        code_normalise: suivi.code.toUpperCase(),
+        date_fabrication: suivi.dateFabrication ?? dateJour,
+        qte_entree: 0,
+        qte_sortie: sortie,
+        source_import: SOURCE_CONDITIONNEMENT_RECUPERATION,
+        note: NOTE_CONDITIONNEMENT_RECUPERATION,
+        utilisateur: UTILISATEUR_VRAC_PRODUCTION,
+      },
+    });
+  }
+  return voulues;
+}
+
 // Compare les lignes voulues aux lignes existantes de ce miroir. Une ligne dont la quantite, le lot ou la note change est REMPLACEE (nouvelle
 // ligne + suppression de l'ancienne) : ce sont les memes colonnes ecrites a la creation, jamais de mise a jour partielle. Deux lignes pour la meme
 // cle (calcul lance deux fois en meme temps) : la plus recente est gardee.
@@ -374,9 +447,9 @@ export async function lireDepotBId(): Promise<number | null> {
 // Tout ce que le calcul du vrac lit dans la production (partage avec le rapport des pertes de vrac) : vrac fabrique, cartons, lignes, articles,
 // choix de code vrac, Test labo bloquants, Fin programme du Conditionnement.
 export async function lireDonneesProductionVrac(): Promise<DonneesVrac> {
-  const [entreesVrac, entreesCarton, lignes, choix, rapportsBloques, termines] = await Promise.all([
+  const [entreesVrac, entreesCarton, lignes, choix, rapportsBloques, termines, stockRecupere] = await Promise.all([
     lireToutes<EntreeVrac>("production_vrac_entries", "id, programme_ligne_id, code, quantite, date_jour"),
-    lireToutes<EntreeCarton>("production_carton_entries", "id, programme_ligne_id, code, quantite, date_jour"),
+    lireToutes<EntreeCarton>("production_carton_entries", "id, programme_ligne_id, code, quantite, date_jour, created_at"),
     lireToutes<LigneProgramme>("programme_lignes", "id, article_id, numero_lot, produit"),
     lireToutes<ChoixBrut>("conditionnement_codes_vrac", "id, programme_ligne_id, code, code_vrac").catch((erreur: Error) => {
       // Table pas encore creee : aucun choix de code vrac, chaque ligne consomme son propre code
@@ -387,6 +460,7 @@ export async function lireDonneesProductionVrac(): Promise<DonneesVrac> {
       requete.in("disposition_qualite", ["a_recuperer", "a_detruire"])
     ),
     lireToutes<MarqueTermine>("production_code_termine", "id, programme_ligne_id, code, stage, termine_date", (requete) => requete.eq("stage", "carton")),
+    lireStockRecupere(),
   ]);
 
   const articles = await lireParIds<ArticleInfo>(
@@ -403,7 +477,7 @@ export async function lireDonneesProductionVrac(): Promise<DonneesVrac> {
     (rapport.disposition_qualite === "a_detruire" ? codesADetruire : codesARecuperer).add(code);
   }
 
-  return { entreesVrac, entreesCarton, lignes, articles, choix, codesADetruire, codesARecuperer, termines, aujourdhui: aujourdhuiIso() };
+  return { entreesVrac, entreesCarton, lignes, articles, choix, codesADetruire, codesARecuperer, termines, aujourdhui: aujourdhuiIso(), stockRecupere };
 }
 
 export type ResumeSynchro = {
@@ -438,16 +512,14 @@ export async function synchroniserVracDepotB(options?: { limiteChangements?: num
   const depotBId = await lireDepotBId();
   if (!depotBId) return vide("Depot B introuvable.");
 
-  const [donnees, existantes, lotsModule] = await Promise.all([
+  const colonnesStock = "id, article_id, depot_id, date_jour, numero_lot, code_normalise, date_fabrication, qte_entree, qte_sortie, note";
+  const [donnees, existantes, lotsModule, sortiesRecupere] = await Promise.all([
     lireDonneesProductionVrac(),
-    lireToutes<LigneStock>(
-      "lots_stock",
-      "id, article_id, depot_id, date_jour, numero_lot, code_normalise, date_fabrication, qte_entree, qte_sortie, note",
-      (requete) => requete.eq("source_import", SOURCE_VRAC_PRODUCTION)
-    ),
+    lireToutes<LigneStock>("lots_stock", colonnesStock, (requete) => requete.eq("source_import", SOURCE_VRAC_PRODUCTION)),
     lireToutes<{ article_id: number; numero_lot: string | null }>("lots_stock", "id, article_id, numero_lot", (requete) =>
       requete.eq("source_import", SOURCE_VRAC_A_RECUPERER).eq("depot_id", depotBId)
     ),
+    lireToutes<LigneStock>("lots_stock", colonnesStock, (requete) => requete.eq("source_import", SOURCE_CONDITIONNEMENT_RECUPERATION)),
   ]);
 
   const { cibles, sansArticle } = calculerCiblesVrac(donnees);
@@ -460,7 +532,14 @@ export async function synchroniserVracDepotB(options?: { limiteChangements?: num
   const codesAvecLignes = new Set(existantes.map((l) => `${l.article_id}|${(l.numero_lot ?? "").trim().toUpperCase()}`));
 
   const voulues = lignesVoulues(cibles, depotBId, donnees.aujourdhui, ecritureExistante, codesAvecLignes);
-  const plan = planifierSynchro(voulues, existantes);
+  const planFabrique = planifierSynchro(voulues, existantes);
+  const planRecupere = planifierSynchro(lignesSortieRecupere(donnees, depotBId), sortiesRecupere);
+  const plan: PlanSynchro = {
+    aInserer: [...planFabrique.aInserer, ...planRecupere.aInserer],
+    aSupprimer: [...planFabrique.aSupprimer, ...planRecupere.aSupprimer],
+    remplacees: planFabrique.remplacees + planRecupere.remplacees,
+    inchangees: planFabrique.inchangees + planRecupere.inchangees,
+  };
   // Une ligne remplacee compte pour UN changement (une nouvelle ligne + le retrait de l'ancienne)
   const changements = plan.aInserer.length + plan.aSupprimer.length - plan.remplacees;
   const resume: ResumeSynchro = {
@@ -488,7 +567,11 @@ export async function synchroniserVracDepotB(options?: { limiteChangements?: num
     if (error) throw new Error(`Stock de vrac du Depot B : ecriture impossible (${error.message}).`);
   }
   for (const paquet of decouper(plan.aSupprimer.map((l) => l.id), 100)) {
-    const { error } = await supabaseServer.from("lots_stock").delete().in("id", paquet).eq("source_import", SOURCE_VRAC_PRODUCTION);
+    const { error } = await supabaseServer
+      .from("lots_stock")
+      .delete()
+      .in("id", paquet)
+      .in("source_import", [SOURCE_VRAC_PRODUCTION, SOURCE_CONDITIONNEMENT_RECUPERATION]);
     if (error) throw new Error(`Stock de vrac du Depot B : retrait des anciennes lignes impossible (${error.message}).`);
   }
   return { ...resume, appliquee: true };
