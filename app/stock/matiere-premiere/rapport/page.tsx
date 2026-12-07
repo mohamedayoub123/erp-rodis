@@ -86,7 +86,7 @@ const TILES = [
     href: "/stock/matiere-premiere/rapport/sorties-6-mois",
     pageKey: "stockSorties6MoisMp",
     icon: "\u{1F4E4}",
-    description: "Tous les articles avec leur sortie des 6 derniers mois, filtre famille, sous famille et article.",
+    description: "Tous les articles avec leur sortie des 6 derniers mois du Depot E, filtre famille, sous famille et article.",
   },
   {
     label: "Stock Negatif",
