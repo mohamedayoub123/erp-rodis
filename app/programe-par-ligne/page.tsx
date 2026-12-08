@@ -2,13 +2,13 @@ import Link from "next/link";
 import { unstable_noStore as noStore } from "next/cache";
 import { supabaseServer } from "@/lib/supabase-server";
 import { canChangerMachineConditionnementUser, getCurrentStockUser } from "@/lib/stock-auth";
+import { ProgrammeLigneTable } from "./programme-table";
 import {
-  ProgrammeLigneTable,
   type ArticleOption,
   type FabricationMachineOption,
   type LigneRow,
   type PrefillLigne,
-} from "./programme-table";
+} from "./types-grille";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { fetchMachinesConditionnement } from "@/lib/machines-conditionnement";

@@ -4,7 +4,7 @@ export type PendingProgrammeRow = {
   zone: string;
   chaine: string;
   // Machine Conditionnement/Fabrication reellement choisies pour cette
-  // ligne (voir programme-table.tsx). Le Dispatch differe depuis
+  // ligne (voir ligne-programme.tsx). Le Dispatch differe depuis
   // l'Historique (dispatchExistingProgrammeLigneGroupAction) ne connait que la
   // machine Fabrication, enregistree sur la ligne.
   machine_id?: number | null;
