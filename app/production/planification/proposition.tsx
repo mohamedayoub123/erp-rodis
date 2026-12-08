@@ -137,6 +137,15 @@ export function Proposition({
                         </td>
                         <td className="min-w-[15rem] px-3 py-2 font-semibold text-slate-900">
                           {ligne.nom}
+                          {ligne.motif === "stock" ? (
+                            <p className="text-xs font-normal text-slate-500">
+                              Apres livraison :{" "}
+                              {ligne.resteApresLivraison < 0
+                                ? `il manque ${format(-ligne.resteApresLivraison)}`
+                                : `reste ${format(ligne.resteApresLivraison)}`}{" "}
+                              cartons (Min {format(ligne.stockMin)}, Max {format(ligne.stockMax)})
+                            </p>
+                          ) : null}
                           {ligne.note ? <p className="text-xs font-semibold text-amber-700">{ligne.note}</p> : null}
                         </td>
                         <td className="px-3 py-2 font-bold text-slate-900">{format(ligne.cartons)}</td>

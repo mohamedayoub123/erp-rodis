@@ -4,7 +4,8 @@
 
 import type { LigneRow, ArticleOption, FabricationMachineOption, EtatLigne, RowState } from "./types-grille";
 import type { MachineCapacite } from "@/lib/machine-capacite";
-import { type QuantitesLigne, capaciteBatch, TOLERANCE_CARTON, verifierQuantiteFabrication, limitesBatch } from "@/lib/programme-auto-quantites";
+import { type QuantitesLigne, capaciteBatch, TOLERANCE_CARTON, verifierQuantiteFabrication, limitesBatch, vracSaisiPar50 } from "@/lib/programme-auto-quantites";
+import { PAS_VRAC } from "@/lib/vrac-par-50";
 import { useState } from "react";
 import { MachineConditionnementSelect, MachineFabricationAndPlateformeCells } from "./cellules-machines";
 import { LigneRowCells, MaxPossibleCell, ProgrameCell } from "./cellules-produit";
@@ -106,6 +107,14 @@ export function ProgrammeRow({
     onEtat({ vracInput: next, vracManuel: next.trim() !== "" });
   }
 
+  // En quittant la case, le vrac ecrit passe au multiple de 50 (sauf les tres petites cuves, Max sous 50 kg)
+  function handleVracBlur() {
+    if (!etat.vracManuel) return;
+    const petiteCuve = [articleChoisi?.maxVracAuto, articleChoisi?.vracMaxManuel].map(Number).find((max) => max > 0 && max < PAS_VRAC);
+    const arrondi = vracSaisiPar50(etat.vracInput, maxBatch ?? petiteCuve ?? null);
+    if (arrondi) onEtat({ vracInput: arrondi, vracManuel: true });
+  }
+
   function handleUpdate(partial: Partial<RowState>) {
     if (partial.typeArticle !== undefined) setTypeArticle(partial.typeArticle);
     // La machine Fabrication peut arrondir le vrac en batchs entiers
@@ -154,6 +163,7 @@ export function ProgrammeRow({
         alerte={alerteFabrication}
         onSelectArticle={handleSelectArticle}
         onVracChange={handleVracChange}
+        onVracBlur={handleVracBlur}
       />
       <MachineFabricationAndPlateformeCells
         fabricationMachines={fabricationMachines}

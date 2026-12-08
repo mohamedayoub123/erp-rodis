@@ -4,6 +4,7 @@ import {
   limitesMachineFabrication,
   type MachineCapacite,
 } from "@/lib/machine-capacite";
+import { vracPar50 } from "@/lib/vrac-par-50";
 
 // Programme par ligne : quantites calculees a partir de la capacite des machines (voir lib/machine-capacite.ts).
 // Fonctions pures (aucun acces base), partagees par la grille (programme-table.tsx).
@@ -15,6 +16,7 @@ import {
 // fabrication). Quand on choisit la machine de Fabrication, son Max est la taille d'un batch (ex : 3000 kg) :
 // le vrac est arrondi au nombre de batchs entiers le plus proche (total / max = 1,9 -> 2 batchs ; 3,4 -> 3 ;
 // 3,5 et plus -> 4), le vrac devient batchs x max (6000) et la Qt carton est recalculee depuis ce vrac.
+// Le vrac est toujours par 50 kg (lib/vrac-par-50.ts), calcule ou ecrit a la main.
 // Le vrac reste modifiable : tant qu'il a ete saisi a la main il n'est plus jamais remplace, et la Qt carton
 // suit ce que l'utilisateur ecrit.
 
@@ -33,6 +35,13 @@ export type ArticleQuantites = {
 
 export function parseVrac(texte: string): number {
   return Number(texte.replace(",", "."));
+}
+
+// Vrac ecrit a la main, ramene au multiple de 50 quand on quitte la case (110 -> 100). null = laisser tel quel.
+export function vracSaisiPar50(texte: string, maxCuve: number | null): string | null {
+  const saisi = parseVrac(texte);
+  const par50 = vracPar50(saisi, { max: maxCuve });
+  return par50 !== null && par50 !== saisi ? String(par50) : null;
 }
 
 // Qt carton = (vrac / contenance) / pieces par carton, TOUJOURS arrondi au carton superieur (un carton
@@ -276,6 +285,11 @@ export function repartirJournee(
           vrac = arrondi.vrac;
           qtCarton = computeQtCarton(vrac, entree.article) ?? cartons;
         }
+      }
+      const par50 = vracPar50(vrac, { max: maxBatch });
+      if (par50 !== null && par50 !== vrac) {
+        vrac = par50;
+        qtCarton = computeQtCarton(vrac, entree.article) ?? cartons;
       }
       const minutes = minutesDe(qtCarton, capa);
       resultat.set(entree.key, { vracInput: String(vrac), vrac, qtCarton, minutes });
