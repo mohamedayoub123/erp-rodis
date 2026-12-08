@@ -7,7 +7,7 @@ import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { DeleteIconButton } from "@/app/_components/delete-icon-button";
 import { SimplePrintButton } from "@/app/_components/simple-print-button";
-import { formatDateTime } from "@/lib/format-date";
+import { formatDateTime, formaterJourLocal as formatDate } from "@/lib/format-date";
 import { fetchPdCodeByGroupeId, fetchPlCodeByGroupeId } from "@/lib/programme-numbering";
 import { lireCodeDocument } from "@/lib/document-numbers";
 import { FluxALaDemande } from "./flux-a-la-demande";
@@ -26,14 +26,6 @@ type HistoryRow = {
   created_at: string;
   cree_par: string | null;
 };
-
-function formatDate(value: string) {
-  const date = new Date(value);
-  const day = String(date.getDate()).padStart(2, "0");
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const year = date.getFullYear();
-  return `${day}-${month}-${year}`;
-}
 
 export default async function HistoriqueProgrammeDispatcherDetailPage({
   params,

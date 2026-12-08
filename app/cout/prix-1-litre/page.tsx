@@ -9,22 +9,10 @@ import { EauAutomatique } from "../_components/eau-automatique";
 import { SelecteurMois } from "../_components/selecteur-mois";
 import { TotauxDuMois } from "../_components/totaux-du-mois";
 import { lireCoutDuLitre } from "../consommation-eau/data";
+import { dateDuJour } from "@/lib/format-date";
+import { moisCourant } from "@/lib/dates";
 
 type SearchParams = Promise<{ annee?: string; mois?: string }>;
-
-// Hors du rendu : la regle de lint "rendu pur" refuse new Date() en direct
-// dans le composant, mais cette page est de toute facon dynamique (noStore).
-function moisCourant() {
-  const maintenant = new Date();
-  return { annee: maintenant.getFullYear(), mois: maintenant.getMonth() + 1 };
-}
-
-// Date du jour (jj-mm-aaaa) pour l'en-tete du PDF. Hors du rendu : la regle de lint
-// "rendu pur" refuse new Date() en direct dans le composant.
-function dateDuJour() {
-  const d = new Date();
-  return `${String(d.getDate()).padStart(2, "0")}-${String(d.getMonth() + 1).padStart(2, "0")}-${d.getFullYear()}`;
-}
 
 // Eau - Prix 1 litre : on choisit le mois, la page donne le cout d'un litre d'eau =
 // (consommables + electricite) / litres du mois, avec le detail du calcul.

@@ -1,5 +1,4 @@
 import { unstable_noStore as noStore } from "next/cache";
-import { supabaseServer } from "@/lib/supabase-server";
 import { canWritePageUser, getCurrentStockUser, isAdminUser } from "@/lib/stock-auth";
 import { ChoixNomField } from "../choix-nom-field";
 import { CLE_PAGE_NOMS_CONDITIONNEMENT, URL_PAGE_NOMS_CONDITIONNEMENT, lireNomsConditionnement } from "@/lib/noms-conditionnement";
@@ -15,48 +14,8 @@ import { SubmitButton } from "@/app/_components/submit-button";
 import { TimeTextInput } from "@/app/_components/time-text-input";
 import { BrouillonFormulaire } from "@/app/_components/brouillon-formulaire";
 import { peutDemanderAutorisation } from "@/lib/autorisations-regles";
-
-const ARRET_CAUSES = [
-  { field: "arret_depot", label: "ARRET CAUSE DE DEPOT" },
-  { field: "arret_consommable_non_livre", label: "ARRET CONSOMMABLE NON LIVRER" },
-  {
-    field: "arret_manque_conditionnement",
-    label: "ARRET DUE AUX MANQUE ARTICLES DE CONDITIONNEMENT: FIN DE BATCH",
-  },
-  { field: "arret_manque_vrac", label: "ARRET manque VRAC" },
-  { field: "arret_technique", label: "ARRET TECHNIQUE" },
-  { field: "arret_coupure_courant", label: "ARRET COUPURE COURANT" },
-  { field: "arret_raclage_vrac", label: "ARRET RACLAGE DE VRAC" },
-  { field: "arret_changement_lot", label: "ARRET CHANGEMENT N° DE LOT" },
-  { field: "arret_flacons_nc", label: "ARRET FLACONS NC/FLACONS NON SLEEVE" },
-  { field: "arret_autre", label: "AUTRE ARRET" },
-] as const;
-
-type ArticleOption = { id: number; nom_article: string };
-
-async function fetchAllArticles(): Promise<ArticleOption[]> {
-  const rows: ArticleOption[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("articles")
-      .select("id, nom_article")
-      .order("nom_article", { ascending: true })
-      .range(from, from + pageSize - 1);
-
-    if (error) break;
-
-    const chunk = (data ?? []) as ArticleOption[];
-    rows.push(...chunk);
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return rows;
-}
+import { fetchAllArticles } from "@/lib/lectures-articles";
+import { CONDITIONNEMENT_ARRET_CAUSES as ARRET_CAUSES } from "@/app/production/suivi-production/arrets-liste";
 
 type SearchParams = Promise<{ erreur?: string }>;
 

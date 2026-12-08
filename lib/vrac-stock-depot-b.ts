@@ -16,6 +16,7 @@ import {
   type StockRecupere,
 } from "@/lib/vrac-recupere-conditionnement";
 import { aujourdhuiIso, calculerClotures, datePerteDe, resteEstPerdu, type MarqueTermine } from "@/lib/vrac-perte";
+import { decouper } from "@/lib/decouper";
 
 // STOCK DE VRAC DU DEPOT B. Le vrac fabrique pour un code ENTRE dans le Depot B (article vrac du produit, numero de lot = le code) et SORT avec
 // les cartons produits (cartons x contenance x pieces par carton, plafonne au vrac fabrique : lib/vrac-consommation.ts). Le reste du code =
@@ -405,12 +406,6 @@ export function planifierSynchro(voulues: LigneVoulue[], existantes: LigneStock[
     if (!clesVoulues.has(cle)) plan.aSupprimer.push(...lignes);
   }
   return plan;
-}
-
-function decouper<T>(liste: T[], taille: number): T[][] {
-  const lots: T[][] = [];
-  for (let debut = 0; debut < liste.length; debut += taille) lots.push(liste.slice(debut, debut + taille));
-  return lots;
 }
 
 async function lireParIds<T>(table: string, colonnes: string, ids: number[]): Promise<T[]> {

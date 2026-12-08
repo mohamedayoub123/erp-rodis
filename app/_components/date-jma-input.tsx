@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useRestaurationBrouillon } from "./brouillon-formulaire";
+import { splitIso } from "@/lib/dates";
 
 // Jour / Mois (nomme) / Annee separes - un champ date natif affiche
 // l'ordre jour/mois selon la langue du navigateur, ce qui a deja cause une
@@ -41,11 +42,6 @@ export const ANNEE_OPTIONS = [
   "2039",
   "2040",
 ];
-
-function splitIso(value: string) {
-  const [year = "", month = "", day = ""] = (value || "").slice(0, 10).split("-");
-  return { year, month, day };
-}
 
 // Saisie "annee fixee" (Entrer Fabrication / Conditionnement / Emballage / Test labo) : l'annee est celle d'aujourd'hui et ne se tape plus,
 // le mois est celui d'aujourd'hui (modifiable), seul le jour se tape - fini les dates en 2027 ou 2029 par faute de frappe.

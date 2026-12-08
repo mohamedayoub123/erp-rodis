@@ -1,16 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-
-const MOIS_NOMS = [
-  "Janvier", "Fevrier", "Mars", "Avril", "Mai", "Juin",
-  "Juillet", "Aout", "Septembre", "Octobre", "Novembre", "Decembre",
-];
-
-function monthLabel(monthKey: string) {
-  const [year, month] = monthKey.split("-").map(Number);
-  return `${MOIS_NOMS[(month || 1) - 1]} ${year}`;
-}
+import { monthLabel } from "@/lib/mois";
 
 // Replie dans un <details> + filtre texte en direct - une liste plate de
 // cases a cocher devient illisible/prend toute la page des que l'historique

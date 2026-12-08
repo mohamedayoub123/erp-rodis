@@ -8,21 +8,8 @@ import { RefreshButton } from "@/app/_components/refresh-button";
 import { computeCoutReelArticle, type LigneIncertaine } from "@/lib/cout-production-reel";
 import { MonthPicker } from "./month-picker";
 import { fetchAllVracEntries, fetchAllCartonEntries } from "@/app/production/suivi/data";
-
-const MOIS_NOMS = [
-  "Janvier", "Fevrier", "Mars", "Avril", "Mai", "Juin",
-  "Juillet", "Aout", "Septembre", "Octobre", "Novembre", "Decembre",
-];
-
-function monthLabel(monthKey: string) {
-  const [year, month] = monthKey.split("-").map(Number);
-  return `${MOIS_NOMS[(month || 1) - 1]} ${year}`;
-}
-
-function formatFcfa(value: number | null) {
-  if (value === null) return "-";
-  return `${value.toLocaleString("fr-FR", { maximumFractionDigits: 0 })} FCFA`;
-}
+import { monthLabel } from "@/lib/mois";
+import { formaterFcfaOuTiret as formatFcfa } from "@/lib/formats";
 
 // Beaucoup de lots partagent exactement le meme motif (ex: "Prix electricite
 // non renseigne pour ce mois") - une ligne par lot rendait la liste illisible

@@ -7,7 +7,7 @@ import { logAudit } from "@/lib/audit-log";
 import { encodeDossierId } from "./dossier-id";
 import { canDeletePageUser, canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
 import { STATUT_DOSSIER_MP_OPTIONS } from "./constants";
-import { DEVISE_OPTIONS } from "@/lib/devise-options";
+import { resolveDevise } from "@/lib/devise-options";
 import { convertirEnFcfa } from "@/lib/prix-devise";
 import {
   COMPTE_ACHAT_MP,
@@ -23,26 +23,14 @@ import { conditionnementMpDisponible, contenanceMpDisponible, lireConditionnemen
 import { lireDimensionsColis } from "@/lib/volume-colis";
 import { parseOptionalText } from "@/lib/lire-formulaire";
 import { lireArticlesMp } from "../lectures";
+import { normalizeArticle } from "../cle-article";
 
 // Sources d'ecritures comptables generees par une Reception (voir plus bas,
 // createReceptionMpAction) - reprises ici pour effacer les ecritures liees
 // quand la reception qui les a creees est elle-meme supprimee.
 const SOURCES_ECRITURE_RECEPTION_MP = ["mp_achat", "mp_stock_entree"];
 
-function resolveDevise(value: string | null | undefined) {
-  return (DEVISE_OPTIONS as readonly string[]).includes(value || "") ? (value as string) : "FCFA";
-}
-
 const fetchAllArticlesMp = async () => (await lireArticlesMp<{ id: number; nom_article: string }>("id, nom_article", null)).rows;
-
-// Meme cle de correspondance que bc/actions.ts (recalculee depuis
-// nom_article, pas depuis la colonne article_normalise stockee dont le
-// format a diverge selon l'origine des donnees) - utilisee ici pour
-// re-resoudre a la volee les lignes de commande dont l'article_id est reste
-// null (ancien bug de correspondance sur la creation de commande).
-function normalizeArticle(value: string) {
-  return value.replace(/\s+/g, "").trim().toUpperCase();
-}
 
 async function requireEditAccess() {
   const currentUser = await getCurrentStockUser();

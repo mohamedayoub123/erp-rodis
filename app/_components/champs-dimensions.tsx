@@ -1,14 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import {
-  formaterLitres,
-  formaterM3,
-  formaterNombreColis,
-  nombreColis,
-  volumeColisLitres,
-  volumeQuantiteM3,
-} from "@/lib/volume-colis";
+import { formaterLitres, formaterM3, formaterNombreColis, nombreColis, volumeColisLitres, volumeQuantiteM3, lireNombre } from "@/lib/volume-colis";
 
 type Lecture = {
   longueur: number | null;
@@ -17,13 +10,6 @@ type Lecture = {
   contenance: number | null;
   quantite: number | null;
 };
-
-function lireNombre(valeur: FormDataEntryValue | null): number | null {
-  const texte = String(valeur ?? "").trim().replace(",", ".");
-  if (!texte) return null;
-  const nombre = Number(texte);
-  return Number.isFinite(nombre) ? nombre : null;
-}
 
 // Longueur / largeur / hauteur d'UN colis (en cm) avec, en direct, son volume et celui de la quantite recue. Les champs sont
 // envoyes avec le formulaire sous les noms "longueur", "largeur", "hauteur" (voir lireDimensionsColis, lib/volume-colis.ts) ;

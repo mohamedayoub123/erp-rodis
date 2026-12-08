@@ -1,8 +1,3 @@
-export const MOIS_NOMS = [
-  "Janvier", "Fevrier", "Mars", "Avril", "Mai", "Juin",
-  "Juillet", "Aout", "Septembre", "Octobre", "Novembre", "Decembre",
-];
-
 export const MANUEL_FIELDS = [
   { key: "carton_commande", label: "Carton commande", group: "1/2 - Production" },
   { key: "carton_fabrique", label: "Carton fabrique", group: "1/2 - Production" },

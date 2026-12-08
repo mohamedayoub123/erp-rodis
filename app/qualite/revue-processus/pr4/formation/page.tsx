@@ -11,7 +11,8 @@ import { FormationForm } from "./formation-form";
 import { FormationMonthCell } from "./formation-month-cell";
 import { monthStatus } from "./month-status";
 import { ScrollSyncX } from "./scroll-sync";
-import { MOIS_FIELD_KEYS, MOIS_NOMS, type FormationRow } from "./fields";
+import { MOIS_FIELD_KEYS, type FormationRow } from "./fields";
+import { MOIS_NOMS } from "@/lib/mois";
 
 // PR4 > Formation : reprend le fichier Excel "GFPC-ENR-015 Plan de
 // formation cosmetique.xlsx" (1 sheet par annee) - categorie/formation en

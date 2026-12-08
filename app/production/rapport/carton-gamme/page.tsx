@@ -13,6 +13,7 @@ import {
 import { formatDate, groupCartonEntriesByLigne } from "../../suivi/calcul";
 import { ilYaTroisMois } from "@/lib/dates";
 import { cartonParCode } from "@/lib/repartition-par-code";
+import { moisLabel } from "@/lib/mois";
 
 // Palette categorielle (8 teintes + gris "Autres") pour le camembert -
 // meme principe de contraste normal-vision que CartonMensuelLineChart,
@@ -25,21 +26,6 @@ const PIE_COLORS = [
 const PIE_COLOR_AUTRES = "#94a3b8";
 const PIE_MAX_SLICES = 8;
 
-// Rapport Carton par Gamme : combien de carton a ete reellement fabrique,
-// regroupe par gamme (au lieu de par code comme Rapport Carton) - vue
-// d'ensemble par gamme, avec repli sur un detail mensuel/journalier des
-// qu'on filtre sur un article precis.
-const MOIS_NOMS = [
-  "Janvier", "Fevrier", "Mars", "Avril", "Mai", "Juin",
-  "Juillet", "Aout", "Septembre", "Octobre", "Novembre", "Decembre",
-];
-
-function moisLabel(key: string) {
-  const [year, month] = key.split("-");
-  const index = Number(month) - 1;
-  return `${MOIS_NOMS[index] ?? month} ${year}`;
-}
-
 type SearchParams = Promise<{
   gamme?: string;
   produit?: string;
@@ -47,6 +33,10 @@ type SearchParams = Promise<{
   date_fin?: string;
 }>;
 
+// Rapport Carton par Gamme : combien de carton a ete reellement fabrique,
+// regroupe par gamme (au lieu de par code comme Rapport Carton) - vue
+// d'ensemble par gamme, avec repli sur un detail mensuel/journalier des
+// qu'on filtre sur un article precis.
 export default async function RapportCartonGammePage({ searchParams }: { searchParams: SearchParams }) {
   noStore();
   const params = await searchParams;

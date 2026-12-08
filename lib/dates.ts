@@ -59,3 +59,15 @@ export function joursEntre(fromValue: string, toValue: string) {
   const toDate = new Date(`${toValue.slice(0, 10)}T00:00:00`);
   return Math.round((toDate.getTime() - fromDate.getTime()) / 86400000);
 }
+
+// L'annee et le mois en cours, en nombres.
+export function moisCourant() {
+  const maintenant = new Date();
+  return { annee: maintenant.getFullYear(), mois: maintenant.getMonth() + 1 };
+}
+
+// "aaaa-mm-jj..." coupe en annee, mois, jour.
+export function splitIso(value: string) {
+  const [year = "", month = "", day = ""] = (value || "").slice(0, 10).split("-");
+  return { year, month, day };
+}

@@ -6,6 +6,8 @@ import { deleteStandFamilleBesoinsAction } from "./actions";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { DeleteIconButton } from "@/app/_components/delete-icon-button";
+import { formatQuantity } from "@/lib/formats";
+import { FAMILY_ORDER } from "@/lib/gamme-families";
 
 type SearchParams = Promise<{
   famille?: string;
@@ -31,32 +33,6 @@ type StockPageRawRow = {
   qte_entree: number | null;
   qte_sortie: number | null;
 };
-
-const FAMILY_ORDER = [
-  "White Secret",
-  "Precious Perfect",
-  "Perfect Glow",
-  "BB Clear",
-  "BB Clear VIT C",
-  "Elixir",
-  "Pro White",
-  "Luxury Cocoa",
-  "Luxury Avocado",
-  "Egyptian Beauty",
-  "MOROCCO SKIN",
-  "ABSOLUTE CARE REALITY",
-  "REAL CARE R",
-  "TONE THERAPY R",
-  "MY FAMILY CARE",
-  "DERMATONE",
-  "Coco Clear",
-  "Cocoa Skin",
-  "ECO+OFA+CDV+SKL",
-  "SOOPURE",
-  "EDT RODIS",
-  "EDT REALITY",
-  "MENTHOLE ETDIVERS",
-];
 
 const FAMILY_BUTTON_STYLES: Record<string, string> = {
   "White Secret": "bg-[#ff1f1f] text-white",
@@ -86,12 +62,6 @@ const FAMILY_BUTTON_STYLES: Record<string, string> = {
 
 function normalizeArticle(value: string) {
   return String(value || "").replace(/\u00a0/g, "").trim().toUpperCase();
-}
-
-function formatQuantity(value: number) {
-  return new Intl.NumberFormat("fr-FR", {
-    maximumFractionDigits: 0,
-  }).format(Number(value || 0));
 }
 
 function familyMatches(gamme: string, family: string) {
@@ -519,4 +489,3 @@ export default async function ArticleManquantPage({ searchParams }: { searchPara
     </main>
   );
 }
-

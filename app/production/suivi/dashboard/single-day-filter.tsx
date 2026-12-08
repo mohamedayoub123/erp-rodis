@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { MOIS_OPTIONS, ANNEE_OPTIONS } from "@/app/_components/date-jma-input";
+import { splitIso } from "@/lib/dates";
 
 const fieldClass =
   "rounded-2xl border border-slate-200 px-3 py-2.5 text-sm font-normal normal-case text-slate-900 outline-none";
@@ -9,11 +10,6 @@ const fieldClass =
 function todayParts() {
   const now = new Date();
   return { month: String(now.getMonth() + 1).padStart(2, "0"), year: String(now.getFullYear()) };
-}
-
-function splitIso(value: string) {
-  const [year = "", month = "", day = ""] = (value || "").slice(0, 10).split("-");
-  return { year, month, day };
 }
 
 // Mois/annee pre-remplis avec aujourd'hui (cas quasi-toujours voulu sur ce

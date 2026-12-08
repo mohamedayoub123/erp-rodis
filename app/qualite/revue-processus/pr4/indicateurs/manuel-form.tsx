@@ -3,7 +3,8 @@
 import { useMemo, useState } from "react";
 import { SubmitButton } from "@/app/_components/submit-button";
 import { savePr4ManuelAction } from "./actions";
-import { CHAMPS_EN_HEURES, MANUEL_FIELDS, MOIS_NOMS, type ManuelRow } from "./fields";
+import { CHAMPS_EN_HEURES, MANUEL_FIELDS, type ManuelRow } from "./fields";
+import { MOIS_NOMS } from "@/lib/mois";
 
 const GROUPS = [
   "1/2 - Production",

@@ -2,20 +2,9 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import {
-  ELEMENTS_SAISISSABLES,
-  MAX_ELEMENTS_PAR_SAISIE,
-  coutDe,
-  dateFr,
-  dateValide,
-  formaterFcfa,
-  moisDeDate,
-  nombreValide,
-  prixDeElement,
-  uniteProposee,
-  type LignePrixElement,
-} from "@/lib/cout-eau-conso";
+import { ELEMENTS_SAISISSABLES, MAX_ELEMENTS_PAR_SAISIE, coutDe, dateFr, dateValide, formaterFcfa, moisDeDate, prixDeElement, uniteProposee, type LignePrixElement } from "@/lib/cout-eau-conso";
 import { ajouterSaisiesAction } from "./actions";
+import { nombreValide } from "@/lib/cout-eau-saisie";
 
 // Les champs gardent le texte tape (virgule ou point accepte) ; la conversion
 // en nombre se fait a l'enregistrement.

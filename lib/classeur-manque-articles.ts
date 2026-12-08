@@ -1,5 +1,6 @@
 import ExcelJS from "exceljs";
 import { nombreDeLignes } from "@/lib/classeur-excel-style";
+import { cadre } from "@/lib/bordures-excel";
 
 // Export Excel de la page Manque Articles : UN SEUL fichier, UNE feuille, UN SEUL tableau avec toutes les lignes des deux tableaux de l'ecran (les
 // matieres premieres puis le conditionnement) : les colonnes de l'ecran (Article, Sous famille, Besoin, Stock Depot E, Manque - sans la colonne
@@ -60,11 +61,6 @@ const GRIS_DETAIL = "FF475569"; // slate-600 : le reste de la ligne d'un BC / im
 const HAUTEUR_LIGNE = 15;
 
 const rempli = (argb: string): ExcelJS.Fill => ({ type: "pattern", pattern: "solid", fgColor: { argb } });
-
-function cadre(argb: string): Partial<ExcelJS.Borders> {
-  const bord: Partial<ExcelJS.Border> = { style: "thin", color: { argb } };
-  return { top: bord, left: bord, bottom: bord, right: bord };
-}
 
 const formatNombre = (valeur: number) => (Number.isInteger(valeur) ? "#,##0" : "#,##0.000");
 

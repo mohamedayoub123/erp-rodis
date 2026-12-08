@@ -1,29 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { useFormStatus } from "react-dom";
 import { SubmitButton } from "./submit-button";
-
-// Meme motif que type-produit-select.tsx (SavedIndicator) - doit etre un
-// enfant du <form> pour lire son etat via useFormStatus().
-function SavedIndicator() {
-  const { pending } = useFormStatus();
-  const [justSaved, setJustSaved] = useState(false);
-  const wasPending = useRef(false);
-
-  useEffect(() => {
-    if (wasPending.current && !pending) {
-      setJustSaved(true);
-      const timeout = setTimeout(() => setJustSaved(false), 2000);
-      return () => clearTimeout(timeout);
-    }
-    wasPending.current = pending;
-  }, [pending]);
-
-  if (pending) return <span className="text-xs text-slate-400">Enregistrement...</span>;
-  if (justSaved) return <span className="text-xs font-semibold text-emerald-600">✓ Enregistre</span>;
-  return null;
-}
+import { SavedIndicator } from "./saved-indicator";
 
 // Champ Remarque generique (texte libre), utilise sur Transfer Order et
 // Transfer Invoice - un seul <form> avec un id cache + le textarea, pas de

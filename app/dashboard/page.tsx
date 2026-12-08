@@ -3,6 +3,8 @@ import { supabaseServer } from "@/lib/supabase-server";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { formatDate } from "@/lib/format-date";
+import { colorClasses } from "../_components/couleurs-alerte";
+import { formatStatus } from "@/lib/commandes";
 
 type StockSummaryRow = {
   article_id: number;
@@ -46,37 +48,6 @@ type CommandeRow = {
       }[]
     | null;
 };
-
-// Meme mapping que app/commandes/page.tsx (formatStatus) - les statuts
-// "techniques" (FIFO_PARTIEL/FIFO_CALCULE/SAISIE_WEB) ne doivent jamais
-// s'afficher tels quels, ils comptent comme "En cours" partout dans
-// l'appli.
-function formatStatus(value: string | null | undefined) {
-  const status = (value || "").toUpperCase();
-
-  if (status === "LIVREE") return "Livree";
-  if (status === "BL_TRANSFORME") return "BL transforme";
-  if (status === "STAND") return "Stand";
-  if (status === "EN_COURS") return "En cours";
-  if (status === "FIFO_PARTIEL") return "En cours";
-  if (status === "FIFO_CALCULE") return "En cours";
-  if (status === "SAISIE_WEB") return "En cours";
-
-  return value || "-";
-}
-
-function colorClasses(couleur: string | null) {
-  switch (couleur) {
-    case "ROUGE":
-      return "bg-red-50 text-red-800 ring-1 ring-red-200";
-    case "ORANGE":
-      return "bg-orange-50 text-orange-800 ring-1 ring-orange-200";
-    case "JAUNE":
-      return "bg-amber-50 text-amber-900 ring-1 ring-amber-200";
-    default:
-      return "bg-slate-50 text-slate-700 ring-1 ring-slate-200";
-  }
-}
 
 export default async function DashboardPage() {
   const [
@@ -713,4 +684,3 @@ export default async function DashboardPage() {
     </main>
   );
 }
-

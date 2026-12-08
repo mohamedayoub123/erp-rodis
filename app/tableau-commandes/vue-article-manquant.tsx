@@ -2,15 +2,7 @@
 
 import Link from "next/link";
 import { TYPES_COMPOSANTS, type ComposantArticle } from "@/lib/composants-types";
-import {
-  LienColonnesConditionnement,
-  WHITE_SECRET_TURQUOISE,
-  formatDateCell,
-  formatQuantity,
-  formatTruckCount,
-  getStatusCellClass,
-  renderCellulesComposants,
-} from "./cellules";
+import { LienColonnesConditionnement, WHITE_SECRET_TURQUOISE, formatDateCell, formatTruckCount, getStatusCellClass, renderCellulesComposants } from "./cellules";
 import { getStatusLabel, type CommandColumn } from "./family-data";
 import { FAMILY_BUTTON_STYLES } from "./family-lib";
 import { HighlightableRow } from "./highlightable-row";
@@ -19,6 +11,7 @@ import type { ManquantFamilySection } from "./manquant-data";
 import { CommandeNoteCell } from "./note-cell";
 import { normalizeArticle } from "./stock-articles";
 import { TableauExportButton, type ExportCommandColumn, type ExportDataRow } from "./tableau-export-button";
+import { formatQuantity } from "@/lib/formats";
 
 export function renderArticleManquantInsideTableau(
   families: string[],

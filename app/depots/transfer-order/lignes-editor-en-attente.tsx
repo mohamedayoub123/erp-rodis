@@ -1,26 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { useFormStatus } from "react-dom";
+import { useState } from "react";
 import { TransferArticlePicker } from "./article-picker";
 import { SubmitButton } from "@/app/_components/submit-button";
 import type { ArticleType } from "./stock-lots";
-
-// Meme motif que CloseEditingWhenSaved (lignes-editor.tsx) : referme le mode
-// Modifier seulement une fois l'aller-retour serveur reellement termine.
-function CloseEditingWhenSaved({ onSaved }: { onSaved: () => void }) {
-  const { pending } = useFormStatus();
-  const wasPending = useRef(false);
-
-  useEffect(() => {
-    if (wasPending.current && !pending) {
-      onSaved();
-    }
-    wasPending.current = pending;
-  }, [pending, onSaved]);
-
-  return null;
-}
+import { CloseEditingWhenSaved } from "./fermer-apres-enregistrement";
 
 type LigneRow = {
   id: number;

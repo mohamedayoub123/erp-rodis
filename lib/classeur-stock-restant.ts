@@ -1,5 +1,6 @@
 import ExcelJS from "exceljs";
 import { texteFiltrePd, type FiltrePdExport } from "@/lib/programme-en-cours-par-pd";
+import { cadre } from "@/lib/bordures-excel";
 
 // Export Excel de la page "Stock restant par type de produit fini" (/tableau-commandes/stock-restant) : le classeur reprend la forme de l'ecran -
 // titre et sous-titre, les 3 cartes de totaux, puis le tableau a 3 colonnes (Article, Stock, Stock restant) avec les MEMES couleurs (stock vert ou rouge
@@ -40,11 +41,6 @@ const ROUGE_CLAIR = "FFFEF2F2"; // red-50
 const ROUGE_TEXTE = "FFB91C1C"; // red-700
 
 const rempli = (argb: string): ExcelJS.Fill => ({ type: "pattern", pattern: "solid", fgColor: { argb } });
-
-function cadre(argb: string): Partial<ExcelJS.Borders> {
-  const bord: Partial<ExcelJS.Border> = { style: "thin", color: { argb } };
-  return { top: bord, left: bord, bottom: bord, right: bord };
-}
 
 const formatNombre = (valeur: number) => (Number.isInteger(valeur) ? "#,##0" : "#,##0.00");
 const texteNombre = (valeur: number) => valeur.toLocaleString("fr-FR", { maximumFractionDigits: 2 });

@@ -4,6 +4,7 @@ import ExcelJS from "exceljs";
 import type { ColumnDescriptor, GammeConfig } from "./gamme-config";
 import type { RapportRowWithLive, RowColors } from "./rapport-table";
 import { computeRowDerivedColors } from "./row-colors";
+import { ALL_BORDERS } from "@/lib/bordures-excel";
 
 // Export Excel colore a l'identique du tableau affiche a l'ecran - meme
 // regles de couleur (voir row-colors.ts, partage avec rapport-table.tsx),
@@ -46,13 +47,6 @@ function longestLine(text: string): number {
   return Math.max(...text.split("\n").map((line) => line.length));
 }
 
-const THIN_BORDER: Partial<ExcelJS.Border> = { style: "thin", color: { argb: "FFCBD5E1" } };
-const ALL_BORDERS: Partial<ExcelJS.Borders> = {
-  top: THIN_BORDER,
-  bottom: THIN_BORDER,
-  left: THIN_BORDER,
-  right: THIN_BORDER,
-};
 const THICK_TOP_BORDER: Partial<ExcelJS.Borders> = { ...ALL_BORDERS, top: { style: "thick", color: { argb: "FF000000" } } };
 
 export function StatistiqueExportButton({

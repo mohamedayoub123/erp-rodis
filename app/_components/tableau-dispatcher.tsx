@@ -3,6 +3,7 @@
 // d'emballage. Une colonne de besoin entierement vide pour la zone est retiree (ecran ET impression).
 import type { ComponentType, ReactNode } from "react";
 import type { DispatcherRowEditorProps } from "./dispatcher-cellules";
+import { formatCell } from "@/lib/formats";
 
 export type ArticleProductionInfo = {
   piece_par_carton: number | null;
@@ -34,11 +35,6 @@ function computePieces(qtCarton: number | null, piecePerCarton: number | null | 
 function computeDispenseur(qtCarton: number | null, dispenseurPcsCarton: number | null | undefined) {
   if (!qtCarton || !dispenseurPcsCarton) return null;
   return qtCarton * dispenseurPcsCarton;
-}
-
-function formatCell(value: number | null) {
-  if (value === null) return "";
-  return Math.round(value).toLocaleString("fr-FR");
 }
 
 type ColonneBesoin = {

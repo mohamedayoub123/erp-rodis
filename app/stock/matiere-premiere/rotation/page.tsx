@@ -14,6 +14,7 @@ import {
 } from "@/lib/rotation-mp-article";
 import { formaterNombre } from "@/lib/formats";
 import { lireArticlesMp } from "../lectures";
+import { fonctionAbsente } from "@/lib/fonction-absente";
 
 type ArticleMpRow = {
   id: number;
@@ -100,14 +101,6 @@ const fetchAllArticlesMp = () => lireArticlesMp<ArticleMpRow>("id, nom_article, 
 // 4 sommes aux mouvements de ce depot. Tant que ce SQL n'est pas lance, on retombe sur la version a 2 parametres (tous les
 // depots) et la page le signale (depotEPret = false).
 const DEPOT_ROTATION = "Depot E";
-
-function fonctionAbsente(erreur: { code?: string; message: string }) {
-  return (
-    erreur.code === "PGRST202" ||
-    erreur.code === "42883" ||
-    /could not find the function|does not exist/i.test(erreur.message)
-  );
-}
 
 async function fetchAgregatsMouvements(debut12MoisIso: string, debut1MoisIso: string) {
   // 2e essai apres une courte pause si la base, tres sollicitee, depasse son

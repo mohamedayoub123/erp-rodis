@@ -14,6 +14,7 @@ import { createTransferOrderAction, deleteTransferOrderAction } from "./actions"
 import { terminerLesTransferOrdersSansReste } from "@/lib/transfer-order-statut";
 import { fetchPdDesProgrammes } from "@/lib/transfer-order-pd";
 import { TransferOrderLinesForm } from "./transfer-order-lines-form";
+import { STATUT_LABELS } from "./statut-labels";
 
 type DepotRow = { id: number; nom: string };
 type TransferOrderRow = {
@@ -73,13 +74,6 @@ function computeTiCodesByTransferOrderId(rows: InvoiceOrderRow[]): Map<number, s
   }
   return map;
 }
-
-const STATUT_LABELS: Record<string, string> = {
-  en_attente: "En attente",
-  approuve: "Approuve",
-  partiellement_fini: "Partiellement fini",
-  poste: "Poste",
-};
 
 type SearchParams = Promise<{
   depotSource?: string;

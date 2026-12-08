@@ -4,17 +4,8 @@ import { revalidatePath } from "next/cache";
 import { supabaseServer } from "@/lib/supabase-server";
 import { canDeletePageUser, canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
 import { logAudit } from "@/lib/audit-log";
-import {
-  ELEMENTS_AUTO_MP,
-  ELEMENTS_CONSO,
-  MAX_ELEMENTS_PAR_SAISIE,
-  cleElementPerso,
-  dateFr,
-  dateValide,
-  moisDeDate,
-  nombreValide,
-  texteNettoye,
-} from "@/lib/cout-eau-conso";
+import { ELEMENTS_AUTO_MP, ELEMENTS_CONSO, MAX_ELEMENTS_PAR_SAISIE, cleElementPerso, dateFr, dateValide, moisDeDate } from "@/lib/cout-eau-conso";
+import { nombreValide, texteNettoye } from "@/lib/cout-eau-saisie";
 
 const TABLE = "cout_eau_conso_saisies";
 

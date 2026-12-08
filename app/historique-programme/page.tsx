@@ -6,7 +6,7 @@ import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { DeleteGroupButton } from "./delete-group-button";
 import { SearchableFilterInput } from "@/app/_components/searchable-filter-input";
-import { formatDateTime } from "@/lib/format-date";
+import { formatDateTime, formaterJourLocal as formatDate } from "@/lib/format-date";
 import { computePlCodesFromRows, fetchPdRefsBySourceGroupeId } from "@/lib/programme-numbering";
 
 type ProgrammeLigneRow = {
@@ -50,14 +50,6 @@ async function fetchAllProgrammeLignes(): Promise<ProgrammeLigneRow[]> {
   }
 
   return rows;
-}
-
-function formatDate(value: string) {
-  const date = new Date(value);
-  const day = String(date.getDate()).padStart(2, "0");
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const year = date.getFullYear();
-  return `${day}-${month}-${year}`;
 }
 
 const PAGE_SIZE = 200;

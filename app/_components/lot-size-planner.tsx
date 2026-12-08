@@ -2,14 +2,16 @@
 
 import { useState } from "react";
 
-const TAILLE_LOT_MAX = 200;
+// Inventaires matiere premiere et produit fini : taille des lots a compter.
+
+export const TAILLE_LOT_MAX = 200;
 
 // Champ "Nombre de lots a la fois" du formulaire de demarrage, couple a un
-// second champ "Nombre de jours pour tout finir" (demande explicite, meme
-// fonctionnement que cote PF) : remplir l'un recalcule l'autre a partir du
-// total de lots en stock. Le champ soumis au formulaire (name="taille_lot")
-// reste celui de gauche, que sa valeur vienne d'une saisie directe ou d'un
-// calcul via le nombre de jours.
+// second champ "Nombre de jours pour tout finir" (demande explicite) :
+// remplir l'un recalcule l'autre a partir du total de lots en stock. Le
+// champ soumis au formulaire (name="taille_lot") reste celui de gauche, que
+// sa valeur vienne d'une saisie directe ou d'un calcul via le nombre de
+// jours - jamais 2 affichages separes qui ne se parlent pas.
 export function LotSizePlanner({ totalLots }: { totalLots: number }) {
   const [tailleLot, setTailleLot] = useState("20");
   const [jours, setJours] = useState("");

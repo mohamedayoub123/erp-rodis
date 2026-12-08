@@ -1,3 +1,5 @@
+import { arrondi3 as arrondi } from "@/lib/arrondi";
+
 // Recuperations de vrac de la Fabrication (fiche Entrer et fiche +) : une fiche peut recuperer le vrac de PLUSIEURS codes du module
 // "Vrac a recuperer" (Depot B), chacun avec sa quantite.
 //
@@ -9,10 +11,6 @@
 export type Recuperation = { code: string; quantite: number };
 
 export const MAX_RECUPERATIONS = 6;
-
-function arrondi(valeur: number): number {
-  return Math.round(valeur * 1000) / 1000;
-}
 
 // Codes identiques (majuscules/minuscules ignorees) additionnes en une seule ligne ; les lignes sans code ou a quantite 0 sont retirees.
 export function fusionnerRecuperations(liste: Recuperation[]): Recuperation[] {

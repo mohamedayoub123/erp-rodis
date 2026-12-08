@@ -10,7 +10,8 @@ import { formatDateTime } from "@/lib/format-date";
 import { getCurrentStockUser, canInventairePfDemarrerUser } from "@/lib/stock-auth";
 import { demarrerInventairePfAction, annulerInventairePfAction, supprimerSessionInventairePfAction } from "./actions";
 import { fetchCategorieCounts, fetchGammeCounts, fetchTotalDistribuableLotCount } from "./lib";
-import { LotSizePlanner } from "./lot-size-planner";
+import { scopeTotal } from "@/app/_components/inventaire-commun";
+import { LotSizePlanner } from "@/app/_components/lot-size-planner";
 
 type SessionRow = {
   id: number;
@@ -22,31 +23,6 @@ type SessionRow = {
   categories_filtre: string[] | null;
   gammes_filtre: string[] | null;
 };
-
-// Total de lots dans le PERIMETRE d'une session (pas le nombre de lots deja
-// distribues) - une session limitee a des categories/gammes doit afficher
-// le total de CE perimetre, pas le total global du PF. Meme regle "OR"
-// entre categorie et gamme que distribuerProchainLot (actions.ts) - meme
-// fonction que cote MP.
-function scopeTotal(
-  categoriesFiltre: string[] | null,
-  gammesFiltre: string[] | null,
-  categorieCounts: { categorie: string; count: number }[],
-  gammeCounts: { gamme: string; count: number }[],
-  totalLotsCount: number
-): number {
-  const hasCategorie = !!categoriesFiltre && categoriesFiltre.length > 0;
-  const hasGamme = !!gammesFiltre && gammesFiltre.length > 0;
-  if (!hasCategorie && !hasGamme) return totalLotsCount;
-  const catSet = hasCategorie ? new Set(categoriesFiltre) : null;
-  const gamSet = hasGamme ? new Set(gammesFiltre) : null;
-  const fromCat = catSet
-    ? categorieCounts.filter((c) => catSet.has(c.categorie)).reduce((sum, c) => sum + c.count, 0)
-    : 0;
-  const fromGamme = gamSet ? gammeCounts.filter((g) => gamSet.has(g.gamme)).reduce((sum, g) => sum + g.count, 0) : 0;
-  if (catSet && gamSet) return Math.max(fromCat, fromGamme);
-  return fromCat || fromGamme;
-}
 
 function scopeLabel(categoriesFiltre: string[] | null, gammesFiltre: string[] | null): string {
   const parts = [

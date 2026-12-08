@@ -30,6 +30,7 @@ import { AugmenterQuantitesTo } from "../augmenter-quantites";
 import { urlPhotoTransferOrder } from "@/lib/transfer-order-photo";
 import { fetchFluxInfo } from "../flux";
 import { FluxSection } from "../flux-section";
+import { STATUT_LABELS } from "../statut-labels";
 
 type TransferOrderRow = {
   id: number;
@@ -45,13 +46,6 @@ type TransferOrderRow = {
 };
 type LigneRow = { id: number; article_type: ArticleType; article_id: number; quantite_demandee: number };
 type LigneLotRow = { transfer_order_ligne_id: number; numero_lot: string | null; quantite: number };
-
-const STATUT_LABELS: Record<string, string> = {
-  en_attente: "En attente",
-  approuve: "Approuve",
-  partiellement_fini: "Partiellement fini",
-  poste: "Poste",
-};
 
 // Noms de plusieurs articles du meme type en UNE requete (au lieu d'une requete par ligne).
 async function fetchNomsArticles(articleType: ArticleType, articleIds: number[]): Promise<Map<number, string>> {

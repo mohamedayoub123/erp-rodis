@@ -1,6 +1,7 @@
 import { supabaseServer } from "@/lib/supabase-server";
 import { fetchAllRowsFirstPageCount } from "@/lib/fetch-all-rows-parallel";
 import { SANS_HISTORIQUE, remplaceeParExcel, type HistoriqueProduction } from "@/lib/historique-production";
+import { normaliser } from "@/lib/normaliser-texte";
 
 // Articles de conditionnement UTILISES sur une periode (rapport "Eau / Base / MP par type") : pour chaque article fini, les cartons
 // fabriques au Conditionnement (production_carton_entries) x sa Recette Conditionnement (recettes_pf : quantite de chaque article de
@@ -38,15 +39,6 @@ const TYPES = [
 export type CleConditionnement = (typeof TYPES)[number][0];
 
 export const CLES_CONDITIONNEMENT: string[] = TYPES.map(([cle]) => cle);
-
-function normaliser(texte: string | null | undefined): string {
-  return String(texte ?? "")
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/\s+/g, " ")
-    .trim()
-    .toUpperCase();
-}
 
 const PAR_SOUS_FAMILLE: Record<string, CleConditionnement> = {
   FLACON: "flacon",

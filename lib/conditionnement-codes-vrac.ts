@@ -13,6 +13,8 @@ import {
   type CartonsRecents,
   type StockRecupere,
 } from "@/lib/vrac-recupere-conditionnement";
+import { arrondi3 } from "@/lib/arrondi";
+import { decouper } from "@/lib/decouper";
 
 // Dashboard > Conditionnement : la colonne N Lot est vide au depart, la personne choisit le ou les CODES VRAC qu'elle conditionne sur la
 // ligne. La quantite de vrac consommee sur chaque code n'est plus tapee : elle se CALCULE avec les cartons produits (cartons x contenance x
@@ -52,10 +54,6 @@ const BLOCAGES_QUALITE = new Set(["a_detruire"]);
 
 export function cleChoix(ligneId: number, code: string): string {
   return `${ligneId}::${code}`;
-}
-
-export function arrondi3(valeur: number): number {
-  return Math.round(valeur * 1000) / 1000;
 }
 
 function erreurTableAbsente(message: string | undefined): boolean {
@@ -126,12 +124,6 @@ export async function lireChoixLigneCode(ligneId: number, code: string): Promise
     .order("id", { ascending: true });
   if (error) return { ok: false, erreur: error.message, tableAbsente: erreurTableAbsente(error.message) };
   return { ok: true, parLigneCode: regrouper(((data ?? []) as ChoixBrut[]).map(versChoix)) };
-}
-
-function decouper<T>(liste: T[], taille: number): T[][] {
-  const lots: T[][] = [];
-  for (let debut = 0; debut < liste.length; debut += taille) lots.push(liste.slice(debut, debut + taille));
-  return lots;
 }
 
 // Lecture groupee : les paquets de valeurs sont lus EN PARALLELE (pages de 1000 lignes comprises)

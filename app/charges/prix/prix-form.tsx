@@ -3,7 +3,8 @@
 import { useMemo, useState } from "react";
 import { SubmitButton } from "@/app/_components/submit-button";
 import { savePrixCarburantAction } from "./actions";
-import { MOIS_NOMS, PRIX_FIELDS, type PrixRow } from "./fields";
+import { PRIX_FIELDS, type PrixRow } from "./fields";
+import { MOIS_NOMS } from "@/lib/mois";
 
 function defaultValueFor(existing: PrixRow | null, key: (typeof PRIX_FIELDS)[number]["key"]) {
   const value = existing?.[key];

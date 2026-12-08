@@ -3,17 +3,10 @@
 import ExcelJS from "exceljs";
 import { formatDate } from "@/lib/format-date";
 import type { DossierGroup } from "./page";
+import { ALL_BORDERS } from "@/lib/bordures-excel";
 
 // exceljs (pas le xlsx deja dans le projet, dont l'edition gratuite n'ecrit
 // aucun style) - meme choix que StatistiqueExportButton, pour la meme raison.
-const THIN_BORDER: Partial<ExcelJS.Border> = { style: "thin", color: { argb: "FFCBD5E1" } };
-const ALL_BORDERS: Partial<ExcelJS.Borders> = {
-  top: THIN_BORDER,
-  bottom: THIN_BORDER,
-  left: THIN_BORDER,
-  right: THIN_BORDER,
-};
-
 export function ImportMpExportButton({ groups, todayIso }: { groups: DossierGroup[]; todayIso: string }) {
   async function handleExport() {
     const workbook = new ExcelJS.Workbook();

@@ -1,34 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { useFormStatus } from "react-dom";
+import { useState } from "react";
 import { ProduitPickerField } from "@/app/production/suivi-production/produit-picker-field";
 import { SubmitButton } from "@/app/_components/submit-button";
 import { DeleteIconButton } from "@/app/_components/delete-icon-button";
 import { LotSearchField } from "./lot-search-field";
 import type { ArticleType } from "./stock-lots";
 import { repartirQuantite } from "./repartition";
+import { CloseEditingWhenSaved } from "./fermer-apres-enregistrement";
 
 type LotChoisi = { numero_lot: string | null; quantite: number };
-
-// Doit etre un enfant du <form> pour lire son etat via useFormStatus() - des
-// que "Enregistrer" finit reellement son aller-retour serveur (transition
-// pending true -> false, pas juste au clic), referme le mode Modifier :
-// demande explicite, on ne reste pas en edition apres avoir sauvegarde, il
-// faut recliquer "Modifier" pour continuer.
-function CloseEditingWhenSaved({ onSaved }: { onSaved: () => void }) {
-  const { pending } = useFormStatus();
-  const wasPending = useRef(false);
-
-  useEffect(() => {
-    if (wasPending.current && !pending) {
-      onSaved();
-    }
-    wasPending.current = pending;
-  }, [pending, onSaved]);
-
-  return null;
-}
 
 type LigneRow = {
   id: number;

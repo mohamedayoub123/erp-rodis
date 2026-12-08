@@ -1,3 +1,6 @@
+import { MOIS_NOMS } from "@/lib/mois";
+import { nombreValide, texteNettoye } from "@/lib/cout-eau-saisie";
+
 // Prix du traitement de l'eau (filtres, produits, UV, membrane, sel,
 // electricite). Pour l'instant on SAISIT seulement les prix (un prix par
 // element : le prix d'UNE unite - 1 filtre, 1 lampe UV, 1 membrane, 1 sac de
@@ -72,15 +75,6 @@ function cleActuelle(cle: string): string {
   return CLES_RENOMMEES[cle] ?? cle;
 }
 
-function nombreValide(value: unknown): number | null {
-  const n = typeof value === "string" ? Number(value.replace(",", ".").trim()) : Number(value);
-  return value !== null && value !== "" && value !== undefined && Number.isFinite(n) && n >= 0 ? n : null;
-}
-
-function texteNettoye(value: unknown, max: number): string {
-  return String(value ?? "").trim().slice(0, max);
-}
-
 // Remet une config lue en base (ou envoyee par le navigateur) dans un etat
 // sain : lignes par defaut toujours presentes et dans l'ordre, valeurs
 // numeriques valides ou vides, textes nettoyes.
@@ -149,21 +143,6 @@ function electriciteLigne(brute: unknown): ElectriciteLigneCoutEau {
     prixKwh: nombreValide(l.prixKwh),
   };
 }
-
-export const MOIS_NOMS = [
-  "Janvier",
-  "Fevrier",
-  "Mars",
-  "Avril",
-  "Mai",
-  "Juin",
-  "Juillet",
-  "Aout",
-  "Septembre",
-  "Octobre",
-  "Novembre",
-  "Decembre",
-];
 
 export function libelleMois(annee: number, mois: number): string {
   return `${MOIS_NOMS[mois - 1] ?? mois} ${annee}`;

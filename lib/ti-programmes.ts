@@ -1,5 +1,6 @@
 import { supabaseServer } from "@/lib/supabase-server";
 import { lireAvancementProgrammes } from "@/app/production/suivi/data";
+import { decouper } from "@/lib/decouper";
 
 // TI (Transfer Invoice) deja faits de Depot E vers Depot B POUR UN PROGRAMME, a deduire du besoin en articles de conditionnement.
 //
@@ -49,12 +50,6 @@ type LigneProgramme = {
 export function numeroMb(texte: string | null | undefined): string | null {
   const m = /MB[-. ]?0*(\d+)/i.exec(String(texte ?? ""));
   return m ? m[1] : null;
-}
-
-function decouper<T>(liste: T[], taille: number): T[][] {
-  const morceaux: T[][] = [];
-  for (let debut = 0; debut < liste.length; debut += taille) morceaux.push(liste.slice(debut, debut + taille));
-  return morceaux;
 }
 
 // Lecture par pages de 1000 (la base plafonne chaque reponse), triee par id pour que la pagination soit stable

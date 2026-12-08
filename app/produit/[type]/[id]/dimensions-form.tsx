@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { useFormStatus } from "react-dom";
+import { useState } from "react";
 import { SubmitButton } from "@/app/_components/submit-button";
 import { updateProduitDimensionsAction } from "./actions";
+import { SavedIndicator } from "@/app/_components/saved-indicator";
 
 type Dimensions = {
   longueur: number | null;
@@ -12,27 +12,6 @@ type Dimensions = {
   poids_net: number | null;
   poids_brut: number | null;
 };
-
-// Meme motif que type-produit-select.tsx (SavedIndicator) - doit etre un
-// enfant du <form> pour lire son etat via useFormStatus().
-function SavedIndicator() {
-  const { pending } = useFormStatus();
-  const [justSaved, setJustSaved] = useState(false);
-  const wasPending = useRef(false);
-
-  useEffect(() => {
-    if (wasPending.current && !pending) {
-      setJustSaved(true);
-      const timeout = setTimeout(() => setJustSaved(false), 2000);
-      return () => clearTimeout(timeout);
-    }
-    wasPending.current = pending;
-  }, [pending]);
-
-  if (pending) return <span className="text-xs text-slate-400">Enregistrement...</span>;
-  if (justSaved) return <span className="text-xs font-semibold text-emerald-600">✓ Enregistre</span>;
-  return null;
-}
 
 function formatValue(value: number | null) {
   return value === null ? "-" : value.toLocaleString("fr-FR", { maximumFractionDigits: 3 });

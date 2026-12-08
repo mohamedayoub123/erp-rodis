@@ -12,6 +12,7 @@ import { buildPdLabelByCode } from "../../data";
 import { pdLabelsForNumeroLot } from "../../calcul";
 import { lireQuantitesParCode, type LigneQuantites } from "../quantites-fin-programme";
 import { unmarkEmballageTermineAction } from "../../actions-fin-programme";
+import { libelleUtilisateur } from "../lignes-historique";
 
 type CodeTermineRow = {
   id: number;
@@ -27,15 +28,6 @@ type LigneRow = LigneQuantites & {
   produit: string | null;
   date_jour: string | null;
 };
-
-// Fins "automatiques" faites par un nettoyage des lignes sans quantite, pas par une personne.
-const NETTOYAGE_AUTO = "nettoyage_lignes_sans_quantite";
-
-function libelleUtilisateur(utilisateur: string | null) {
-  if (!utilisateur) return "Non enregistre (avant le 19/08/2026)";
-  if (utilisateur === NETTOYAGE_AUTO) return "Nettoyage automatique";
-  return utilisateur;
-}
 
 async function fetchAllEmballageTermineRows(): Promise<CodeTermineRow[]> {
   const rows: CodeTermineRow[] = [];

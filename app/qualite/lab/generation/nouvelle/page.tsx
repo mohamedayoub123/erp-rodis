@@ -1,34 +1,8 @@
 import { unstable_noStore as noStore } from "next/cache";
-import { supabaseServer } from "@/lib/supabase-server";
 import { canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
 import { BackButton } from "@/app/_components/back-button";
 import { MultiArticleGenerationForm } from "./multi-entry-form";
-
-type ArticleOption = { id: number; nom_article: string };
-
-async function fetchAllArticles(): Promise<ArticleOption[]> {
-  const rows: ArticleOption[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("articles")
-      .select("id, nom_article")
-      .order("nom_article", { ascending: true })
-      .range(from, from + pageSize - 1);
-
-    if (error) break;
-
-    const chunk = (data ?? []) as ArticleOption[];
-    rows.push(...chunk);
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return rows;
-}
+import { fetchAllArticles } from "@/lib/lectures-articles";
 
 export default async function NouvelleLabGenerationPage() {
   noStore();

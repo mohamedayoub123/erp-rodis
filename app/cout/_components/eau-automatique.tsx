@@ -8,10 +8,7 @@ import {
 } from "@/lib/cout-eau-fabrication";
 import { libelleMois } from "@/lib/cout-eau";
 import type { ParametresElectricite } from "../consommation-eau/data";
-
-function nombre(value: number, decimales = 0) {
-  return value.toLocaleString("fr-FR", { maximumFractionDigits: decimales });
-}
+import { formaterNombreRond as nombre } from "@/lib/formats";
 
 // Eau et electricite utilisees dans le mois : calculees toutes seules a partir des quantites du Rapport Test labo et du
 // "% eau" de chaque type de produit (page "Eau / Base / MP par type"). Les produits a 0 % sont comptes mais ne generent ni

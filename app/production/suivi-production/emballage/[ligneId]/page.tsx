@@ -17,14 +17,7 @@ import { peutDemanderAutorisation } from "@/lib/autorisations-regles";
 import { TimeTextInput } from "@/app/_components/time-text-input";
 import { MachineSelectField } from "../../machine-select-field";
 import { fetchMachinesByType } from "@/lib/machines-by-type";
-
-const ARRET_CAUSES = [
-  { field: "emballage_arret_changement_bobine", label: "ARRET CHANGEMENT BOBINE" },
-  { field: "emballage_arret_technique", label: "ARRET TECHNIQUE" },
-  { field: "emballage_arret_reglage", label: "ARRET REGLAGE" },
-  { field: "emballage_arret_coupure", label: "ARRET COUPURE" },
-  { field: "emballage_arret_autre", label: "AUTRE ARRET" },
-] as const;
+import { EMBALLAGE_ARRET_CAUSES as ARRET_CAUSES } from "@/app/production/suivi-production/arrets-liste";
 
 type LigneInfo = {
   id: number;

@@ -1,5 +1,4 @@
 import { unstable_noStore as noStore } from "next/cache";
-import { supabaseServer } from "@/lib/supabase-server";
 import { canWritePageUser, getCurrentStockUser, isAdminUser } from "@/lib/stock-auth";
 import { MAX_CARTONS_FICHE_PLUS, MAX_FICHES_PLUS_PAR_CODE, sansLimiteFichePlus } from "@/lib/limites-saisie-production";
 import { BackButton } from "@/app/_components/back-button";
@@ -14,40 +13,8 @@ import { BrouillonFormulaire } from "@/app/_components/brouillon-formulaire";
 import { peutDemanderAutorisation } from "@/lib/autorisations-regles";
 import { MachineSelectField } from "../../machine-select-field";
 import { fetchMachinesByType } from "@/lib/machines-by-type";
-
-const ARRET_CAUSES = [
-  { field: "emballage_arret_changement_bobine", label: "ARRET CHANGEMENT BOBINE" },
-  { field: "emballage_arret_technique", label: "ARRET TECHNIQUE" },
-  { field: "emballage_arret_reglage", label: "ARRET REGLAGE" },
-  { field: "emballage_arret_coupure", label: "ARRET COUPURE" },
-  { field: "emballage_arret_autre", label: "AUTRE ARRET" },
-] as const;
-
-type ArticleOption = { id: number; nom_article: string };
-
-async function fetchAllArticles(): Promise<ArticleOption[]> {
-  const rows: ArticleOption[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("articles")
-      .select("id, nom_article")
-      .order("nom_article", { ascending: true })
-      .range(from, from + pageSize - 1);
-
-    if (error) break;
-
-    const chunk = (data ?? []) as ArticleOption[];
-    rows.push(...chunk);
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return rows;
-}
+import { fetchAllArticles } from "@/lib/lectures-articles";
+import { EMBALLAGE_ARRET_CAUSES as ARRET_CAUSES } from "@/app/production/suivi-production/arrets-liste";
 
 type SearchParams = Promise<{ erreur?: string }>;
 

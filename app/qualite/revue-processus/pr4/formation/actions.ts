@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { supabaseServer } from "@/lib/supabase-server";
 import { canDeletePageUser, canViewPageUser, canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
 import { MOIS_FIELD_KEYS, type AttachmentFile } from "./fields";
+import { sanitizeFileName } from "@/lib/nom-de-fichier";
 
 const TABLE = "pr4_formation_plan";
 const BUCKET = "qualite-audit-fichiers";
@@ -120,10 +121,6 @@ export async function deleteFormationRowAction(formData: FormData) {
   }
 
   revalidatePath("/qualite/revue-processus/pr4/formation");
-}
-
-function sanitizeFileName(name: string): string {
-  return name.replace(/[^a-zA-Z0-9.\-_]/g, "_");
 }
 
 function piecesJointesKeyFor(mois: number) {

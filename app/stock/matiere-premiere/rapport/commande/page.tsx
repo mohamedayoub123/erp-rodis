@@ -9,6 +9,7 @@ import { DELAI_LIVRAISON_MOIS, DUREE_OBJECTIF_MOIS, SECURITE_MOIS, moisLivraison
 import { VoirToutBanner } from "@/app/_components/voir-tout-banner";
 import { formaterNombre } from "@/lib/formats";
 import { lireArticlesMp, lireImportsBc, lireLignesBc } from "../../lectures";
+import { MOIS_LONG } from "@/lib/mois";
 
 type ArticleMpRow = {
   id: number;
@@ -45,10 +46,6 @@ type BesoinRow = {
 const MOIS_COURT = [
   "Jan", "Fév", "Mar", "Avr", "Mai", "Juin",
   "Juil", "Aoû", "Sep", "Oct", "Nov", "Déc",
-];
-const MOIS_LONG = [
-  "Janvier", "Février", "Mars", "Avril", "Mai", "Juin",
-  "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre",
 ];
 
 // Objectif d'une commande passee en mois i : elle arrive 4 mois plus tard, l'objectif = la consommation du mois de livraison l'annee passee

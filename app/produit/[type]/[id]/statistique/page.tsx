@@ -2,23 +2,9 @@ import { notFound } from "next/navigation";
 import { unstable_noStore as noStore } from "next/cache";
 import { supabaseServer } from "@/lib/supabase-server";
 import { formaterQuantite } from "@/lib/formats";
+import { MOIS_NOMS as MOIS_LABELS } from "@/lib/mois";
 
 type LotRow = { date_jour: string | null; qte_entree: number; qte_sortie: number };
-
-const MOIS_LABELS = [
-  "Janvier",
-  "Fevrier",
-  "Mars",
-  "Avril",
-  "Mai",
-  "Juin",
-  "Juillet",
-  "Aout",
-  "Septembre",
-  "Octobre",
-  "Novembre",
-  "Decembre",
-];
 
 function formatMois(key: string) {
   const [year, month] = key.split("-");

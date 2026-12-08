@@ -15,6 +15,7 @@ import {
   fetchPrixCartonMonthly,
   fetchTestLaboMonthly,
 } from "./sources-autres";
+import { moisLabel } from "@/lib/mois";
 
 // PR4 - Indicateurs Cosmetique : reprend le fichier Excel de suivi ISO
 // "Objectif et INDICATEUR PR4 cosmetique.xlsx" (sheet "CALCULE INDICATEUR"),
@@ -26,17 +27,6 @@ import {
 // source dans l'ERP, l'utilisateur doit encore definir la saisie) : taux
 // d'heures supplementaires, taux suivi formation, taux de reclamation
 // produit non conforme, respect du delai de livraison.
-
-export const MOIS_NOMS = [
-  "Janvier", "Fevrier", "Mars", "Avril", "Mai", "Juin",
-  "Juillet", "Aout", "Septembre", "Octobre", "Novembre", "Decembre",
-];
-
-export function moisLabel(moisKey: string) {
-  const [year, month] = moisKey.split("-");
-  const index = Number(month) - 1;
-  return `${MOIS_NOMS[index] ?? month} ${year}`;
-}
 
 export function fmt(value: number | null, decimals = 0) {
   if (value === null || value === undefined || Number.isNaN(value)) return "-";

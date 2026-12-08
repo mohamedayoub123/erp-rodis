@@ -19,3 +19,27 @@ export function formaterEntier(valeur: number) {
 export function formaterFcfa(valeur: number) {
   return `${valeur.toLocaleString("fr-FR", { maximumFractionDigits: 0 })} FCFA`;
 }
+
+// Sans decimale, et 0 quand la valeur manque.
+export function formatQuantity(value: number) {
+  return new Intl.NumberFormat("fr-FR", {
+    maximumFractionDigits: 0,
+  }).format(Number(value || 0));
+}
+
+// Case de tableau : entier arrondi, ou rien.
+export function formatCell(value: number | null) {
+  if (value === null) return "";
+  return Math.round(value).toLocaleString("fr-FR");
+}
+
+// Comme formaterFcfa, mais "-" quand la valeur manque.
+export function formaterFcfaOuTiret(value: number | null) {
+  if (value === null) return "-";
+  return `${value.toLocaleString("fr-FR", { maximumFractionDigits: 0 })} FCFA`;
+}
+
+// Comme formaterNombre, mais sans decimale par defaut.
+export function formaterNombreRond(valeur: number, decimales = 0): string {
+  return valeur.toLocaleString("fr-FR", { maximumFractionDigits: decimales });
+}

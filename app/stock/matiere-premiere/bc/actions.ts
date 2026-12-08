@@ -6,9 +6,10 @@ import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase-server";
 import { canDeletePageUser, canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
 import { STATUT_DOSSIER_MP_OPTIONS } from "../commande/constants";
-import { DEVISE_OPTIONS } from "@/lib/devise-options";
+import { resolveDevise } from "@/lib/devise-options";
 import { parseOptionalText } from "@/lib/lire-formulaire";
 import { lireArticlesMp } from "../lectures";
+import { normalizeArticle } from "../cle-article";
 
 type PendingBcLigne = {
   article: string;
@@ -20,19 +21,6 @@ type PendingBcLigne = {
   // fois pour toute la commande (voir createCommandeBcBatchAction).
   fournisseur?: string | null;
 };
-
-function resolveDevise(value: string | null | undefined) {
-  return (DEVISE_OPTIONS as readonly string[]).includes(value || "") ? (value as string) : "FCFA";
-}
-
-// Cle de correspondance article: recalculee ici depuis nom_article des deux
-// cotes (pas depuis la colonne article_normalise stockee, dont le format a
-// diverge selon l'origine des donnees - import initial en masse vs saisie
-// via ce formulaire) - sinon la resolution rate silencieusement pour la
-// majorite des articles et la ligne BC finit avec article_id null.
-function normalizeArticle(value: string) {
-  return value.replace(/\s+/g, "").trim().toUpperCase();
-}
 
 const fetchAllArticlesMp = async () => (await lireArticlesMp<{ id: number; nom_article: string }>("id, nom_article", null)).rows;
 

@@ -5,6 +5,7 @@ import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { canViewPageUser, getCurrentStockUser } from "@/lib/stock-auth";
 import { TestLaboLineChart } from "../rapport/test-labo-line-chart";
+import { moisLabel } from "@/lib/mois";
 
 type NcRow = {
   audit: string | null;
@@ -122,16 +123,6 @@ function pct(realise: number, total: number): number | null {
 function pctLabel(realise: number, total: number): string {
   const value = pct(realise, total);
   return value === null ? "-" : `${value}%`;
-}
-
-const MOIS_NOMS = [
-  "Janvier", "Fevrier", "Mars", "Avril", "Mai", "Juin",
-  "Juillet", "Aout", "Septembre", "Octobre", "Novembre", "Decembre",
-];
-function moisLabel(moisKey: string) {
-  const [year, month] = moisKey.split("-");
-  const index = Number(month) - 1;
-  return `${MOIS_NOMS[index] ?? month} ${year}`;
 }
 
 // "created_at" est un timestamp ISO, "date_realisation" une simple date

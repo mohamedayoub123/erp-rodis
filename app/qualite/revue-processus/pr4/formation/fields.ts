@@ -1,17 +1,4 @@
-export const MOIS_NOMS = [
-  "Janvier",
-  "Fevrier",
-  "Mars",
-  "Avril",
-  "Mai",
-  "Juin",
-  "Juillet",
-  "Aout",
-  "Septembre",
-  "Octobre",
-  "Novembre",
-  "Decembre",
-] as const;
+import { MOIS_NOMS } from "@/lib/mois";
 
 export type AttachmentFile = { name: string; path: string };
 

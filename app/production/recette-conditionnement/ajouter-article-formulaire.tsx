@@ -4,18 +4,7 @@ import { useState } from "react";
 import { ProduitPickerField } from "@/app/production/suivi-production/produit-picker-field";
 import { SubmitButton } from "@/app/_components/submit-button";
 import { round } from "@/lib/arrondi";
-
-// Meme convention que RecetteConditionnementFormulaire (page "nouvelle") :
-// tous les articles MP se calculent automatiquement a raison de 1 par
-// piece par defaut, "display" = le dispenseur (qt = dispenseur_pcs_carton
-// de l'article PF), "carton" = la boite qui suit directement le nb de
-// cartons.
-function classifyAuto(label: string): "piece" | "carton" | "dispenseur" {
-  const upper = label.toUpperCase();
-  if (upper.includes("DISPLAY")) return "dispenseur";
-  if (upper.includes("CARTON")) return "carton";
-  return "piece";
-}
+import { classifyAuto } from "./classify-auto";
 
 // Meme convention que RecetteConditionnementFormulaire (page "nouvelle") :
 // id negatif = vrac (articles.id inverse), id positif = article MP. Un seul

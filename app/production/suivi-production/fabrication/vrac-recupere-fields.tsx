@@ -5,14 +5,10 @@ import { LotSearchField } from "@/app/depots/transfer-order/lot-search-field";
 import { useRestaurationBrouillon } from "@/app/_components/brouillon-formulaire";
 import { MAX_RECUPERATIONS, nomChampRecuperation, type Recuperation } from "@/lib/vrac-recuperations";
 import { formaterQuantite } from "@/lib/formats";
+import { nombreSaisi as nombre } from "./nombre-saisi";
 
 type Lot = { numeroLot: string; solde: number; libelle?: string };
 type Ligne = { cle: number; code: string; quantite: string };
-
-function nombre(texte: string): number {
-  const valeur = Number(texte.replace(",", "."));
-  return Number.isFinite(valeur) ? valeur : 0;
-}
 
 // Champs "Qt a recuperer" + "Code vrac recupere" de la Fabrication (fiche Entrer et nouvelle fiche +). On peut recuperer le vrac de
 // PLUSIEURS codes : le bouton "Ajouter une autre recuperation" ajoute une ligne (code + quantite). Pour chaque ligne la quantite ne

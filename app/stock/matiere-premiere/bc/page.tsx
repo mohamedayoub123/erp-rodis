@@ -12,6 +12,7 @@ import { deleteCommandeBcGroupAction } from "./actions";
 import { computeStatutBc, statutBcBadgeClass, STATUT_BC_OPTIONS, type StatutBc } from "./constants";
 import { matchesArticleSearch } from "@/lib/article-search";
 import { lireImportsBc } from "../lectures";
+import { arrondi3 as arrondi } from "@/lib/arrondi";
 
 type CommandeBcRow = {
   id: number;
@@ -99,11 +100,6 @@ const COLONNES_EXPORT = [
   { label: "Statut", key: "statut" },
   { label: "Date", key: "date" },
 ];
-
-// Les quantites restent des nombres dans Excel (pour les additionner), sans les restes d'arrondi de l'addition (0,1 + 0,2)
-function arrondi(valeur: number) {
-  return Math.round(valeur * 1000) / 1000;
-}
 
 export default async function CommandeBcMpPage({ searchParams }: { searchParams: SearchParams }) {
   noStore();
@@ -209,6 +205,7 @@ export default async function CommandeBcMpPage({ searchParams }: { searchParams:
 
   // Tous les BC des filtres, dans l'ordre du tableau. Pas d'export si une lecture a echoue : les quantites seraient fausses.
   const exportPossible = !error && !erreurImports && !erreurDossiers && groups.length > 0;
+  // Les quantites restent des nombres dans Excel (pour les additionner), sans les restes d'arrondi de l'addition (0,1 + 0,2)
   const lignesExport = groups.map((group) => ({
     bc: group.code,
     nbArticles: group.nbArticles,

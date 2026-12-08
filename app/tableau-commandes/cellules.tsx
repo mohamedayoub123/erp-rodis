@@ -1,6 +1,7 @@
 // Les petites briques d'affichage communes aux deux vues du Tableau de commandes.
 
 import { type ComposantArticle, TYPES_COMPOSANTS } from "@/lib/composants-types";
+import { formatQuantity } from "@/lib/formats";
 
 export const WHITE_SECRET_TURQUOISE = "bg-[#1f9da5]";
 
@@ -9,12 +10,6 @@ export function formatDateCell(date: Date) {
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const year = date.getFullYear();
   return `${day}-${month}-${year}`;
-}
-
-export function formatQuantity(value: number) {
-  return new Intl.NumberFormat("fr-FR", {
-    maximumFractionDigits: 0,
-  }).format(Number(value || 0));
 }
 
 export function formatTruckCount(value: number | null) {

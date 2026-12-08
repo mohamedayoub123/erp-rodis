@@ -5,6 +5,7 @@ import { ExportExcelButton } from "@/app/_components/export-excel-button";
 import { estPlastique, lireValeurUnitaire, mesuresDuType, type Mesure, type PoidsPrix } from "@/lib/conditionnement-poids-prix";
 import type { ConditionnementUtilise } from "@/lib/conditionnement-utilise";
 import { enregistrerPoidsPrixAction } from "./actions";
+import { formaterNombreRond as formater } from "@/lib/formats";
 
 // Articles de conditionnement utilises : un tableau pour le plastique et un pour le cosmetique, quantite par type et des cases a remplir
 // comme les pourcentages. Plastique : poids d'une piece et prix du kg de matiere (cout = poids total x prix du kg). Cosmetique :
@@ -12,10 +13,6 @@ import { enregistrerPoidsPrixAction } from "./actions";
 // Les totaux se recalculent pendant la frappe.
 
 type Ligne = ConditionnementUtilise["lignes"][number];
-
-function formater(valeur: number, decimales = 0): string {
-  return valeur.toLocaleString("fr-FR", { maximumFractionDigits: decimales });
-}
 
 const texte = (valeur: number | undefined) => (valeur === undefined ? "" : String(valeur).replace(".", ","));
 const arrondi = (valeur: number) => Math.round(valeur * 10) / 10;

@@ -1,3 +1,5 @@
+import { arrondi2 as arrondir2 } from "@/lib/arrondi";
+
 // Entree par ligne du Conditionnement : calculs partages entre le formulaire (affichage en direct) et
 // l'action serveur (qui recalcule tout elle-meme, jamais les chiffres envoyes par le navigateur).
 // Aucun import serveur ici : ce fichier est aussi charge cote navigateur.
@@ -6,10 +8,6 @@ export const NB_RELEVES = 10;
 export const NB_CASIERS_MAX = 250;
 
 export type Releve = number | null;
-
-export function arrondir2(valeur: number) {
-  return Math.round(valeur * 100) / 100;
-}
 
 // Moyenne des cases remplies (les cases vides ne comptent pas) - 0 si rien n'est rempli.
 export function moyenne(valeurs: readonly (number | null | undefined)[]): number {

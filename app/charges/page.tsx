@@ -9,7 +9,8 @@ import { deleteChargesUsineAction } from "./actions";
 import { ChargesUsineForm } from "./charges-form";
 import { lireCartonEntreeProductionParMois } from "@/lib/carton-entree-production";
 import { choisirNbCarton } from "./carton";
-import { CARTON_MANUEL_FIELD, MOIS_NOMS, NUMERIC_FIELDS, type ChargeRow, type FieldKey } from "./fields";
+import { CARTON_MANUEL_FIELD, NUMERIC_FIELDS, type ChargeRow, type FieldKey } from "./fields";
+import { MOIS_NOMS } from "@/lib/mois";
 
 // Champs de consommation carburant (litres) qui ont un cout calcule via le
 // prix du litre saisi sur /charges/prix pour le meme mois - gasoil

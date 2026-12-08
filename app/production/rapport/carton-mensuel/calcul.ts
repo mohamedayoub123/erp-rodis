@@ -1,3 +1,7 @@
+// Rapport Carton mensuel : par mois (date programme), total carton commande vs total carton reellement fabrique, et
+// le % de programmes (codes) termines ce mois-la. Calcul partage par la page du rapport et par la diapositive KPI
+// "% temps d'arret et production realisee" des trimestres.
+
 import {
   fetchAllCartonEntries,
   fetchAllCodeTermineRows,
@@ -5,20 +9,7 @@ import {
 } from "../../suivi/data";
 import { groupCartonEntriesByLigne } from "../../suivi/calcul";
 import { cartonParCode, clesCodesTermines, statutEtape } from "@/lib/repartition-par-code";
-
-// Rapport Carton mensuel : par mois (date programme), total carton commande vs total carton reellement fabrique, et
-// le % de programmes (codes) termines ce mois-la. Calcul partage par la page du rapport et par la diapositive KPI
-// "% temps d'arret et production realisee" des trimestres.
-const MOIS_NOMS = [
-  "Janvier", "Fevrier", "Mars", "Avril", "Mai", "Juin",
-  "Juillet", "Aout", "Septembre", "Octobre", "Novembre", "Decembre",
-];
-
-function moisLabel(key: string) {
-  const [year, month] = key.split("-");
-  const index = Number(month) - 1;
-  return `${MOIS_NOMS[index] ?? month} ${year}`;
-}
+import { moisLabel } from "@/lib/mois";
 
 export async function calculerCartonMensuel() {
   const [{ rows: lignes }, cartonEntries] = await Promise.all([

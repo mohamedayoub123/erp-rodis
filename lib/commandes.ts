@@ -14,6 +14,8 @@ export function statutBucket(value: string | null | undefined) {
   return v === "STAND" || v === "BL_TRANSFORME" || v === "LIVREE" ? v : "EN_COURS";
 }
 
+// Les statuts "techniques" (FIFO_PARTIEL/FIFO_CALCULE/SAISIE_WEB) ne s'affichent
+// jamais tels quels : ils comptent comme "En cours" partout.
 export function formatStatus(value: string | null) {
   const status = (value || "").toUpperCase();
 

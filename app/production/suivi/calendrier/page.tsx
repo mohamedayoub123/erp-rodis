@@ -4,21 +4,7 @@ import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { fetchAllProgrammeLignes, type ProgrammeLigneRow } from "../data";
 import { formatQty } from "../calcul";
-
-const MOIS_LABELS = [
-  "Janvier",
-  "Fevrier",
-  "Mars",
-  "Avril",
-  "Mai",
-  "Juin",
-  "Juillet",
-  "Aout",
-  "Septembre",
-  "Octobre",
-  "Novembre",
-  "Decembre",
-];
+import { MOIS_NOMS as MOIS_LABELS } from "@/lib/mois";
 
 const JOURS_LABELS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
 

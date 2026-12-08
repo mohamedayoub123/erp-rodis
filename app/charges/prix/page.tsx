@@ -6,8 +6,9 @@ import { RefreshButton } from "@/app/_components/refresh-button";
 import { DeleteIconButton } from "@/app/_components/delete-icon-button";
 import { deletePrixCarburantAction } from "./actions";
 import { PrixCarburantForm } from "./prix-form";
-import { MOIS_NOMS, PRIX_FIELDS } from "./fields";
+import { PRIX_FIELDS } from "./fields";
 import type { PrixRow } from "./fields";
+import { MOIS_NOMS } from "@/lib/mois";
 
 function formatNombre(value: number | null) {
   if (value === null || value === undefined) return "-";

@@ -10,6 +10,8 @@ import { matchesArticleSearch } from "@/lib/article-search";
 import { getCurrentStockUser, isAdminUser } from "@/lib/stock-auth";
 import { updateDatePriseEchantillonAction } from "./actions";
 import { DatePriseEchantillonCell } from "./date-prise-echantillon-cell";
+import { DispositionBadge } from "../disposition";
+import { plateformeLabel } from "@/lib/test-labo-rapports";
 
 type RapportRow = {
   id: number;
@@ -92,36 +94,6 @@ async function fetchLignesInfo(ligneIds: number[]): Promise<Map<number, LigneInf
   }
 
   return map;
-}
-
-// Meme convention que Rapport Test labo : "type" = Plateforme du Programme
-// par ligne (M/A), pas type_fabrication (pas rempli de facon fiable).
-function plateformeLabel(value: string | null | undefined) {
-  if (value === "A") return "Auto";
-  if (value === "M") return "Manuel";
-  return "-";
-}
-
-function dispositionQualiteLabel(value: string | null | undefined) {
-  if (value === "a_recuperer") return "A recuperer";
-  if (value === "a_detruire") return "A detruire";
-  if (value === "non_conforme") return "Non conforme";
-  return "Conforme";
-}
-
-function DispositionBadge({ value }: { value: string | null | undefined }) {
-  const className =
-    value === "a_detruire" || value === "non_conforme"
-      ? "bg-red-100 text-red-800"
-      : value === "a_recuperer"
-        ? "bg-amber-100 text-amber-800"
-        : "bg-emerald-100 text-emerald-800";
-
-  return (
-    <span className={`rounded-full px-3 py-1 text-xs font-semibold ${className}`}>
-      {dispositionQualiteLabel(value)}
-    </span>
-  );
 }
 
 function formatValue(value: string | number | null | undefined) {

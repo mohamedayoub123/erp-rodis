@@ -1,7 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { MOIS_NOMS, libelleMois } from "@/lib/cout-eau";
+import { libelleMois } from "@/lib/cout-eau";
+import { MOIS_NOMS } from "@/lib/mois";
 
 // Choix du mois + de l'annee en haut des pages "Eau" : change l'adresse
 // (?annee=&mois=) et la page recharge les valeurs de ce mois.

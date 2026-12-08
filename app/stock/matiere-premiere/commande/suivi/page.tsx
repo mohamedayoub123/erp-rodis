@@ -17,11 +17,12 @@ import {
   suiviConfigure,
   type EtatSuivi,
 } from "@/lib/suivi-conteneur";
-import { cleDossier, lireLignesSuivi, type LigneSuivi } from "@/lib/suivi-conteneur-db";
+import { lireLignesSuivi, type LigneSuivi } from "@/lib/suivi-conteneur-db";
 import { decodeDossierId } from "../dossier-id";
 import { enregistrerConteneursDossierAction, supprimerConteneurSuiviAction } from "./actions";
 import { ActualisationAuto } from "./actualisation-auto";
 import { CarteConteneurs, type MarqueurConteneur } from "./carte-conteneurs";
+import { cleDossier } from "@/lib/cle-dossier";
 
 type SearchParams = Promise<{ dossier?: string; erreur?: string; ok?: string; avertissement?: string }>;
 

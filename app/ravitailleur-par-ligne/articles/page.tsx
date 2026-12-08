@@ -6,6 +6,7 @@ import { SimplePrintButton } from "@/app/_components/simple-print-button";
 import { formatDate } from "../../production/suivi/calcul";
 import { matchesArticleSearch } from "@/lib/article-search";
 import { RavitailleurArticlesFilterForm } from "./filter-form";
+import { formatCell } from "@/lib/formats";
 
 const QT_EMBALLER_COLUMNS = [1, 2, 3, 4, 5, 6, 7];
 
@@ -38,11 +39,6 @@ async function fetchAllDispatcherRows(): Promise<DispatcherRow[]> {
   }
 
   return rows;
-}
-
-function formatCell(value: number | null) {
-  if (value === null) return "";
-  return Math.round(value).toLocaleString("fr-FR");
 }
 
 type SearchParams = Promise<{ article?: string; code?: string }>;

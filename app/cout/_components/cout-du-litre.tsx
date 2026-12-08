@@ -2,10 +2,7 @@ import Link from "next/link";
 import { formaterFcfa } from "@/lib/cout-eau-conso";
 import { libelleMois } from "@/lib/cout-eau";
 import type { EauDuMois } from "@/lib/cout-eau-fabrication";
-
-function nombre(value: number, decimales = 0) {
-  return value.toLocaleString("fr-FR", { maximumFractionDigits: decimales });
-}
+import { formaterNombreRond as nombre } from "@/lib/formats";
 
 // Cout d'UN litre d'eau du mois = (cout des consommables + cout de l'electricite)
 // divise par les litres d'eau du mois.

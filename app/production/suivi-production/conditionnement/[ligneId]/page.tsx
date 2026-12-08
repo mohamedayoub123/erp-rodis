@@ -25,22 +25,7 @@ import { FicheEnDirect } from "@/app/_components/fiche-en-direct";
 import { FicheEnDirectInactif } from "@/app/_components/fiche-en-direct-inactif";
 import { configFicheDirect } from "@/lib/fiche-direct-salle";
 import { cleZoneChaine } from "@/lib/zone-chaine-fiche";
-
-const ARRET_CAUSES = [
-  { field: "arret_depot", label: "ARRET CAUSE DE DEPOT" },
-  { field: "arret_consommable_non_livre", label: "ARRET CONSOMMABLE NON LIVRER" },
-  {
-    field: "arret_manque_conditionnement",
-    label: "ARRET DUE AUX MANQUE ARTICLES DE CONDITIONNEMENT: FIN DE BATCH",
-  },
-  { field: "arret_manque_vrac", label: "ARRET manque VRAC" },
-  { field: "arret_technique", label: "ARRET TECHNIQUE" },
-  { field: "arret_coupure_courant", label: "ARRET COUPURE COURANT" },
-  { field: "arret_raclage_vrac", label: "ARRET RACLAGE DE VRAC" },
-  { field: "arret_changement_lot", label: "ARRET CHANGEMENT N° DE LOT" },
-  { field: "arret_flacons_nc", label: "ARRET FLACONS NC/FLACONS NON SLEEVE" },
-  { field: "arret_autre", label: "AUTRE ARRET" },
-] as const;
+import { CONDITIONNEMENT_ARRET_CAUSES as ARRET_CAUSES } from "@/app/production/suivi-production/arrets-liste";
 
 type LigneInfo = {
   id: number;

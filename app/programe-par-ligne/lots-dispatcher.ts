@@ -3,7 +3,7 @@
 import type { PendingProgrammeRow, ArticleFullInfo, DispatcherDraftRow } from "./types-dispatch";
 import { type MachineCapacite, type LimitesKg, limitesMachineFabrication, limitesDuLot } from "@/lib/machine-capacite";
 import { computeArticleFamilyKey } from "@/lib/article-code-family";
-import { computeQtCarton, rangerReliquatsEnLots } from "@/lib/dispatcher-shared";
+import { computeQtCarton, rangerReliquatsEnLots, splitVracIntoBatches } from "@/lib/dispatcher-shared";
 
 // computeQtCarton importee de lib/dispatcher-shared.ts (voir plus haut) -
 // une copie locale existait ici, jamais mise a jour lors du passage a
@@ -12,21 +12,6 @@ import { computeQtCarton, rangerReliquatsEnLots } from "@/lib/dispatcher-shared"
 // 200ml, 6000L splites en 2 lots de 3000L par le Dispatcher : 625 cartons
 // corrects au total programme_lignes.qt_carton, mais 312.5+312.5 dans
 // numero_lot_detail/programme_dispatcher_lignes au lieu de 313+313).
-
-// Decoupe un vrac total en lots ne depassant jamais le max autorise pour
-// cet article/plateforme. Ex: 10000 avec un max de 3000 -> [3000, 3000,
-// 3000, 1000]. Le decoupage n'a lieu qu'ici (cote Dispatcher), jamais dans
-// "Programme par ligne" lui-meme.
-function splitVracIntoBatches(totalVrac: number, max: number): number[] {
-  const batches: number[] = [];
-  let remaining = totalVrac;
-  while (remaining > max) {
-    batches.push(max);
-    remaining -= max;
-  }
-  if (remaining > 0) batches.push(remaining);
-  return batches;
-}
 
 // Decoupe le vrac en lots dispatcher (voir splitVracIntoBatches) selon le
 // Min / Max (kg d'un batch) de la machine Fabrication de la ligne ; a defaut

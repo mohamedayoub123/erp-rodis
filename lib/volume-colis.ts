@@ -80,7 +80,7 @@ export function formaterDimensions(longueur: number | null | undefined, largeur:
 }
 
 // Nombre saisi dans un champ ("40", "25,5") : null si vide ou invalide
-function lireNombre(valeur: FormDataEntryValue | null): number | null {
+export function lireNombre(valeur: FormDataEntryValue | null): number | null {
   const texte = String(valeur ?? "").trim().replace(",", ".");
   if (!texte) return null;
   const nombre = Number(texte);

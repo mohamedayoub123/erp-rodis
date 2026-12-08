@@ -5,15 +5,12 @@ import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { SearchableFilterInput } from "@/app/_components/searchable-filter-input";
 import { matchesArticleSearch } from "@/lib/article-search";
+import { fetchLigneCounts } from "../recettes-existantes";
 
 type ArticlePfRow = {
   id: number;
   nom_article: string;
   gamme: string | null;
-};
-
-type RecetteLigneRow = {
-  article_pf_id: number;
 };
 
 async function fetchArticlesFini() {
@@ -31,29 +28,6 @@ async function fetchArticlesFini() {
     if (error) return { rows, error };
 
     const chunk = (data ?? []) as ArticlePfRow[];
-    rows.push(...chunk);
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return { rows, error: null };
-}
-
-async function fetchLigneCounts() {
-  const rows: RecetteLigneRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("recettes_pf")
-      .select("article_pf_id")
-      .range(from, from + pageSize - 1);
-
-    if (error) return { rows, error };
-
-    const chunk = (data ?? []) as RecetteLigneRow[];
     rows.push(...chunk);
 
     if (chunk.length < pageSize) break;

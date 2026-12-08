@@ -23,6 +23,7 @@ import {
   confirmTafCorrectionEntryUploadAction,
   deleteTafCorrectionEntryFileAction,
 } from "./actions";
+import { buildOptions } from "../options-filtres";
 
 // Ces colonnes restent en lecture seule pour tout le monde, meme l'admin -
 // seule felicite peut les modifier.
@@ -145,12 +146,6 @@ type SearchParams = Promise<{
   processus?: string;
   statut?: string;
 }>;
-
-function buildOptions(rows: AuditRow[], key: string) {
-  return [...new Set(rows.map((r) => String(r[key] ?? "")).filter(Boolean))]
-    .sort((a, b) => a.localeCompare(b, "fr", { sensitivity: "base" }))
-    .map((label, id) => ({ id, label }));
-}
 
 export default async function TafConfidentielPage({ searchParams }: { searchParams: SearchParams }) {
   noStore();

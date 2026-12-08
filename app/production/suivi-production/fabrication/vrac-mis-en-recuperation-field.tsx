@@ -2,11 +2,7 @@
 
 import { useState } from "react";
 import { formaterQuantite } from "@/lib/formats";
-
-function nombre(texte: string): number {
-  const valeur = Number(texte.replace(",", "."));
-  return Number.isFinite(valeur) ? valeur : 0;
-}
+import { nombreSaisi as nombre } from "./nombre-saisi";
 
 // Champ "Qt mise en recuperation" de la Fabrication (fiche Entrer et fiche +) : la partie du vrac fabrique qu'on n'utilise PAS pour ce
 // code. A l'enregistrement elle entre au Depot B (module "Vrac a recuperer") sous le MEME code que la fiche - donc proposee ensuite dans

@@ -6,44 +6,8 @@ import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase-server";
 import { canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
 import { fetchLotsInDepot, totalAvailable } from "@/app/depots/transfer-order/stock-lots";
-import { quantiteDemandee, repartirEnTransferOrders, type SousGroupe } from "@/lib/transfer-order-programme";
-
-// Identique a app/production/programme/[numero]/stock/actions.ts (Programme
-// MB) - meme regroupement par famille de produit fini et meme separation
-// Colorant/Base vs le reste, demande explicite ("meme chose que le MB").
-const TYPE_GROUPS: { label: string; types: string[] }[] = [
-  { label: "Clarifiant", types: ["clarifiant"] },
-  { label: "Hydratant", types: ["hydratant"] },
-  { label: "Parfume - Antiseptique - Lave vitre", types: ["parfume", "anti sptique", "anti septique", "lave vitre"] },
-  { label: "Huile - Serum", types: ["huile", "serum"] },
-  { label: "Gel douche - Gel", types: ["gel douche", "gel"] },
-  { label: "Pommade", types: ["pommade"] },
-  { label: "Menthole", types: ["menthole"] },
-  { label: "Talc", types: ["talc"] },
-  { label: "Savon", types: ["savon"] },
-];
-
-function mapTypeArticleToGroupe(typeArticle: string | null): string {
-  const normalized = (typeArticle || "").trim().toLowerCase();
-  for (const group of TYPE_GROUPS) {
-    if (group.types.some((t) => normalized === t || normalized.includes(t))) {
-      return group.label;
-    }
-  }
-  return "Autre";
-}
-
-function categorieSousGroupe(categorie: string | null): SousGroupe {
-  const normalized = (categorie || "").trim().toUpperCase();
-  const tokens = normalized.split(/[^A-Z0-9]+/).filter(Boolean);
-  const isChimique =
-    normalized.includes("COLORANT") ||
-    normalized.includes("COL_COSM") ||
-    normalized.includes("COL COSM") ||
-    normalized === "BASE" ||
-    tokens.includes("MP");
-  return isChimique ? "Colorant-Base" : "Autre";
-}
+import { quantiteDemandee, repartirEnTransferOrders } from "@/lib/transfer-order-programme";
+import { mapTypeArticleToGroupe, categorieSousGroupe } from "@/lib/groupes-types-article";
 
 // Meme comportement que autoCreateTransferOrdersAction (Programme MB), mais
 // pour un groupe programme_lignes : pas de vrac_article_id/qt_vrac stockes

@@ -20,6 +20,7 @@ import {
 } from "../actions";
 import { fetchCategorieCounts, fetchGammeCounts, fetchTotalDistribuableLotCount } from "../lib";
 import { formaterNombre } from "@/lib/formats";
+import { formatEcartPct, attemptLabel, StatutBadge } from "@/app/_components/inventaire-commun";
 
 type SessionRow = {
   id: number;
@@ -47,32 +48,6 @@ type LigneRow = {
   regularise_par: string | null;
   ignore_par: string | null;
 };
-
-// % ecart = ecart / stock systeme - pas de % si le stock systeme est 0 (rien
-// a rapporter, un ecart de +5 sur 0 n'a pas de sens en pourcentage).
-function formatEcartPct(ecart: number, stockSysteme: number): string | null {
-  if (stockSysteme === 0) return null;
-  const pct = (ecart / stockSysteme) * 100;
-  return `${pct > 0 ? "+" : ""}${pct.toLocaleString("fr-FR", { maximumFractionDigits: 1 })}%`;
-}
-
-function attemptLabel(nombreComptages: number) {
-  if (nombreComptages === 0) return "1er comptage";
-  if (nombreComptages === 1) return "2e comptage (ne correspondait pas)";
-  return "3e et dernier comptage (ne correspondait toujours pas)";
-}
-
-function StatutBadge({ statut }: { statut: LigneRow["statut"] }) {
-  const config: Record<LigneRow["statut"], { label: string; className: string }> = {
-    a_compter: { label: "A compter", className: "bg-slate-100 text-slate-600" },
-    bon: { label: "Bon", className: "bg-emerald-100 text-emerald-800" },
-    ecart_confirme: { label: "Ecart confirme", className: "bg-red-100 text-red-800" },
-    regularise: { label: "Regularise", className: "bg-sky-100 text-sky-800" },
-    ecart_ignore: { label: "Laisse tel quel", className: "bg-amber-100 text-amber-800" },
-  };
-  const { label, className } = config[statut];
-  return <span className={`rounded-full px-3 py-1 text-xs font-semibold ${className}`}>{label}</span>;
-}
 
 // Rendu que la session soit "en_cours" ou deja fermee - demande explicite :
 // un ecart confirme ne doit jamais devenir inaccessible juste parce que la

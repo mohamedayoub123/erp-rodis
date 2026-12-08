@@ -1,11 +1,5 @@
 // Les types de la liste « Suivi production ».
 
-// formatDateTime/dispositionQualiteLabel ont demenage dans
-// suivi-production-table-body.tsx (composant client qui rend desormais les
-// <tr>) - copies locales la-bas, plus utilisees ici. Les 3 listes de
-// libelles ARRET_* restent ICI AUSSI (dupliquees, memes valeurs) car le
-// <thead> (qui reste dans cette page serveur) les utilise pour generer les
-// en-tetes de colonnes.
 export type ArretField =
   | "arret_depot"
   | "arret_consommable_non_livre"

@@ -1,30 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { useFormStatus } from "react-dom";
+import { useRef } from "react";
 import { updateMachineAction } from "./actions";
-
-// Petit indicateur "Enregistre" affiche juste apres la fin d'une
-// soumission (transition pending true -> false) - doit etre un enfant du
-// <form> pour lire son etat via useFormStatus().
-function SavedIndicator() {
-  const { pending } = useFormStatus();
-  const [justSaved, setJustSaved] = useState(false);
-  const wasPending = useRef(false);
-
-  useEffect(() => {
-    if (wasPending.current && !pending) {
-      setJustSaved(true);
-      const timeout = setTimeout(() => setJustSaved(false), 2000);
-      return () => clearTimeout(timeout);
-    }
-    wasPending.current = pending;
-  }, [pending]);
-
-  if (pending) return <span className="text-xs text-slate-400">Enregistrement...</span>;
-  if (justSaved) return <span className="text-xs font-semibold text-emerald-600">✓ Enregistre</span>;
-  return null;
-}
+import { SavedIndicator } from "@/app/_components/saved-indicator";
 
 // Plusieurs types possibles par machine (checkboxes dans un <details>,
 // auto-enregistre a chaque coche/decoche - pas de bouton Save separe). Le

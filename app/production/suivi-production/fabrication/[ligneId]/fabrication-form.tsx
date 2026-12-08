@@ -23,20 +23,7 @@ import { VracMisEnRecuperationField } from "../vrac-mis-en-recuperation-field";
 import { fusionnerRecuperations, lireRecuperations } from "@/lib/vrac-recuperations";
 import { MachineSelectField } from "../../machine-select-field";
 import { TYPE_PRODUIT_OPTIONS } from "../../../machines/type-produit-options";
-
-const ARRET_CAUSES = [
-  { field: "fabrication_arret_absence_air", label: "Absence d'air" },
-  { field: "fabrication_arret_absence_vapeur", label: "Absence de vapeur" },
-  { field: "fabrication_arret_attente_aspiration_aqueuse", label: "Attente aspiration aqueuse vers trimix" },
-  { field: "fabrication_arret_attente_cuves_mobiles", label: "Attente de cuves mobiles" },
-  { field: "fabrication_arret_attente_eau_osmosee", label: "Attente eau osmosee" },
-  { field: "fabrication_arret_coupure_electrique", label: "Coupure electrique" },
-  { field: "fabrication_arret_maintenance_plateforme", label: "Maintenance sur la plateforme" },
-  { field: "fabrication_arret_manque_cuves_mobiles", label: "Manque de cuves mobiles" },
-  { field: "fabrication_arret_probleme_pompe", label: "Probleme de la pompe" },
-  { field: "fabrication_arret_probleme_ph", label: "Probleme de PH" },
-  { field: "fabrication_arret_probleme_technique", label: "Probleme technique" },
-] as const;
+import { FABRICATION_ARRET_CAUSES as ARRET_CAUSES } from "@/app/production/suivi-production/arrets-liste";
 
 type RapportInfo = {
   machine: string | null;

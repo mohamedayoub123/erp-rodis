@@ -7,7 +7,7 @@ import { DeleteIconButton } from "@/app/_components/delete-icon-button";
 import { canDeletePageUser, getCurrentStockUser } from "@/lib/stock-auth";
 import { matchesArticleSearch } from "@/lib/article-search";
 import { SearchableFilterInput } from "@/app/_components/searchable-filter-input";
-import { formatDateTime } from "@/lib/format-date";
+import { formatDateTime, formaterJourLocal as formatDate } from "@/lib/format-date";
 import { computePdCodesFromRows, fetchPlCodeByGroupeId } from "@/lib/programme-numbering";
 
 type HistoryRow = {
@@ -45,14 +45,6 @@ async function fetchAllHistoryRows(): Promise<HistoryRow[]> {
   }
 
   return rows;
-}
-
-function formatDate(value: string) {
-  const date = new Date(value);
-  const day = String(date.getDate()).padStart(2, "0");
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const year = date.getFullYear();
-  return `${day}-${month}-${year}`;
 }
 
 type SearchParams = Promise<{ code?: string; produit?: string; pd?: string; cree_par?: string }>;

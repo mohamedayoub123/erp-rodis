@@ -8,6 +8,7 @@ import { canDeletePageUser, canViewPageUser, canWritePageUser, getCurrentStockUs
 import type { AuditRow } from "../audit-table";
 import { saisiParDisponible } from "../saisi-par";
 import { parseOptionalText } from "@/lib/lire-formulaire";
+import { sanitizeFileName } from "@/lib/nom-de-fichier";
 
 const TABLE = "qualite_nc_confidentiel";
 const BUCKET = "qualite-audit-fichiers";
@@ -536,12 +537,6 @@ export async function deleteNcConfidentielRowAction(id: number): Promise<void> {
   }
 
   revalidatePath("/qualite/nc-confidentiel");
-}
-
-// Nom de fichier assaini pour le chemin Storage (garde l'original pour
-// l'affichage) - evite tout caractere qui casserait l'URL/le chemin objet.
-function sanitizeFileName(name: string): string {
-  return name.replace(/[^a-zA-Z0-9.\-_]/g, "_");
 }
 
 // Cree juste un "emplacement" d'envoi signe (aucun octet de fichier ne

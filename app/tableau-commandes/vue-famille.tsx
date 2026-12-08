@@ -4,15 +4,7 @@ import Link from "next/link";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { TYPES_COMPOSANTS, type ComposantArticle } from "@/lib/composants-types";
-import {
-  LienColonnesConditionnement,
-  WHITE_SECRET_TURQUOISE,
-  formatDateCell,
-  formatQuantity,
-  formatTruckCount,
-  getStatusCellClass,
-  renderCellulesComposants,
-} from "./cellules";
+import { LienColonnesConditionnement, WHITE_SECRET_TURQUOISE, formatDateCell, formatTruckCount, getStatusCellClass, renderCellulesComposants } from "./cellules";
 import { ToutesFamillesExportButton } from "./export-toutes-familles-button";
 import { getStatusLabel, type CommandColumn } from "./family-data";
 import { FAMILY_BUTTON_STYLES } from "./family-lib";
@@ -22,6 +14,7 @@ import { LienParType } from "./lien-par-type";
 import { CommandeNoteCell } from "./note-cell";
 import { normalizeArticle } from "./stock-articles";
 import { TableauExportButton } from "./tableau-export-button";
+import { formatQuantity } from "@/lib/formats";
 
 export function renderGenericFamilyTemplate(
   families: string[],

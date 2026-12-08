@@ -1,5 +1,4 @@
 import { unstable_noStore as noStore } from "next/cache";
-import { supabaseServer } from "@/lib/supabase-server";
 import { canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
@@ -14,46 +13,8 @@ import { fetchMachinesByType } from "@/lib/machines-by-type";
 import { fetchVracDepotB } from "@/lib/vrac-depot-b";
 import { VracRecupereFields } from "../vrac-recupere-fields";
 import { VracMisEnRecuperationField } from "../vrac-mis-en-recuperation-field";
-
-const ARRET_CAUSES = [
-  { field: "fabrication_arret_absence_air", label: "Absence d'air" },
-  { field: "fabrication_arret_absence_vapeur", label: "Absence de vapeur" },
-  { field: "fabrication_arret_attente_aspiration_aqueuse", label: "Attente aspiration aqueuse vers trimix" },
-  { field: "fabrication_arret_attente_cuves_mobiles", label: "Attente de cuves mobiles" },
-  { field: "fabrication_arret_attente_eau_osmosee", label: "Attente eau osmosee" },
-  { field: "fabrication_arret_coupure_electrique", label: "Coupure electrique" },
-  { field: "fabrication_arret_maintenance_plateforme", label: "Maintenance sur la plateforme" },
-  { field: "fabrication_arret_manque_cuves_mobiles", label: "Manque de cuves mobiles" },
-  { field: "fabrication_arret_probleme_pompe", label: "Probleme de la pompe" },
-  { field: "fabrication_arret_probleme_ph", label: "Probleme de PH" },
-  { field: "fabrication_arret_probleme_technique", label: "Probleme technique" },
-] as const;
-
-type ArticleOption = { id: number; nom_article: string };
-
-async function fetchAllArticles(): Promise<ArticleOption[]> {
-  const rows: ArticleOption[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("articles")
-      .select("id, nom_article")
-      .order("nom_article", { ascending: true })
-      .range(from, from + pageSize - 1);
-
-    if (error) break;
-
-    const chunk = (data ?? []) as ArticleOption[];
-    rows.push(...chunk);
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return rows;
-}
+import { fetchAllArticles } from "@/lib/lectures-articles";
+import { FABRICATION_ARRET_CAUSES as ARRET_CAUSES } from "@/app/production/suivi-production/arrets-liste";
 
 type SearchParams = Promise<{ erreur?: string }>;
 

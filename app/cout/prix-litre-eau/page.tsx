@@ -6,6 +6,8 @@ import { RefreshButton } from "@/app/_components/refresh-button";
 import { libelleMois, moisValide, nombreDePrix, normaliserConfig } from "@/lib/cout-eau";
 import { CoutEauForm } from "./cout-eau-form";
 import { HistoriqueMois } from "../_components/historique-mois";
+import { formaterDateHeure as formaterDate } from "@/lib/format-date";
+import { moisCourant } from "@/lib/dates";
 
 type MoisEnregistre = {
   annee: number;
@@ -16,23 +18,6 @@ type MoisEnregistre = {
 };
 
 type SearchParams = Promise<{ annee?: string; mois?: string }>;
-
-// Hors du rendu : la regle de lint "rendu pur" refuse new Date() en direct
-// dans le composant, mais cette page est de toute facon dynamique (noStore).
-function moisCourant() {
-  const maintenant = new Date();
-  return { annee: maintenant.getFullYear(), mois: maintenant.getMonth() + 1 };
-}
-
-function formaterDate(iso: string | null) {
-  if (!iso) return "-";
-  const d = new Date(iso);
-  const jj = String(d.getDate()).padStart(2, "0");
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  const hh = String(d.getHours()).padStart(2, "0");
-  const mi = String(d.getMinutes()).padStart(2, "0");
-  return `${jj}-${mm}-${d.getFullYear()} ${hh}h${mi}`;
-}
 
 export default async function PrixLitreEauPage({ searchParams }: { searchParams: SearchParams }) {
   noStore();

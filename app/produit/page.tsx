@@ -7,6 +7,7 @@ import { SearchableFilterInput } from "@/app/_components/searchable-filter-input
 import { matchesArticleSearch } from "@/lib/article-search";
 import { stockKey } from "@/lib/depot-stock";
 import { formaterQuantite } from "@/lib/formats";
+import { fetchAll } from "@/lib/lire-table";
 
 const PAGE_SIZE = 100;
 
@@ -22,22 +23,6 @@ type ProduitRow = {
   typeLabel: string;
   depotId: number | null;
 };
-
-async function fetchAll<T>(table: string, select: string) {
-  const rows: T[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer.from(table).select(select).range(from, from + pageSize - 1);
-    if (error) return { rows, error };
-    rows.push(...((data ?? []) as T[]));
-    if ((data ?? []).length < pageSize) break;
-    from += pageSize;
-  }
-
-  return { rows, error: null };
-}
 
 // stock_by_article_depot_pf/mp renvoie 1 ligne par (article, depot) - un
 // simple .rpc() sans .range() plafonne silencieusement a 1000 lignes (limite

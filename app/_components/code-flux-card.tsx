@@ -9,6 +9,7 @@ import type {
 } from "@/lib/production-code-flux";
 import { formatDate } from "@/lib/format-date";
 import { morceauxLivraison } from "@/lib/livraison-libelle";
+import { dispositionQualiteLabel } from "../qualite/disposition";
 
 // ---------------------------------------------------------------- couleurs
 // Une couleur par rubrique du parcours, reprise telle quelle dans la legende de la page : le titre, le trait a gauche
@@ -231,16 +232,6 @@ function LienPastille({ href, couleur, children }: { href: string; couleur: Coul
 
 function Vide({ children = "-" }: { children?: React.ReactNode }) {
   return <p className="text-lg font-semibold text-slate-400">{children}</p>;
-}
-
-// Meme libelle que Historique Test Labo/Rapport Test Labo (app/qualite/...)
-// - jamais partage en dur, duplique ici volontairement (meme convention que
-// les autres rapports de cette app).
-function dispositionQualiteLabel(value: string | null) {
-  if (value === "a_recuperer") return "A recuperer";
-  if (value === "a_detruire") return "A detruire";
-  if (value === "non_conforme") return "Non conforme";
-  return "Conforme";
 }
 
 function classeDisposition(value: string | null) {

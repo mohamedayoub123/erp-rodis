@@ -24,6 +24,7 @@ import {
   type EntryField,
 } from "./actions";
 import { CorrectionEntries } from "./correction-entries";
+import { buildOptions } from "../options-filtres";
 
 // Memes 4 valeurs pour Statut correction et Statut AC.
 const STATUT_OPTIONS = ["REALISEE", "EN COURS", "EN ATTENTE", "NON REALISEE", "NOUVELLE NC OUVERTE ANNEE N+1"];
@@ -169,12 +170,6 @@ type SearchParams = Promise<{
   statut_ac?: string;
   statut_cloture?: string;
 }>;
-
-function buildOptions(rows: AuditRow[], key: string) {
-  return [...new Set(rows.map((r) => String(r[key] ?? "")).filter(Boolean))]
-    .sort((a, b) => a.localeCompare(b, "fr", { sensitivity: "base" }))
-    .map((label, id) => ({ id, label }));
-}
 
 export default async function NcConfidentielPage({ searchParams }: { searchParams: SearchParams }) {
   noStore();

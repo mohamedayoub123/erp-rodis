@@ -1,5 +1,6 @@
 import ExcelJS from "exceljs";
 import { texteFiltrePd, type FiltrePdExport } from "@/lib/programme-en-cours-par-pd";
+import { cadre } from "@/lib/bordures-excel";
 
 // Export Excel de la page "Commandes par type de produit fini" (/tableau-commandes/par-type) : le classeur reprend la forme de l'ecran, cellule par
 // cellule - titre et sous-titre, legende des statuts, les 6 cartes de totaux, puis le tableau (un article par ligne, un client par colonne) avec les
@@ -74,11 +75,6 @@ const STATUTS: { cle: StatutExport; libelle: string; fond: string; texte: string
 ];
 
 const rempli = (argb: string): ExcelJS.Fill => ({ type: "pattern", pattern: "solid", fgColor: { argb } });
-
-function cadre(argb: string): Partial<ExcelJS.Borders> {
-  const bord: Partial<ExcelJS.Border> = { style: "thin", color: { argb } };
-  return { top: bord, left: bord, bottom: bord, right: bord };
-}
 
 const formatNombre = (valeur: number) => (Number.isInteger(valeur) ? "#,##0" : "#,##0.00");
 const texteNombre = (valeur: number) => valeur.toLocaleString("fr-FR", { maximumFractionDigits: 2 });

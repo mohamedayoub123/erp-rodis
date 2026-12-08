@@ -6,6 +6,7 @@ import { RecetteConditionnementFormulaire } from "../recette-conditionnement-for
 import { createRecetteCompleteAction } from "../../recette-fabrication/actions";
 import { SubmitButton } from "@/app/_components/submit-button";
 import { lireArticlesMp } from "@/app/stock/matiere-premiere/lectures";
+import { fetchArticlesVrac } from "@/lib/lectures-articles";
 
 type ArticleFiniRow = {
   id: number;
@@ -30,29 +31,6 @@ async function fetchArticlesFini() {
     if (error) return { rows, error };
 
     rows.push(...((data ?? []) as ArticleFiniRow[]));
-
-    if ((data ?? []).length < pageSize) break;
-    from += pageSize;
-  }
-
-  return { rows, error: null };
-}
-
-async function fetchArticlesVrac() {
-  const rows: { id: number; nom_article: string }[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("articles")
-      .select("id, nom_article")
-      .eq("nature", "vrac")
-      .range(from, from + pageSize - 1);
-
-    if (error) return { rows, error };
-
-    rows.push(...((data ?? []) as { id: number; nom_article: string }[]));
 
     if ((data ?? []).length < pageSize) break;
     from += pageSize;

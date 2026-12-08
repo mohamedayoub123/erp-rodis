@@ -70,15 +70,6 @@ export type ConsoAutoMp = {
 // Elements ajoutes par l'utilisateur dans une saisie, en plus des habituels.
 export const MAX_ELEMENTS_PAR_SAISIE = 40;
 
-export function nombreValide(value: unknown): number | null {
-  const n = typeof value === "string" ? Number(value.replace(",", ".").trim()) : Number(value);
-  return value !== null && value !== "" && value !== undefined && Number.isFinite(n) && n >= 0 ? n : null;
-}
-
-export function texteNettoye(value: unknown, max: number): string {
-  return String(value ?? "").trim().slice(0, max);
-}
-
 // "AAAA-MM-JJ" reel (le 31 fevrier est refuse), entre 2000 et 2100. Renvoie la
 // date ou null.
 export function dateValide(value: unknown): string | null {

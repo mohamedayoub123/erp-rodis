@@ -1,3 +1,5 @@
+import { arrondi2 as arrondir2 } from "@/lib/arrondi";
+
 // Rotation d'UN article matiere premiere, affichee sur les ecrans Entree / Sortie MP :
 // - par MOIS : sorties des 6 derniers mois complets + du mois en cours, moyenne sur 3 et 6 mois, et combien de
 //   mois le stock actuel peut tenir a ce rythme ;
@@ -36,10 +38,6 @@ export type RotationArticleMp = {
 };
 
 const NOMS_MOIS = ["Janv", "Fev", "Mars", "Avr", "Mai", "Juin", "Juil", "Aout", "Sept", "Oct", "Nov", "Dec"];
-
-function arrondir2(valeur: number) {
-  return Math.round(valeur * 100) / 100;
-}
 
 function cleMois(annee: number, moisIndex: number) {
   const date = new Date(Date.UTC(annee, moisIndex, 1));

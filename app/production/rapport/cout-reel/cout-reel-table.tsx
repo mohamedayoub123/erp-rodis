@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { matchesArticleSearch } from "@/lib/article-search";
+import { formaterFcfaOuTiret as formatFcfa } from "@/lib/formats";
 
 export type CoutReelArticleRow = {
   articleId: number;
@@ -16,11 +17,6 @@ export type CoutReelArticleRow = {
   // Articles Produit Fini) - jamais affiche directement ici.
   _gamme?: string | null;
 };
-
-function formatFcfa(value: number | null) {
-  if (value === null) return "-";
-  return `${value.toLocaleString("fr-FR", { maximumFractionDigits: 0 })} FCFA`;
-}
 
 // Filtrage EN DIRECT (pas de rechargement de page) - les couts sont deja
 // tous calcules cote serveur, ce composant ne fait que montrer/cacher les

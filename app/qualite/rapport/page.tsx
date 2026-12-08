@@ -9,28 +9,8 @@ import { matchesArticleSearch } from "@/lib/article-search";
 import { lireLignesTestLabo } from "@/lib/test-labo-rapports";
 import { RepartitionPieChart, TestLaboPieChart, type PieSlice } from "./test-labo-pie-chart";
 import { TestLaboLineChart } from "./test-labo-line-chart";
-
-function dispositionQualiteLabel(value: string | null | undefined) {
-  if (value === "a_recuperer") return "A recuperer";
-  if (value === "a_detruire") return "A detruire";
-  if (value === "non_conforme") return "Non conforme";
-  return "Conforme";
-}
-
-function DispositionBadge({ value }: { value: string | null | undefined }) {
-  const className =
-    value === "a_detruire" || value === "non_conforme"
-      ? "bg-red-100 text-red-800"
-      : value === "a_recuperer"
-        ? "bg-amber-100 text-amber-800"
-        : "bg-emerald-100 text-emerald-800";
-
-  return (
-    <span className={`rounded-full px-3 py-1 text-xs font-semibold ${className}`}>
-      {dispositionQualiteLabel(value)}
-    </span>
-  );
-}
+import { moisLabel } from "@/lib/mois";
+import { DispositionBadge } from "../disposition";
 
 // Quand une preparation est non conforme, elle n'a que 2 issues possibles :
 // detruite, ou gardee sous derogation (ce qui couvre aussi "A recuperer" -
@@ -70,28 +50,6 @@ function StatCard({ label, value, className }: { label: string; value: number; c
 }
 
 const PAGE_SIZE = 200;
-
-const MOIS_NOMS = [
-  "Janvier",
-  "Fevrier",
-  "Mars",
-  "Avril",
-  "Mai",
-  "Juin",
-  "Juillet",
-  "Aout",
-  "Septembre",
-  "Octobre",
-  "Novembre",
-  "Decembre",
-];
-
-// "2026-08" -> "Aout 2026" - cle triable telle quelle (ordre chronologique).
-function moisLabel(moisKey: string) {
-  const [year, month] = moisKey.split("-");
-  const index = Number(month) - 1;
-  return `${MOIS_NOMS[index] ?? month} ${year}`;
-}
 
 type SearchParams = Promise<{
   code?: string;

@@ -1,5 +1,6 @@
 import { supabaseServer } from "@/lib/supabase-server";
 import { lirePagesAvecLimite } from "@/lib/lecteur-valide";
+import { fonctionAbsente } from "@/lib/fonction-absente";
 
 export type LotBalance = { articleId: number; numeroLot: string; solde: number };
 
@@ -59,14 +60,6 @@ function deriveVracStatusByLot(lots: LotRow[]): Map<string, string> {
     map.set(key, lot.note.includes("A recuperer") ? "A recuperer" : "Conforme");
   }
   return map;
-}
-
-function fonctionAbsente(erreur: { code?: string; message: string }) {
-  return (
-    erreur.code === "PGRST202" ||
-    erreur.code === "42883" ||
-    /could not find the function|does not exist/i.test(erreur.message)
-  );
 }
 
 type RpcMp = { article_id: number; numero_lot: string | null; solde: number | string };

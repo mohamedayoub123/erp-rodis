@@ -18,14 +18,11 @@ import {
 } from "@/lib/resume-couts";
 import { enregistrerPrixBaseMpAction } from "./actions";
 import type { PrixEau } from "./prix-eau";
+import { formaterNombreRond as formater } from "@/lib/formats";
 
 // Resume en haut du rapport, les totaux seulement : eau, base, MP et conditionnement, puis l'energie, les salaires et les depenses de
 // "Charges mensuelles". Le prix de l'eau vient de la fiche cout eau, les prix de la base et de la MP se tapent ici, ceux du
 // conditionnement viennent du tableau du bas.
-
-function formater(valeur: number, decimales = 0): string {
-  return valeur.toLocaleString("fr-FR", { maximumFractionDigits: decimales });
-}
 
 const texte = (valeur: number | null) => (valeur === null ? "" : String(valeur).replace(".", ","));
 
@@ -143,7 +140,6 @@ export function ResumeCouts({
       <span className="w-14 text-left text-xs text-slate-500">le kg</span>
     </span>
   );
-
 
   const auLitre = (prix: number | null, decimales: number) => (
     <span className="inline-flex items-center gap-2">

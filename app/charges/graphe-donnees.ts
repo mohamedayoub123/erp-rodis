@@ -1,7 +1,7 @@
 import { supabaseServer } from "@/lib/supabase-server";
 import { lireCartonEntreeProductionParMois } from "@/lib/carton-entree-production";
-import { MOIS_NOMS } from "./fields";
 import { choisirNbCarton } from "./carton";
+import { MOIS_NOMS } from "@/lib/mois";
 
 // Cout par carton fabrique, mois par mois, pour une annee (Charges Usine + Prix Carburant + cartons entres au
 // Depot A). Calcul partage par la page "Graphe Cout par Carton" et par la diapositive KPI "Analyse comparative du

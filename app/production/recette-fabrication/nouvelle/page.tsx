@@ -1,5 +1,4 @@
 import { unstable_noStore as noStore } from "next/cache";
-import { supabaseServer } from "@/lib/supabase-server";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { ProduitPickerField } from "@/app/production/suivi-production/produit-picker-field";
@@ -7,29 +6,7 @@ import { NouvelleRecetteLignes } from "../nouvelle-recette-lignes";
 import { createRecetteCompleteAction } from "../actions";
 import { SubmitButton } from "@/app/_components/submit-button";
 import { lireArticlesMp } from "@/app/stock/matiere-premiere/lectures";
-
-async function fetchArticlesVrac() {
-  const rows: { id: number; nom_article: string }[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("articles")
-      .select("id, nom_article")
-      .eq("nature", "vrac")
-      .range(from, from + pageSize - 1);
-
-    if (error) return { rows, error };
-
-    rows.push(...((data ?? []) as { id: number; nom_article: string }[]));
-
-    if ((data ?? []).length < pageSize) break;
-    from += pageSize;
-  }
-
-  return { rows, error: null };
-}
+import { fetchArticlesVrac } from "@/lib/lectures-articles";
 
 const fetchAllArticlesMp = () => lireArticlesMp<{ id: number; nom_article: string }>("id, nom_article", null);
 

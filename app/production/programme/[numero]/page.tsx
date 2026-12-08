@@ -18,6 +18,7 @@ import {
 import { STATUT_PROGRAMME_OPTIONS } from "../constants";
 import { SubmitButton } from "@/app/_components/submit-button";
 import { formaterNombre } from "@/lib/formats";
+import { fetchAll } from "@/lib/lire-table";
 
 type ProgrammeRow = {
   id: number;
@@ -53,22 +54,6 @@ type MachineProduitRow = {
   capacite_max: number | null;
   temps_minutes: number | null;
 };
-
-async function fetchAll<T>(table: string, select: string) {
-  const rows: T[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer.from(table).select(select).range(from, from + pageSize - 1);
-    if (error) return { rows, error };
-    rows.push(...((data ?? []) as T[]));
-    if ((data ?? []).length < pageSize) break;
-    from += pageSize;
-  }
-
-  return { rows, error: null };
-}
 
 export default async function ProgrammeDetailPage({
   params,

@@ -1,8 +1,3 @@
-export const MOIS_NOMS = [
-  "Janvier", "Fevrier", "Mars", "Avril", "Mai", "Juin",
-  "Juillet", "Aout", "Septembre", "Octobre", "Novembre", "Decembre",
-];
-
 export const PRIX_FIELDS = [
   { key: "prix_gaz", label: "Prix Gaz (par litre)" },
   { key: "prix_essence", label: "Prix Essence (par litre)" },

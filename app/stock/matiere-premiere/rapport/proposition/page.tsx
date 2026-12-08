@@ -16,6 +16,7 @@ import {
 } from "@/lib/delai-commande-mp";
 import { formaterNombre } from "@/lib/formats";
 import { lireArticlesMp, lireImportsBc, lireLignesBc } from "../../lectures";
+import { MOIS_LONG } from "@/lib/mois";
 
 type ArticleMpRow = {
   id: number;
@@ -55,11 +56,6 @@ type PropositionRow = {
   // objectif - (stock actuel + BC / import), jamais negatif : la regle seule, aucun mois d'avant n'est ajoute
   a_commander: number;
 };
-
-const MOIS_LONG = [
-  "Janvier", "Février", "Mars", "Avril", "Mai", "Juin",
-  "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre",
-];
 
 const fetchAllArticlesMp = () => lireArticlesMp<ArticleMpRow>("id, nom_article, categorie, sous_famille, unite", "id");
 

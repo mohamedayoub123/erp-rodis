@@ -17,6 +17,7 @@ import { lireConsoAutoMp, lireMoisAvecSaisies, lirePrixDuMois, lireSaisiesDuMois
 import { NouvelleSaisie } from "./nouvelle-saisie";
 import { SaisiesDuMois } from "./saisies-du-mois";
 import { TotauxDuMois } from "../_components/totaux-du-mois";
+import { formaterDateHeure as formaterDate } from "@/lib/format-date";
 
 // ?annee=&mois= choisit le mois ; ?date=AAAA-MM-JJ choisit directement le mois
 // de cette date (et la propose dans "Nouvelle saisie").
@@ -30,16 +31,6 @@ function aujourdhui() {
   const mois = maintenant.getMonth() + 1;
   const jour = maintenant.getDate();
   return { annee, mois, date: `${annee}-${String(mois).padStart(2, "0")}-${String(jour).padStart(2, "0")}` };
-}
-
-function formaterDate(iso: string | null) {
-  if (!iso) return "-";
-  const d = new Date(iso);
-  const jj = String(d.getDate()).padStart(2, "0");
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  const hh = String(d.getHours()).padStart(2, "0");
-  const mi = String(d.getMinutes()).padStart(2, "0");
-  return `${jj}-${mm}-${d.getFullYear()} ${hh}h${mi}`;
 }
 
 export default async function ConsommationEauPage({ searchParams }: { searchParams: SearchParams }) {

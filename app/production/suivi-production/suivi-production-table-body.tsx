@@ -5,6 +5,7 @@ import Link from "next/link";
 import { formatDate } from "../suivi/calcul";
 import type { DisplayRow } from "./types-liste";
 import { DeleteRowButton } from "./delete-row-button";
+import { ARRET_LABELS, FABRICATION_ARRET_LABELS, EMBALLAGE_ARRET_LABELS } from "./arrets-liste";
 
 function formatDateTime(value: string | null) {
   if (!value) return "-";
@@ -23,73 +24,6 @@ function dispositionQualiteLabel(value: string | null | undefined) {
   if (value) return "Conforme";
   return "-";
 }
-
-type ArretField =
-  | "arret_depot"
-  | "arret_consommable_non_livre"
-  | "arret_manque_conditionnement"
-  | "arret_manque_vrac"
-  | "arret_technique"
-  | "arret_coupure_courant"
-  | "arret_raclage_vrac"
-  | "arret_changement_lot"
-  | "arret_flacons_nc"
-  | "arret_autre";
-
-const ARRET_LABELS: { field: ArretField; label: string }[] = [
-  { field: "arret_depot", label: "Arret depot" },
-  { field: "arret_consommable_non_livre", label: "Arret consommable" },
-  { field: "arret_manque_conditionnement", label: "Arret manque cond." },
-  { field: "arret_manque_vrac", label: "Arret manque vrac" },
-  { field: "arret_technique", label: "Arret technique" },
-  { field: "arret_coupure_courant", label: "Arret coupure courant" },
-  { field: "arret_raclage_vrac", label: "Arret raclage vrac" },
-  { field: "arret_changement_lot", label: "Arret changement lot" },
-  { field: "arret_flacons_nc", label: "Arret flacons NC" },
-  { field: "arret_autre", label: "Autre arret" },
-];
-
-type FabricationArretField =
-  | "fabrication_arret_absence_air"
-  | "fabrication_arret_absence_vapeur"
-  | "fabrication_arret_attente_aspiration_aqueuse"
-  | "fabrication_arret_attente_cuves_mobiles"
-  | "fabrication_arret_attente_eau_osmosee"
-  | "fabrication_arret_coupure_electrique"
-  | "fabrication_arret_maintenance_plateforme"
-  | "fabrication_arret_manque_cuves_mobiles"
-  | "fabrication_arret_probleme_pompe"
-  | "fabrication_arret_probleme_ph"
-  | "fabrication_arret_probleme_technique";
-
-const FABRICATION_ARRET_LABELS: { field: FabricationArretField; label: string }[] = [
-  { field: "fabrication_arret_absence_air", label: "Absence d'air" },
-  { field: "fabrication_arret_absence_vapeur", label: "Absence de vapeur" },
-  { field: "fabrication_arret_attente_aspiration_aqueuse", label: "Attente aspiration aqueuse vers trimix" },
-  { field: "fabrication_arret_attente_cuves_mobiles", label: "Attente de cuves mobiles" },
-  { field: "fabrication_arret_attente_eau_osmosee", label: "Attente eau osmosee" },
-  { field: "fabrication_arret_coupure_electrique", label: "Coupure electrique" },
-  { field: "fabrication_arret_maintenance_plateforme", label: "Maintenance sur la plateforme" },
-  { field: "fabrication_arret_manque_cuves_mobiles", label: "Manque de cuves mobiles" },
-  { field: "fabrication_arret_probleme_pompe", label: "Probleme de la pompe" },
-  { field: "fabrication_arret_probleme_ph", label: "Probleme de PH" },
-  { field: "fabrication_arret_probleme_technique", label: "Probleme technique" },
-];
-
-type EmballageArretField =
-  | "emballage_arret_changement_bobine"
-  | "emballage_arret_technique"
-  | "emballage_arret_reglage"
-  | "emballage_arret_coupure"
-  | "emballage_arret_autre";
-
-const EMBALLAGE_ARRET_LABELS: { field: EmballageArretField; label: string }[] = [
-  { field: "emballage_arret_changement_bobine", label: "Arret changement bobine" },
-  { field: "emballage_arret_technique", label: "Arret technique (emb.)" },
-  { field: "emballage_arret_reglage", label: "Arret reglage" },
-  { field: "emballage_arret_coupure", label: "Arret coupure" },
-  { field: "emballage_arret_autre", label: "Autre arret (emb.)" },
-];
 
 type ExpandState = Record<string, { cond: boolean; emb: boolean }>;
 

@@ -4,7 +4,8 @@ import { useMemo, useState } from "react";
 import { SubmitButton } from "@/app/_components/submit-button";
 import { saveChargesUsineAction } from "./actions";
 import { cartonAutomatiquePourMois } from "./carton";
-import { CARTON_MANUEL_FIELD, MOIS_NOMS, NUMERIC_FIELDS, type ChargeRow } from "./fields";
+import { CARTON_MANUEL_FIELD, NUMERIC_FIELDS, type ChargeRow } from "./fields";
+import { MOIS_NOMS } from "@/lib/mois";
 
 const GROUPS = ["Energie", "Salaires", "Autres"] as const;
 

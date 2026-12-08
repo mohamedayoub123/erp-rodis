@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { cadre } from "@/lib/bordures-excel";
 
 // Export Excel de la page "Stock dormant sans commande" (/stock-dormant-sans-commande) : le classeur reprend l'ecran - titre, rappel des seuils d'age, puis le
 // tableau avec les MEMES colonnes dans le meme ordre (Couleur, Article, Gamme, Type, Marque, Lot, Qt restante, Date fab., Age en jours) et la couleur
@@ -41,11 +42,6 @@ const COULEURS: Record<string, { fond: string; texte: string }> = {
 };
 
 const rempli = (argb: string): ExcelJS.Fill => ({ type: "pattern", pattern: "solid", fgColor: { argb } });
-
-function cadre(argb: string): Partial<ExcelJS.Borders> {
-  const bord: Partial<ExcelJS.Border> = { style: "thin", color: { argb } };
-  return { top: bord, left: bord, bottom: bord, right: bord };
-}
 
 const formatNombre = (valeur: number) => (Number.isInteger(valeur) ? "#,##0" : "#,##0.00");
 const texteNombre = (valeur: number) => valeur.toLocaleString("fr-FR", { maximumFractionDigits: 2 });

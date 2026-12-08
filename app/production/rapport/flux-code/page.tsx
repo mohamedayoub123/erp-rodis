@@ -8,15 +8,9 @@ import { lireCodesPourRecherche } from "@/lib/codes-flux";
 import { ChampCode } from "./champ-code";
 import { canViewPageUser, getCurrentStockUser } from "@/lib/stock-auth";
 import { redirect } from "next/navigation";
+import { dateDuJour } from "@/lib/format-date";
 
 type SearchParams = Promise<{ code?: string }>;
-
-// Date du jour (jj-mm-aaaa) pour l'en-tete et le nom du PDF. Hors du rendu : la regle de lint "rendu pur" refuse
-// new Date() en direct dans le composant.
-function dateDuJour() {
-  const d = new Date();
-  return `${String(d.getDate()).padStart(2, "0")}-${String(d.getMonth() + 1).padStart(2, "0")}-${d.getFullYear()}`;
-}
 
 export default async function FluxParCodePage({ searchParams }: { searchParams: SearchParams }) {
   noStore();

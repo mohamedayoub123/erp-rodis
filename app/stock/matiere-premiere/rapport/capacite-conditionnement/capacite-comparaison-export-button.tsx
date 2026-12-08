@@ -2,6 +2,7 @@
 
 import ExcelJS from "exceljs";
 import { formatDate } from "@/lib/format-date";
+import { ALL_BORDERS } from "@/lib/bordures-excel";
 
 // Meme approche que statistique-export-button.tsx (Statistique MP) :
 // exceljs (pas xlsx, dont l'edition gratuite n'ecrit aucun style/couleur),
@@ -52,14 +53,6 @@ function formatCase(categorie: string, cellules: ExportCellule[]): string {
   if (cellules.length === 1) return formatCellule(cellules[0]);
   return cellules.map((cellule) => `${cellule.nomArticle} : ${formatCellule(cellule)}`).join("\n");
 }
-
-const THIN_BORDER: Partial<ExcelJS.Border> = { style: "thin", color: { argb: "FFCBD5E1" } };
-const ALL_BORDERS: Partial<ExcelJS.Borders> = {
-  top: THIN_BORDER,
-  bottom: THIN_BORDER,
-  left: THIN_BORDER,
-  right: THIN_BORDER,
-};
 
 export function CapaciteComparaisonExportButton({
   rows,

@@ -22,8 +22,9 @@ import {
   fetchGammeCounts,
   libellePerimetre,
 } from "./lib";
-import { LotSizePlanner } from "./lot-size-planner";
 import { ArticlesPicker } from "./articles-picker";
+import { scopeTotal } from "@/app/_components/inventaire-commun";
+import { LotSizePlanner } from "@/app/_components/lot-size-planner";
 
 type SessionRow = {
   id: number;
@@ -37,33 +38,6 @@ type SessionRow = {
   // Colonne ajoutee par scripts/sql/add_inventaire_mp_articles_filtre.sql (absente avant : traitee comme vide).
   articles_filtre?: number[] | null;
 };
-
-// Total de lots dans le PERIMETRE d'une session (pas le nombre de lots deja
-// distribues) - une session limitee a des categories/gammes doit afficher
-// le total de CE perimetre, pas le total global du MP. Meme regle "OR"
-// entre categorie et gamme que distribuerProchainLot (actions.ts).
-function scopeTotal(
-  categoriesFiltre: string[] | null,
-  gammesFiltre: string[] | null,
-  categorieCounts: { categorie: string; count: number }[],
-  gammeCounts: { gamme: string; count: number }[],
-  totalLotsCount: number
-): number {
-  const hasCategorie = !!categoriesFiltre && categoriesFiltre.length > 0;
-  const hasGamme = !!gammesFiltre && gammesFiltre.length > 0;
-  if (!hasCategorie && !hasGamme) return totalLotsCount;
-  const catSet = hasCategorie ? new Set(categoriesFiltre) : null;
-  const gamSet = hasGamme ? new Set(gammesFiltre) : null;
-  const fromCat = catSet
-    ? categorieCounts.filter((c) => catSet.has(c.categorie)).reduce((sum, c) => sum + c.count, 0)
-    : 0;
-  const fromGamme = gamSet ? gammeCounts.filter((g) => gamSet.has(g.gamme)).reduce((sum, g) => sum + g.count, 0) : 0;
-  // Simple somme (pas d'intersection exacte calculee ici, juste un ordre de
-  // grandeur du perimetre) - suffisant pour "combien au total", la vraie
-  // liste distribuee (distribuerProchainLot) fait le calcul exact par lot.
-  if (catSet && gamSet) return Math.max(fromCat, fromGamme);
-  return fromCat || fromGamme;
-}
 
 function scopeLabel(session: SessionRow, nomsArticles: Map<number, string>): string {
   const noms = (session.articles_filtre ?? []).map((id) => nomsArticles.get(id) ?? `Article ${id}`);

@@ -39,10 +39,6 @@ export async function lireLignesSuivi(): Promise<{ lignes: LigneSuivi[]; tableDi
   return { lignes: (data ?? []) as LigneSuivi[], tableDisponible: true };
 }
 
-export function cleDossier(nDoss4d: string | null, nDossErp: string | null): string {
-  return `${nDoss4d ?? ""}|||${nDossErp ?? ""}`;
-}
-
 const HEURE_MS = 3_600_000;
 const DELAI_RECHERCHE_MS = 2 * 60_000;
 const DELAI_ACTUALISATION_MS = 3 * HEURE_MS;

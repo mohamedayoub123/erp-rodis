@@ -1,3 +1,5 @@
+import { normaliser } from "@/lib/normaliser-texte";
+
 // Rapport "Eau / Base / MP par type" : classement des produits par TYPE (lait hydratant, lait clarifiant, serum, huile...) et
 // repartition du vrac d'un type avec ses pourcentages. % MP = 100 - % eau - % base. Fichier sans acces a la base : utilise par la page
 // ET par le tableau dans le navigateur.
@@ -45,15 +47,6 @@ const LIBELLES: [string, string][] = [
 
 const LIBELLE_PAR_CLE = new Map(LIBELLES);
 const RANG_PAR_CLE = new Map(LIBELLES.map(([cle], rang) => [cle, rang]));
-
-function normaliser(texte: string | null | undefined): string {
-  return String(texte ?? "")
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/\s+/g, " ")
-    .trim()
-    .toUpperCase();
-}
 
 function type(cle: string): TypeVrac {
   return { cle, libelle: LIBELLE_PAR_CLE.get(cle) ?? cle };

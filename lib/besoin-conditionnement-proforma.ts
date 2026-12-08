@@ -6,6 +6,8 @@ import { fetchArticleStocksFromStockPage, normalizeArticle } from "@/app/tableau
 import { getBaseProforma } from "@/lib/commandes";
 import { computeStatutBc } from "@/app/stock/matiere-premiere/bc/constants";
 import { calculerDeductionTiProgrammes, type DeductionTiMp } from "@/lib/ti-programmes";
+import { decouper } from "@/lib/decouper";
+import { cleDossier } from "@/lib/cle-dossier";
 
 // Besoin en articles de conditionnement d'une ou plusieurs proformas (Commandes PF), calcule avec la Recette Conditionnement
 // de chaque article commande : la recette (table recettes_pf) donne, pour un lot de "quantite_recette_base" cartons, la quantite
@@ -264,10 +266,6 @@ async function lireCommandesActives(
   return { ordreCles, quantiteParNom };
 }
 
-function cleDossier(nDoss4d: string | null, nDossErp: string | null) {
-  return `${nDoss4d ?? ""}|||${nDossErp ?? ""}`;
-}
-
 // "3685, 3928 03983" -> ["3685", "3928", "03983"] (virgule, point-virgule, espace ou retour a la ligne ; sans doublon)
 export function lireProformasSaisies(texte: string): string[] {
   const vus = new Set<string>();
@@ -290,12 +288,6 @@ function normaliser(numero: string) {
 
 function aSuffixeCamion(numero: string) {
   return /-\d+$/.test(numero.trim());
-}
-
-function decouper<T>(liste: T[], taille: number): T[][] {
-  const morceaux: T[][] = [];
-  for (let debut = 0; debut < liste.length; debut += taille) morceaux.push(liste.slice(debut, debut + taille));
-  return morceaux;
 }
 
 async function lireCommandesProforma(saisie: string): Promise<CommandeProforma[]> {

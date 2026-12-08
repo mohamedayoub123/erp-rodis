@@ -1,8 +1,3 @@
-export const MOIS_NOMS = [
-  "Janvier", "Fevrier", "Mars", "Avril", "Mai", "Juin",
-  "Juillet", "Aout", "Septembre", "Octobre", "Novembre", "Decembre",
-];
-
 export const NUMERIC_FIELDS = [
   { key: "electricite_plastique", label: "Electricite Plastique", group: "Energie" },
   { key: "electricite_cosmetique", label: "Electricite Cosmetique", group: "Energie" },

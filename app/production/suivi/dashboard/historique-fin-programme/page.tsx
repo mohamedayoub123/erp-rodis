@@ -11,8 +11,9 @@ import { matchesArticleSearch } from "@/lib/article-search";
 import { SearchableFilterInput } from "@/app/_components/searchable-filter-input";
 import { buildPdLabelByCode } from "../../data";
 import { pdLabelsForNumeroLot } from "../../calcul";
-import { lireQuantitesParCode, SEUIL_FIN_PROGRAMME_CARTONS, type LigneQuantites } from "../quantites-fin-programme";
+import { lireQuantitesParCode, SEUIL_FIN_PROGRAMME_CARTONS } from "../quantites-fin-programme";
 import { unmarkCartonTermineAction } from "../../actions-fin-programme";
+import { fetchLignesByIds, NETTOYAGE_AUTO, libelleUtilisateur } from "../lignes-historique";
 
 type CodeTermineRow = {
   id: number;
@@ -20,13 +21,6 @@ type CodeTermineRow = {
   code: string;
   termine_date: string | null;
   utilisateur: string | null;
-};
-
-type LigneRow = LigneQuantites & {
-  zone: string | null;
-  chaine: string | null;
-  produit: string | null;
-  date_jour: string | null;
 };
 
 async function fetchAllCartonTermineRows(): Promise<CodeTermineRow[]> {
@@ -53,40 +47,7 @@ async function fetchAllCartonTermineRows(): Promise<CodeTermineRow[]> {
   return rows;
 }
 
-async function fetchLignesByIds(ids: number[]): Promise<LigneRow[]> {
-  if (ids.length === 0) return [];
-  const rows: LigneRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("programme_lignes")
-      .select("id, zone, chaine, produit, date_jour, numero_lot, numero_lot_detail, vrac_a_fabriquer, qt_carton")
-      .in("id", ids)
-      .range(from, from + pageSize - 1);
-
-    if (error) break;
-
-    const chunk = (data ?? []) as LigneRow[];
-    rows.push(...chunk);
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return rows;
-}
-
 type SearchParams = Promise<{ produit?: string; ecart?: string }>;
-
-// Fins "automatiques" faites par un nettoyage des lignes sans quantite, pas par une personne : jamais comptees dans le rapport d'ecarts.
-const NETTOYAGE_AUTO = "nettoyage_lignes_sans_quantite";
-
-function libelleUtilisateur(utilisateur: string | null) {
-  if (!utilisateur) return "Non enregistre (avant le 19/08/2026)";
-  if (utilisateur === NETTOYAGE_AUTO) return "Nettoyage automatique";
-  return utilisateur;
-}
 
 function EcartCell({ ecart }: { ecart: number | null }) {
   if (ecart === null) {
