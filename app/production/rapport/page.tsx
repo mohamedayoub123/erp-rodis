@@ -77,6 +77,14 @@ const TILES = [
       "Codes dont le reste de vrac est perdu 5 jours apres le Fin programme du Conditionnement : ceux qui perdent plus de 100 kg.",
   },
   {
+    label: "Eau / Base / MP par type",
+    href: "/production/rapport/eau-base-mp",
+    pageKey: "productionRapportCompositionVrac",
+    icon: "\u{1F9EA}",
+    description:
+      "Par type de produit (lait, creme, serum, huile...) : % eau et % base a remplir, puis kg d'eau, de base et de MP du vrac fabrique.",
+  },
+  {
     label: "Cout Reel (piece/gramme)",
     href: "/production/rapport/cout-reel",
     pageKey: "productionRapportCoutReel",

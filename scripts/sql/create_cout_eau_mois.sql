@@ -4,10 +4,10 @@
 -- Chaque "Save" cree (ou remplace) la ligne du mois choisi ; l'historique liste
 -- tous les mois enregistres et chaque ligne rouvre les valeurs de ce mois.
 --
--- Remplace la table cout_eau_config (ligne unique, jamais utilisee en
--- production : elle est vide), qui n'est plus lue par l'application et peut
--- etre supprimee plus tard. Aucune donnee existante n'est modifiee. Peut etre
--- relance sans danger.
+-- Remplace la table cout_eau_config (ligne unique). ATTENTION : ne PAS
+-- supprimer cout_eau_config, elle sert maintenant au rapport "Eau / Base / MP
+-- par type" (cle "composition_vrac", voir lib/composition-vrac-donnees.ts).
+-- Aucune donnee existante n'est modifiee. Peut etre relance sans danger.
 create table if not exists public.cout_eau_mois (
   annee integer not null,
   mois integer not null check (mois between 1 and 12),

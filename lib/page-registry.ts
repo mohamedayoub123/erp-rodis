@@ -893,6 +893,15 @@ export const PAGE_REGISTRY: PageDefinition[] = [
     adminGroup: "Rapport",
   },
   {
+    key: "productionRapportCompositionVrac",
+    module: "Production",
+    label: "Rapport Eau / Base / MP par type (Modifier = saisir les %)",
+    pathPrefixes: ["/production/rapport/eau-base-mp"],
+    defaultView: false,
+    defaultWrite: false,
+    adminGroup: "Rapport",
+  },
+  {
     key: "productionRapportHeuresSup",
     module: "Production",
     label: "Rapport Heures Supplementaires",
