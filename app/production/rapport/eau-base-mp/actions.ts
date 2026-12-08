@@ -8,6 +8,7 @@ import { erreurPourcentages, lirePourcentage, type Pourcentages } from "@/lib/co
 import { CLE_COMPOSITION, TABLE_REGLAGES, lireReglages, pourcentagesDesReglages } from "@/lib/composition-vrac-donnees";
 import { CLE_POIDS_PRIX, UNITES, lireValeurUnitaire, mesuresDuType, poidsPrixDesReglages, type Mesure } from "@/lib/conditionnement-poids-prix";
 import { CLES_CONDITIONNEMENT } from "@/lib/conditionnement-utilise";
+import { CLE_PRIX_BASE_MP, prixBaseMpDesReglages, type PosteAuKg } from "@/lib/resume-couts";
 
 // Enregistre les % eau / % base des types envoyes. Les types non envoyes (et les autres reglages de la table) ne changent pas.
 // Renvoie un message lisible au lieu de lever une exception : en production Next.js masque le texte des exceptions.
@@ -129,4 +130,60 @@ export async function enregistrerPoidsPrixAction(
 
   revalidatePath("/production/rapport/eau-base-mp");
   return { ok: true, message: `Enregistre (${changements.length} case${changements.length > 1 ? "s" : ""}).` };
+}
+
+// Enregistre les prix d'1 kg de base et d'1 kg de MP tapes sur le resume ; une case videe efface le prix.
+export async function enregistrerPrixBaseMpAction(
+  saisies: { poste: PosteAuKg; valeur: string }[]
+): Promise<{ ok: true; message: string } | { ok: false; message: string }> {
+  const currentUser = await getCurrentStockUser();
+  if (!(await canWritePageUser(currentUser, "productionRapportCompositionVrac")) || !(await canVoirPrixUser(currentUser))) {
+    return { ok: false, message: "Cet utilisateur ne peut pas modifier les prix." };
+  }
+
+  const NOMS: Record<PosteAuKg, string> = { base: "Base", mp: "MP" };
+  const nouvelles: { poste: PosteAuKg; valeur: number | null }[] = [];
+  for (const saisie of Array.isArray(saisies) ? saisies : []) {
+    const poste = (["base", "mp"] as const).find((p) => p === saisie?.poste);
+    if (!poste) return { ok: false, message: "Case invalide." };
+    const valeur = lireValeurUnitaire(saisie.valeur);
+    if (valeur !== null && Number.isNaN(valeur)) return { ok: false, message: `${NOMS[poste]} : nombre invalide. Rien n'est enregistre.` };
+    nouvelles.push({ poste, valeur });
+  }
+
+  let reglages: { donnees: Record<string, unknown>; existe: boolean };
+  try {
+    reglages = await lireReglages();
+  } catch (erreur) {
+    return { ok: false, message: `Lecture impossible : ${erreur instanceof Error ? erreur.message : "erreur inconnue"}` };
+  }
+
+  const avant = prixBaseMpDesReglages(reglages.donnees);
+  const apres = { ...avant };
+  const changements: string[] = [];
+  for (const { poste, valeur } of nouvelles) {
+    if (avant[poste] === valeur) continue;
+    apres[poste] = valeur;
+    changements.push(`${NOMS[poste]} : ${valeur ?? "-"} FCFA le kg`);
+  }
+  if (changements.length === 0) return { ok: true, message: "Aucun changement." };
+
+  const donnees = { ...reglages.donnees, [CLE_PRIX_BASE_MP]: apres };
+  const { error } = await supabaseServer
+    .from(TABLE_REGLAGES)
+    .upsert({ id: 1, donnees, updated_by: currentUser, updated_at: new Date().toISOString() }, { onConflict: "id" });
+  if (error) return { ok: false, message: `Enregistrement impossible : ${error.message}` };
+
+  await logAudit({
+    utilisateur: currentUser,
+    module: "Production",
+    action: "modification",
+    cible: "Eau / Base / MP par type",
+    resume: `Prix au kg du resume modifies - ${changements.join(" ; ")}`,
+    avant,
+    apres,
+  });
+
+  revalidatePath("/production/rapport/eau-base-mp");
+  return { ok: true, message: "Enregistre." };
 }

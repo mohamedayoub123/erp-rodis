@@ -37,6 +37,10 @@ const chargerMoisPrix = cache(async () =>
     .order("mois", { ascending: false })
 );
 
+// Toutes les preparations du Test labo : lues une seule fois par requete, meme quand
+// plusieurs mois sont calcules (resume du rapport "Eau / Base / MP par type").
+const lireTestLaboUneFois = cache(lireLignesTestLabo);
+
 // Pourcentage d'eau du mois choisi (saisi dans "Prix des consommables") : celui du
 // mois, sinon celui du mois enregistre le plus recent AVANT, sinon 60 %.
 export async function lirePourcentageEau(
@@ -77,7 +81,7 @@ export async function lireEauDuMois(
     // Une lecture des pourcentages en panne arrete tout (message a l'ecran) : jamais de litres calcules a l'ancienne par erreur
     const [{ pourcentage, source: pourcentageSource }, toutes, reglages] = await Promise.all([
       lirePourcentageEau(annee, mois),
-      lireLignesTestLabo(),
+      lireTestLaboUneFois(),
       lireReglages(),
     ]);
     const lignes = toutes.filter((ligne) => ligne.date.slice(0, 7) === prefixeMois);

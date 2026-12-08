@@ -9,7 +9,11 @@ import { lireConditionnementUtilise } from "@/lib/conditionnement-utilise";
 import { DEBUT_HISTORIQUE, FIN_HISTORIQUE, lireHistoriqueProduction } from "@/lib/historique-production";
 import { CompositionTable } from "./composition-table";
 import { SectionConditionnementUtilise } from "./conditionnement-utilise";
+import { lirePrixEau } from "./prix-eau";
+import { ResumeCouts } from "./resume-couts";
+import { prixBaseMpDesReglages, totauxConditionnement, totauxVrac, type PrixBaseMp } from "@/lib/resume-couts";
 
+// En haut : un resume (totaux seulement) avec les prix - eau de la fiche cout eau, base et MP tapes sur la page, conditionnement.
 // Rapport Eau / Base / MP par type : pour chaque type de produit (lait hydratant, lait clarifiant, serum, huile...), on saisit le % d'eau
 // et le % de base ; le reste est la MP. Le rapport applique ces pourcentages au vrac saisi dans la Fabrication sur la periode choisie.
 // En dessous : les articles de conditionnement utilises (cartons fabriques sur la periode x Recette Conditionnement), un total par type,
@@ -47,7 +51,8 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
 
   const currentUser = await getCurrentStockUser();
   const lectureHistorique = lireHistoriqueProduction(dateDebut, dateFin);
-  const [historique, rapport, droitModifier, conditionnement, voirPrix, reglages] = await Promise.all([
+  const lectureVoirPrix = canVoirPrixUser(currentUser);
+  const [historique, rapport, droitModifier, conditionnement, voirPrix, reglages, prixEau] = await Promise.all([
     lectureHistorique,
     lectureHistorique.then((h) => lireRapportCompositionVrac(dateDebut, dateFin, h)),
     canWritePageUser(currentUser, "productionRapportCompositionVrac"),
@@ -58,16 +63,22 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
         (donnees) => ({ donnees, erreur: null as string | null }),
         (e: Error) => ({ donnees: null, erreur: e.message })
       ),
-    canVoirPrixUser(currentUser),
+    lectureVoirPrix,
     lireReglages().then(
-      (r) => ({ poidsPrix: poidsPrixDesReglages(r.donnees), erreur: null as string | null }),
-      (e: Error) => ({ poidsPrix: { poids: {}, prixKg: {}, prix: {} } as PoidsPrix, erreur: e.message })
+      (r) => ({ poidsPrix: poidsPrixDesReglages(r.donnees), prixBaseMp: prixBaseMpDesReglages(r.donnees), erreur: null as string | null }),
+      (e: Error) => ({
+        poidsPrix: { poids: {}, prixKg: {}, prix: {} } as PoidsPrix,
+        prixBaseMp: { base: null, mp: null } as PrixBaseMp,
+        erreur: e.message,
+      })
     ),
+    lectureVoirPrix.then((voir) => (voir ? lirePrixEau(dateDebut, dateFin) : null)),
   ]);
 
   // Sans le droit "voir les prix", les prix enregistres ne sont pas envoyes au navigateur
   const poidsPrix: PoidsPrix = voirPrix ? reglages.poidsPrix : { poids: reglages.poidsPrix.poids, prixKg: {}, prix: {} };
   const toutDansExcel = dateDebut >= DEBUT_HISTORIQUE && dateFin <= FIN_HISTORIQUE;
+  const donneesConditionnement = conditionnement.donnees;
 
   return (
     <main className="min-h-screen bg-[linear-gradient(180deg,#edf8ff_0%,#f8fcff_48%,#ffffff_100%)] px-4 py-6 text-slate-900 lg:px-8">
@@ -154,6 +165,18 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
             Les pourcentages enregistres n&apos;ont pas pu etre lus ({rapport.erreurPourcentages}). Recharge la page avant de les modifier.
           </div>
         ) : null}
+
+        <ResumeCouts
+          vrac={totauxVrac(rapport.lignes)}
+          eau={prixEau}
+          prixEnregistres={voirPrix ? reglages.prixBaseMp : { base: null, mp: null }}
+          conditionnement={donneesConditionnement ? totauxConditionnement(donneesConditionnement.lignes, poidsPrix) : null}
+          cartonsSansFormule={donneesConditionnement?.sansFormule.reduce((somme, p) => somme + p.cartons, 0) ?? 0}
+          erreurPrix={reglages.erreur}
+          voirPrix={voirPrix}
+          peutModifier={droitModifier && !reglages.erreur}
+          nomFichier={`resume-couts-${dateDebut}-au-${dateFin}.xlsx`}
+        />
 
         <CompositionTable
           lignes={rapport.lignes}
