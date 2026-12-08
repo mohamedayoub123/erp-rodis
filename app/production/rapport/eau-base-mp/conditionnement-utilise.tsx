@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { ExportExcelButton } from "@/app/_components/export-excel-button";
+import type { PoidsPrix } from "@/lib/conditionnement-poids-prix";
 import type { ConditionnementUtilise } from "@/lib/conditionnement-utilise";
+import { TableauConditionnement } from "./tableau-conditionnement";
 
 // Partie "Articles de conditionnement utilises" du rapport : un total par type, sans le detail des articles.
 
@@ -14,10 +15,19 @@ export function SectionConditionnementUtilise({
   donnees,
   erreur,
   nomFichier,
+  poidsPrix,
+  erreurPoidsPrix,
+  voirPrix,
+  peutModifier,
 }: {
   donnees: ConditionnementUtilise | null;
   erreur: string | null;
   nomFichier: string;
+  // Poids et prix d'une piece deja enregistres (prix vides quand l'utilisateur n'a pas le droit de les voir)
+  poidsPrix: PoidsPrix;
+  erreurPoidsPrix: string | null;
+  voirPrix: boolean;
+  peutModifier: boolean;
 }) {
   if (!donnees) {
     return (
@@ -27,14 +37,6 @@ export function SectionConditionnementUtilise({
     );
   }
 
-  const groupes = [...new Set(donnees.lignes.map((l) => l.groupe))].map((groupe) => {
-    const lignes = donnees.lignes.filter((l) => l.groupe === groupe);
-    return { groupe, lignes, total: lignes.reduce((somme, l) => somme + l.quantite, 0) };
-  });
-  const exportRows = [
-    ...donnees.lignes.map((l) => ({ groupe: l.groupe, type: l.libelle, quantite: Math.round(l.quantite) })),
-    { groupe: "", type: "TOTAL", quantite: Math.round(donnees.total) },
-  ];
   const cartonsSansFormule = donnees.sansFormule.reduce((somme, p) => somme + p.cartons, 0);
   const enTrop = donnees.formulesAVerifier.reduce((somme, f) => somme + f.enTrop, 0);
 
@@ -102,52 +104,24 @@ export function SectionConditionnementUtilise({
         </details>
       ) : null}
 
-      <div className={`${CADRE} overflow-hidden`}>
-        <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-3">
-          <p className="text-sm text-slate-600">Total par type, en pièces.</p>
-          <ExportExcelButton
-            rows={exportRows}
-            columns={[
-              { label: "Groupe", key: "groupe" },
-              { label: "Article de conditionnement", key: "type" },
-              { label: "Quantite utilisee (pieces)", key: "quantite" },
-            ]}
-            filename={nomFichier}
-          />
+      {erreurPoidsPrix ? (
+        <div className="rounded-[1.75rem] border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-800">
+          Les poids et les prix enregistrés n&apos;ont pas pu être lus ({erreurPoidsPrix}). Recharge la page avant de les modifier.
         </div>
+      ) : null}
+
+      <div className={`${CADRE} overflow-hidden`}>
         {donnees.lignes.length === 0 ? (
           <p className="px-5 py-6 text-center text-sm text-slate-500">Aucun carton avec une formule sur cette période.</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="min-w-full border-separate border-spacing-0 text-left text-sm">
-              <thead className="text-slate-950">
-                <tr>
-                  <th className="bg-slate-50 px-4 py-3 font-semibold">Article de conditionnement</th>
-                  <th className="bg-slate-50 px-4 py-3 text-right font-semibold">Quantité utilisée</th>
-                </tr>
-              </thead>
-              {groupes.map((g) => (
-                <tbody key={g.groupe}>
-                  <tr className="bg-sky-50 text-sky-900">
-                    <td className="border-t border-slate-200 px-4 py-2 text-xs font-semibold uppercase tracking-[0.12em]">{g.groupe}</td>
-                    <td className="border-t border-slate-200 px-4 py-2 text-right text-xs font-semibold tabular-nums">{formater(g.total)}</td>
-                  </tr>
-                  {g.lignes.map((l) => (
-                    <tr key={l.cle}>
-                      <td className="border-t border-slate-100 px-4 py-2 font-semibold">{l.libelle}</td>
-                      <td className="border-t border-slate-100 px-4 py-2 text-right text-base tabular-nums">{formater(l.quantite)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              ))}
-              <tfoot className="font-bold text-slate-950">
-                <tr>
-                  <td className="border-t border-slate-300 bg-slate-100 px-4 py-3">TOTAL</td>
-                  <td className="border-t border-slate-300 bg-slate-100 px-4 py-3 text-right text-base tabular-nums">{formater(donnees.total)}</td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
+          <TableauConditionnement
+            lignes={donnees.lignes}
+            total={donnees.total}
+            enregistres={poidsPrix}
+            voirPrix={voirPrix}
+            peutModifier={peutModifier && !erreurPoidsPrix}
+            nomFichier={nomFichier}
+          />
         )}
       </div>
     </section>

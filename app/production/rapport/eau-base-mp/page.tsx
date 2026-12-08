@@ -2,8 +2,9 @@ import Link from "next/link";
 import { unstable_noStore as noStore } from "next/cache";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
-import { canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
-import { lireRapportCompositionVrac } from "@/lib/composition-vrac-donnees";
+import { canVoirPrixUser, canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
+import { lireRapportCompositionVrac, lireReglages } from "@/lib/composition-vrac-donnees";
+import { poidsPrixDesReglages, type PoidsPrix } from "@/lib/conditionnement-poids-prix";
 import { lireConditionnementUtilise } from "@/lib/conditionnement-utilise";
 import { DEBUT_HISTORIQUE, FIN_HISTORIQUE, lireHistoriqueProduction } from "@/lib/historique-production";
 import { CompositionTable } from "./composition-table";
@@ -11,8 +12,9 @@ import { SectionConditionnementUtilise } from "./conditionnement-utilise";
 
 // Rapport Eau / Base / MP par type : pour chaque type de produit (lait hydratant, lait clarifiant, serum, huile...), on saisit le % d'eau
 // et le % de base ; le reste est la MP. Le rapport applique ces pourcentages au vrac saisi dans la Fabrication sur la periode choisie.
-// En dessous : les articles de conditionnement utilises (cartons fabriques sur la periode x Recette Conditionnement), un total par type.
-// Du 1er janvier au 31 juillet 2026 (avant l'ERP), le vrac et les cartons viennent du fichier Excel de suivi de production.
+// En dessous : les articles de conditionnement utilises (cartons fabriques sur la periode x Recette Conditionnement), un total par type,
+// avec le poids (plastique) ou le prix (cosmetique, verre) d'une piece a saisir comme les pourcentages.
+// Du 1er janvier au 31 aout 2026, le vrac et les cartons viennent du fichier Excel de suivi de production (en aout, il remplace l'ERP).
 
 type SearchParams = Promise<{ date_debut?: string; date_fin?: string }>;
 
@@ -45,18 +47,27 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
 
   const currentUser = await getCurrentStockUser();
   const lectureHistorique = lireHistoriqueProduction(dateDebut, dateFin);
-  const [historique, rapport, droitModifier, conditionnement] = await Promise.all([
+  const [historique, rapport, droitModifier, conditionnement, voirPrix, reglages] = await Promise.all([
     lectureHistorique,
-    lectureHistorique.then((h) => lireRapportCompositionVrac(dateDebut, dateFin, h.lignes)),
+    lectureHistorique.then((h) => lireRapportCompositionVrac(dateDebut, dateFin, h)),
     canWritePageUser(currentUser, "productionRapportCompositionVrac"),
     // Une panne de cette partie n'empeche pas d'afficher le vrac
     lectureHistorique
-      .then((h) => lireConditionnementUtilise(dateDebut, dateFin, h.lignes))
+      .then((h) => lireConditionnementUtilise(dateDebut, dateFin, h))
       .then(
         (donnees) => ({ donnees, erreur: null as string | null }),
         (e: Error) => ({ donnees: null, erreur: e.message })
       ),
+    canVoirPrixUser(currentUser),
+    lireReglages().then(
+      (r) => ({ poidsPrix: poidsPrixDesReglages(r.donnees), erreur: null as string | null }),
+      (e: Error) => ({ poidsPrix: { poids: {}, prix: {} } as PoidsPrix, erreur: e.message })
+    ),
   ]);
+
+  // Sans le droit "voir les prix", les prix enregistres ne sont pas envoyes au navigateur
+  const poidsPrix: PoidsPrix = voirPrix ? reglages.poidsPrix : { poids: reglages.poidsPrix.poids, prix: {} };
+  const toutDansExcel = dateDebut >= DEBUT_HISTORIQUE && dateFin <= FIN_HISTORIQUE;
 
   return (
     <main className="min-h-screen bg-[linear-gradient(180deg,#edf8ff_0%,#f8fcff_48%,#ffffff_100%)] px-4 py-6 text-slate-900 lg:px-8">
@@ -67,7 +78,7 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
               <p className="text-sm font-semibold uppercase tracking-[0.16em] text-sky-700">ERP Rodis</p>
               <h1 className="mt-2 text-3xl font-black tracking-tight text-slate-900">Eau / Base / MP par type</h1>
               <p className="mt-2 text-sm text-slate-600">
-                Vrac {historique.lignes.length > 0 ? "" : "saisi dans la Fabrication "}du {formaterJour(dateDebut)} au {formaterJour(dateFin)},
+                Vrac {historique.remplaceErp ? "" : "saisi dans la Fabrication "}du {formaterJour(dateDebut)} au {formaterJour(dateFin)},
                 reparti par type de produit avec tes pourcentages.
               </p>
               <p className="mt-1 text-xs text-slate-400">
@@ -124,16 +135,17 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
 
         {historique.erreur ? (
           <div className="rounded-[1.75rem] border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-800">
-            Les mois de janvier a juillet 2026 (fichier Excel) n&apos;ont pas pu etre lus ({historique.erreur}) : les totaux ci-dessous ne les
-            contiennent pas. Recharge la page.
+            Les mois de janvier a aout 2026 (fichier Excel) n&apos;ont pas pu etre lus ({historique.erreur}) : les totaux ci-dessous ne
+            contiennent pas janvier a juillet, et aout est celui de l&apos;ERP. Recharge la page.
           </div>
-        ) : historique.lignes.length > 0 ? (
+        ) : historique.remplaceErp ? (
           <div className="rounded-[1.75rem] border border-sky-200 bg-sky-50 px-5 py-4 text-sm text-sky-900">
             <span className="font-semibold">
-              Du {formaterJour(DEBUT_HISTORIQUE)} au {formaterJour(FIN_HISTORIQUE)} : chiffres du fichier Excel « Suivi Production »
+              Du {formaterJour(DEBUT_HISTORIQUE)} au {formaterJour(FIN_HISTORIQUE)} : chiffres du fichier Excel « Suivi Production ».
             </span>{" "}
-            (avant l&apos;ERP). Vrac = colonne QUANTITÉ VRAC, comptee une seule fois par code, a la date de son premier remplissage. Cartons =
-            colonne PRODUCTION. A partir du 1er aout : l&apos;ERP.
+            Vrac = colonne QUANTITÉ VRAC, comptee une seule fois par code, a la date de son premier remplissage. Cartons = colonne
+            PRODUCTION. En aout, le fichier Excel remplace les saisies de l&apos;ERP (dans ce rapport seulement, l&apos;ERP n&apos;est pas
+            modifie). A partir du 1er septembre : l&apos;ERP.
           </div>
         ) : null}
 
@@ -146,7 +158,9 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
         <CompositionTable
           lignes={rapport.lignes}
           peutModifier={droitModifier && !rapport.erreurPourcentages}
-          sourceVrac={historique.lignes.length > 0 ? "fichier Excel (avant aout) et Fabrication" : "saisi dans la Fabrication"}
+          sourceVrac={
+            !historique.remplaceErp ? "saisi dans la Fabrication" : toutDansExcel ? "fichier Excel Suivi Production" : "fichier Excel (jusqu'a fin aout) et Fabrication"
+          }
           nomFichier={`eau-base-mp-${dateDebut}-au-${dateFin}.xlsx`}
         />
 
@@ -154,6 +168,10 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
           donnees={conditionnement.donnees}
           erreur={conditionnement.erreur}
           nomFichier={`conditionnement-utilise-${dateDebut}-au-${dateFin}.xlsx`}
+          poidsPrix={poidsPrix}
+          erreurPoidsPrix={reglages.erreur}
+          voirPrix={voirPrix}
+          peutModifier={droitModifier}
         />
       </div>
     </main>

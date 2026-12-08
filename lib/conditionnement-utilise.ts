@@ -1,11 +1,11 @@
 import { supabaseServer } from "@/lib/supabase-server";
 import { fetchAllRowsFirstPageCount } from "@/lib/fetch-all-rows-parallel";
-import type { LigneHistorique } from "@/lib/historique-production";
+import { SANS_HISTORIQUE, remplaceeParExcel, type HistoriqueProduction } from "@/lib/historique-production";
 
 // Articles de conditionnement UTILISES sur une periode (rapport "Eau / Base / MP par type") : pour chaque article fini, les cartons
 // fabriques au Conditionnement (production_carton_entries) x sa Recette Conditionnement (recettes_pf : quantite de chaque article de
 // conditionnement pour "quantite_recette_base" cartons). La page donne un total par TYPE (flacon, pot, capsule, sleeve, carton...),
-// sans le detail des articles. Les dechets ne sont pas comptes (voir Rapport Dechets). Les mois d'avant l'ERP viennent de
+// sans le detail des articles. Les dechets ne sont pas comptes (voir Rapport Dechets). De janvier a aout 2026, les cartons viennent de
 // l'historique Excel (voir lib/historique-production.ts), avec la meme formule ajustee a leur nombre de pieces par carton.
 
 export type GroupeConditionnement = "Contenants" | "Fermetures" | "Habillage et emballage" | "Autre";
@@ -33,6 +33,8 @@ const TYPES = [
 ] as const;
 
 export type CleConditionnement = (typeof TYPES)[number][0];
+
+export const CLES_CONDITIONNEMENT: string[] = TYPES.map(([cle]) => cle);
 
 function normaliser(texte: string | null | undefined): string {
   return String(texte ?? "")
@@ -133,13 +135,18 @@ async function lireParPaquets<T>(table: string, colonnes: string, colonneId: str
 export async function lireConditionnementUtilise(
   dateDebut: string,
   dateFin: string,
-  historique: LigneHistorique[] = []
+  historique: HistoriqueProduction = SANS_HISTORIQUE
 ): Promise<ConditionnementUtilise> {
-  const entrees = await fetchAllRowsFirstPageCount<{ id: number; programme_ligne_id: number; quantite: number | string | null }>(
+  const entrees = await fetchAllRowsFirstPageCount<{
+    id: number;
+    programme_ligne_id: number;
+    quantite: number | string | null;
+    date_jour: string;
+  }>(
     (debut, fin, avecCompte) =>
       supabaseServer
         .from("production_carton_entries")
-        .select("id, programme_ligne_id, quantite", avecCompte ? { count: "exact" } : undefined)
+        .select("id, programme_ligne_id, quantite, date_jour", avecCompte ? { count: "exact" } : undefined)
         .gte("date_jour", dateDebut)
         .lte("date_jour", dateFin)
         .order("id", { ascending: true })
@@ -178,11 +185,11 @@ export async function lireConditionnementUtilise(
 
   for (const entree of entrees) {
     const quantite = Number(entree.quantite ?? 0);
-    if (!Number.isFinite(quantite) || quantite === 0) continue;
+    if (!Number.isFinite(quantite) || quantite === 0 || remplaceeParExcel(historique, entree.date_jour)) continue;
     const ligne = ligneParId.get(entree.programme_ligne_id);
     ajouter(ligne?.article_id ?? null, ligne?.produit?.trim() || "Produit inconnu", null, quantite);
   }
-  for (const ligne of historique) {
+  for (const ligne of historique.lignes) {
     if (!ligne.cartons) continue;
     ajouter(ligne.articleId, ligne.nom, ligne.piecesParCarton > 0 ? ligne.piecesParCarton : null, ligne.cartons);
   }

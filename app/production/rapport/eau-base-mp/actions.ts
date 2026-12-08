@@ -2,10 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { supabaseServer } from "@/lib/supabase-server";
-import { canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
+import { canVoirPrixUser, canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
 import { logAudit } from "@/lib/audit-log";
 import { erreurPourcentages, lirePourcentage, type Pourcentages } from "@/lib/composition-vrac";
 import { CLE_COMPOSITION, TABLE_REGLAGES, lireReglages, pourcentagesDesReglages } from "@/lib/composition-vrac-donnees";
+import { CLE_POIDS_PRIX, lireValeurUnitaire, mesureDuType, poidsPrixDesReglages, type Mesure } from "@/lib/conditionnement-poids-prix";
+import { CLES_CONDITIONNEMENT } from "@/lib/conditionnement-utilise";
 
 // Enregistre les % eau / % base des types envoyes. Les types non envoyes (et les autres reglages de la table) ne changent pas.
 // Renvoie un message lisible au lieu de lever une exception : en production Next.js masque le texte des exceptions.
@@ -61,6 +63,67 @@ export async function enregistrerPourcentagesVracAction(
     resume: `Pourcentages eau/base modifies - ${changements.join(" ; ")}`.slice(0, 900),
     avant: Object.fromEntries(avant),
     apres: Object.fromEntries(apres),
+  });
+
+  revalidatePath("/production/rapport/eau-base-mp");
+  return { ok: true, message: `Enregistre (${changements.length} type${changements.length > 1 ? "s" : ""}).` };
+}
+
+// Enregistre le poids (plastique) ou le prix (cosmetique, verre) d'une piece des types envoyes ; une case videe efface la valeur.
+// Les autres types (et les autres reglages de la table) ne changent pas.
+export async function enregistrerPoidsPrixAction(
+  saisies: { cle: string; libelle: string; valeur: string }[]
+): Promise<{ ok: true; message: string } | { ok: false; message: string }> {
+  const currentUser = await getCurrentStockUser();
+  if (!(await canWritePageUser(currentUser, "productionRapportCompositionVrac"))) {
+    return { ok: false, message: "Cet utilisateur ne peut pas modifier les poids et les prix." };
+  }
+  const voirPrix = await canVoirPrixUser(currentUser);
+
+  const nouvelles: { cle: string; libelle: string; mesure: Mesure; valeur: number | null }[] = [];
+  for (const saisie of Array.isArray(saisies) ? saisies : []) {
+    const cle = String(saisie?.cle ?? "");
+    if (!CLES_CONDITIONNEMENT.includes(cle)) return { ok: false, message: "Type d'article invalide." };
+    const libelle = String(saisie?.libelle ?? cle).slice(0, 60);
+    const mesure = mesureDuType(cle);
+    if (mesure === "prix" && !voirPrix) return { ok: false, message: "Cet utilisateur ne peut pas modifier les prix. Rien n'est enregistre." };
+    const valeur = lireValeurUnitaire(saisie.valeur);
+    if (valeur !== null && Number.isNaN(valeur)) return { ok: false, message: `${libelle} : nombre invalide. Rien n'est enregistre.` };
+    nouvelles.push({ cle, libelle, mesure, valeur });
+  }
+
+  let reglages: { donnees: Record<string, unknown>; existe: boolean };
+  try {
+    reglages = await lireReglages();
+  } catch (erreur) {
+    return { ok: false, message: `Lecture impossible : ${erreur instanceof Error ? erreur.message : "erreur inconnue"}` };
+  }
+
+  const avant = poidsPrixDesReglages(reglages.donnees);
+  const apres = { poids: { ...avant.poids }, prix: { ...avant.prix } };
+  const changements: string[] = [];
+  for (const { cle, libelle, mesure, valeur } of nouvelles) {
+    if ((avant[mesure][cle] ?? null) === valeur) continue;
+    if (valeur === null) delete apres[mesure][cle];
+    else apres[mesure][cle] = valeur;
+    changements.push(`${libelle} : ${mesure} ${valeur ?? "-"} ${mesure === "poids" ? "g" : "FCFA"}`);
+  }
+  if (changements.length === 0) return { ok: true, message: "Aucun changement." };
+
+  const donnees = { ...reglages.donnees, [CLE_POIDS_PRIX]: apres };
+  const { error } = await supabaseServer
+    .from(TABLE_REGLAGES)
+    .upsert({ id: 1, donnees, updated_by: currentUser, updated_at: new Date().toISOString() }, { onConflict: "id" });
+  if (error) return { ok: false, message: `Enregistrement impossible : ${error.message}` };
+
+  await logAudit({
+    utilisateur: currentUser,
+    module: "Production",
+    action: "modification",
+    cible: "Eau / Base / MP par type",
+    resume: `Poids et prix du conditionnement modifies - ${changements.join(" ; ")}`.slice(0, 900),
+    avant,
+    apres,
   });
 
   revalidatePath("/production/rapport/eau-base-mp");
