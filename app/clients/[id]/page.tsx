@@ -2,7 +2,7 @@ import Link from "next/link";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { formatDate } from "@/lib/format-date";
-import { formatStatus } from "@/app/commandes/[id]/page";
+import { formatStatus } from "@/lib/commandes";
 import { formaterFcfa } from "@/lib/formats";
 import { lireClient, lireCommandesDuClient, lireFacturesEtPaiements } from "../lectures";
 

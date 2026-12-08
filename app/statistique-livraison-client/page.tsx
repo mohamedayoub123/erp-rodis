@@ -5,6 +5,7 @@ import { RefreshButton } from "@/app/_components/refresh-button";
 import { SearchableFilterInput } from "@/app/_components/searchable-filter-input";
 import { lireListeParam } from "@/lib/filtre-multiple";
 import { formaterNombre } from "@/lib/formats";
+import { extractTransitionDate } from "@/lib/commandes";
 
 type SearchParams = Promise<{
   client?: string;
@@ -37,14 +38,6 @@ const MOIS = ["Janvier", "Fevrier", "Mars", "Avril", "Mai", "Juin", "Juillet", "
 function libelleMois(cle: string) {
   const [annee, mois] = cle.split("-");
   return `${MOIS[Number(mois) - 1] ?? mois} ${annee}`;
-}
-
-function extractTransitionDate(commentaire: string | null | undefined, transitionKey: string) {
-  if (!commentaire) return "";
-
-  const parts = commentaire.split("|").map((part) => part.trim());
-  const token = parts.find((part) => part.startsWith(`DATE_TRANSITION_${transitionKey}:`));
-  return token ? token.replace(`DATE_TRANSITION_${transitionKey}:`, "").trim() : "";
 }
 
 function daysBetween(fromValue: string, toValue: string) {

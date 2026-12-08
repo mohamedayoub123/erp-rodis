@@ -6,7 +6,7 @@ import { canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
 import { recalculerEcritureFabricationVrac } from "@/app/production/suivi-production/actions";
 import { recalculerEcritureEntreeProduction } from "@/app/mouvements/produit-fini/entree-production/actions";
 import { recalculerEcritureAchatMp } from "@/app/stock/matiere-premiere/commande/actions";
-import { creerEcritureVente } from "@/app/commandes/actions";
+import { creerEcritureVente } from "@/lib/ecriture-vente";
 
 const CONCURRENCE = 5;
 

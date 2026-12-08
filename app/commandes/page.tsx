@@ -1,16 +1,9 @@
 import Link from "next/link";
-import {
-  cancelFifoBatchAction,
-  changeCommandeStatusAction,
-  creerEcritureVente,
-  deleteProformaGroupAction,
-  togglePretStockAction,
-} from "./actions";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { DeleteIconButton } from "@/app/_components/delete-icon-button";
 import { SubmitButton } from "@/app/_components/submit-button";
-import { supabaseServer } from "@/lib/supabase-server";
+import { SearchableFilterInput } from "@/app/_components/searchable-filter-input";
 import {
   canChangeStatusCommandesUser,
   canDeleteCommandesUser,
@@ -19,84 +12,21 @@ import {
   getCurrentStockUser,
 } from "@/lib/stock-auth";
 import { formatDate } from "@/lib/format-date";
+import { extractTransitionDate, formatStatus } from "@/lib/commandes";
 import { lireValeursDistinctes } from "@/lib/lire-valeurs-distinctes";
-import { SearchableFilterInput } from "@/app/_components/searchable-filter-input";
+import { fetchDimensionsProduitsFinis } from "@/lib/dimensions-produit";
+import { cancelFifoBatchAction } from "./actions-dispatch";
+import { changeCommandeStatusAction, deleteProformaGroupAction, togglePretStockAction } from "./actions-statut";
+import { calculerLignesListe, regrouperParProforma, type CommandeListRow } from "./calcul";
+import { guerirEcrituresVente } from "./guerir-ecritures-vente";
+import { fetchAllCommandeLignes, fetchDispatchedCommandeIds, lireCommandes, lirePrixVente } from "./lectures";
 import { PretStockToggle } from "./pret-stock-toggle";
-import { fetchDimensionsProduitsFinis, volumeCartonM3 } from "@/lib/dimensions-produit";
 
 type SearchParams = Promise<{
   q?: string;
   statut?: string;
   avertissement?: string;
 }>;
-
-type CommandeListRow = {
-  id: number;
-  numero_proforma: string;
-  client: string;
-  statut: string;
-  commentaire: string | null;
-  mode_chargement: string | null;
-  type_tc: string | null;
-  created_at: string | null;
-};
-
-type CommandeRow = CommandeListRow & {
-  lignes_count: number;
-  carton_total: number;
-  prix_total: number | null;
-  prix_incomplet: boolean;
-  volume_total: number | null;
-  poids_total: number | null;
-  dimensions_incomplet: boolean;
-};
-
-type ProformaGroup = {
-  numeroProforma: string;
-  client: string;
-  modeChargement: string | null;
-  createdAt: string | null;
-  rows: CommandeRow[];
-  statusCounts: { statut: string; count: number }[];
-  openTargetId: number;
-  pretStock: boolean;
-  pretStockDate: string;
-};
-
-function extractTransitionDate(commentaire: string | null | undefined, transitionKey: string) {
-  if (!commentaire) return "";
-
-  const parts = commentaire.split("|").map((part) => part.trim());
-  const token = parts.find((part) => part.startsWith(`DATE_TRANSITION_${transitionKey}:`));
-  return token ? token.replace(`DATE_TRANSITION_${transitionKey}:`, "").trim() : "";
-}
-
-// Meme encodage que upsertPretStockComment cote actions.ts - lu ici depuis
-// le commentaire du 1er camion de la proforma (togglePretStockAction marque
-// toujours tous les camions freres a l'identique).
-function extractPretStock(commentaire: string | null | undefined) {
-  if (!commentaire) return { checked: false, date: "" };
-
-  const parts = commentaire.split("|").map((part) => part.trim());
-  const checked = parts.includes("PRET_STOCK:oui");
-  const dateToken = parts.find((part) => part.startsWith("PRET_STOCK_DATE:"));
-  const date = dateToken ? dateToken.replace("PRET_STOCK_DATE:", "").trim() : "";
-  return { checked, date };
-}
-
-function formatStatus(value: string | null) {
-  const status = (value || "").toUpperCase();
-
-  if (status === "LIVREE") return "Livree";
-  if (status === "BL_TRANSFORME") return "BL transforme";
-  if (status === "STAND") return "Stand";
-  if (status === "EN_COURS") return "En cours";
-  if (status === "FIFO_PARTIEL") return "En cours";
-  if (status === "FIFO_CALCULE") return "En cours";
-  if (status === "SAISIE_WEB") return "En cours";
-
-  return value || "-";
-}
 
 function statusClasses(value: string | null) {
   const status = (value || "").toUpperCase();
@@ -114,80 +44,6 @@ function statusClasses(value: string | null) {
   }
 
   return "bg-sky-50 text-sky-900";
-}
-
-// Sibling trucks are stored as "<proforma>-2", "<proforma>-3"... to satisfy
-// the unique constraint on numero_proforma - strip that so the user only
-// ever sees the plain number.
-function getBaseProforma(numeroProforma: string) {
-  return numeroProforma.replace(/-\d+$/, "");
-}
-
-// Pour savoir sur quelles commandes montrer "Annuler dispatch" directement
-// depuis la liste (sans devoir ouvrir chaque commande) - une commande est
-// "dispatchee" des qu'elle a au moins une ligne fifo_resultats.
-async function fetchDispatchedCommandeIds(commandeIds: number[]): Promise<Set<number>> {
-  const dispatched = new Set<number>();
-  if (commandeIds.length === 0) return dispatched;
-
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("fifo_resultats")
-      .select("commande_id")
-      .in("commande_id", commandeIds)
-      // Meme correctif d'ordre stable que sur la page detail (voir
-      // fetchStockGroupsByArticle) - evite de sauter des lignes entre 2
-      // pages sur une table active.
-      .order("id", { ascending: true })
-      .range(from, from + pageSize - 1);
-
-    if (error) break;
-
-    const chunk = (data as { commande_id: number }[] | null) ?? [];
-    for (const row of chunk) dispatched.add(row.commande_id);
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return dispatched;
-}
-
-// Toutes les lignes de commande pour ces commandes (pagine par 1000 -
-// Supabase plafonne silencieusement une requete sans .range() a 1000
-// lignes, ce qui faisait disparaitre Lignes/Total carton/Prix/Volume/Poids
-// sur des commandes entieres des que le total de lignes depassait 1000).
-async function fetchAllCommandeLignes(
-  commandeIds: number[]
-): Promise<{ commande_id: number; article_id: number | null; quantite_demandee: number | null }[]> {
-  const rows: { commande_id: number; article_id: number | null; quantite_demandee: number | null }[] = [];
-  if (commandeIds.length === 0) return rows;
-
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("commande_lignes")
-      .select("commande_id, article_id, quantite_demandee")
-      .in("commande_id", commandeIds)
-      .order("id", { ascending: true })
-      .range(from, from + pageSize - 1);
-
-    if (error) break;
-
-    const chunk =
-      (data as { commande_id: number; article_id: number | null; quantite_demandee: number | null }[] | null) ?? [];
-    rows.push(...chunk);
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return rows;
 }
 
 export default async function CommandesPage({
@@ -209,21 +65,8 @@ export default async function CommandesPage({
   const statut = (params.statut || "").trim().toUpperCase();
   const avertissement = params.avertissement || "";
 
-  let commandesQuery = supabaseServer
-    .from("commandes")
-    .select("id, numero_proforma, client, statut, commentaire, mode_chargement, type_tc, created_at")
-    .order("id", { ascending: false });
-
-  if (q) {
-    commandesQuery = commandesQuery.or(`numero_proforma.ilike.%${q}%,client.ilike.%${q}%`);
-  }
-
-  if (statut) {
-    commandesQuery = commandesQuery.eq("statut", statut);
-  }
-
   const [{ data, error }, { values: proformaValues }, { values: clientValues }] = await Promise.all([
-    commandesQuery.limit(300),
+    lireCommandes(q, statut),
     lireValeursDistinctes("commandes", "numero_proforma"),
     lireValeursDistinctes("commandes", "client"),
   ]);
@@ -234,45 +77,8 @@ export default async function CommandesPage({
   const commandeListRows = (data as CommandeListRow[] | null) ?? [];
   const commandeIds = commandeListRows.map((commande) => commande.id);
 
-  // Auto-guerison silencieuse - aucun bouton, aucune page a part : parmi les
-  // commandes LIVREE affichees ici, celles qui ont deja un resultat FIFO
-  // (donc une vraie sortie de stock) mais aucune ecriture Vente recreent la
-  // leur toutes seules a chaque chargement de cette liste. Couvre le cas ou
-  // meme les 3 tentatives de deliverCommandeAction ont echoue - la commande
-  // ne reste jamais durablement sans ecriture tant que quelqu'un revoit
-  // cette liste.
-  const livreeIds = commandeListRows.filter((c) => (c.statut || "").toUpperCase() === "LIVREE").map((c) => c.id);
-  if (livreeIds.length > 0) {
-    const [{ data: fifoPresenceData }, { data: ecrituresExistantesData }] = await Promise.all([
-      supabaseServer.from("fifo_resultats").select("commande_id").in("commande_id", livreeIds),
-      supabaseServer
-        .from("ecritures_comptables")
-        .select("source_id")
-        .eq("source_type", "commande_vente")
-        .in("source_id", livreeIds.map(String)),
-    ]);
-    const aVraimentLivre = new Set(
-      ((fifoPresenceData ?? []) as { commande_id: number | null }[]).map((r) => r.commande_id).filter(Boolean)
-    );
-    const dejaFacture = new Set(((ecrituresExistantesData ?? []) as { source_id: string }[]).map((r) => r.source_id));
-    // Plafonne a 5 par chargement, et {recalculerCoutVente: false} - meme
-    // raison que le recalcul de prix (voir prix-vente/actions.ts) : cette
-    // liste a besoin de l'ecriture Vente pour etre coherente, jamais du
-    // Cout de vente (FEFO+recette, invisible ici) qui rendrait cette page
-    // lente pour rien pour un cas rare. Le Cout de vente de ces commandes
-    // se remplira au prochain passage par un chemin qui en a vraiment
-    // besoin (nouvelle livraison, Reconstituer l'historique en direct).
-    const aGuerir = livreeIds.filter((id) => aVraimentLivre.has(id) && !dejaFacture.has(String(id))).slice(0, 5);
-    if (aGuerir.length > 0) {
-      await Promise.all(
-        aGuerir.map((id) =>
-          creerEcritureVente(id, currentStockUser, { recalculerCoutVente: false }).catch((err) =>
-            console.error(`Auto-guerison vente echouee (${id}):`, err)
-          )
-        )
-      );
-    }
-  }
+  // Recree l'ecriture Vente des commandes livrees qui n'en ont pas (voir guerir-ecritures-vente.ts).
+  await guerirEcrituresVente(commandeListRows, currentStockUser);
 
   // La liste affiche compte de lignes + total carton + prix total par
   // commande - il faut donc aussi l'article_id de chaque ligne (pas juste
@@ -290,121 +96,13 @@ export default async function CommandesPage({
   // (articles.prix_vente, une simple colonne - pas de calcul FEFO) suffit
   // pour un total indicatif ici, le vrai montant facture reste sur la page
   // detail de chaque commande (ecriture Vente reelle, voir fetchMontantFactureCommande).
-  const [dimensionsParArticle, { data: prixVenteData }] = await Promise.all([
+  const [dimensionsParArticle, prixVenteByArticle] = await Promise.all([
     fetchDimensionsProduitsFinis(articleIdsPourLignes),
-    articleIdsPourLignes.length > 0
-      ? supabaseServer.from("articles").select("id, prix_vente").in("id", articleIdsPourLignes)
-      : Promise.resolve({ data: [] as { id: number; prix_vente: number | null }[] }),
+    lirePrixVente(articleIdsPourLignes),
   ]);
-  const prixVenteByArticle = new Map(
-    ((prixVenteData ?? []) as { id: number; prix_vente: number | null }[]).map((a) => [a.id, a.prix_vente])
-  );
 
-  const lignesCountByCommande = new Map<number, number>();
-  const cartonTotalByCommande = new Map<number, number>();
-  const prixTotalByCommande = new Map<number, number>();
-  const prixIncompletByCommande = new Map<number, boolean>();
-  const volumeTotalByCommande = new Map<number, number>();
-  const poidsTotalByCommande = new Map<number, number>();
-  const dimensionsIncompletByCommande = new Map<number, boolean>();
-  for (const row of lignesRows) {
-    lignesCountByCommande.set(
-      row.commande_id,
-      (lignesCountByCommande.get(row.commande_id) ?? 0) + 1
-    );
-    cartonTotalByCommande.set(
-      row.commande_id,
-      (cartonTotalByCommande.get(row.commande_id) ?? 0) + Number(row.quantite_demandee ?? 0)
-    );
-
-    const prixVente = row.article_id !== null ? prixVenteByArticle.get(row.article_id) : undefined;
-    if (prixVente !== null && prixVente !== undefined) {
-      prixTotalByCommande.set(
-        row.commande_id,
-        (prixTotalByCommande.get(row.commande_id) ?? 0) + Number(row.quantite_demandee ?? 0) * prixVente
-      );
-    } else {
-      prixIncompletByCommande.set(row.commande_id, true);
-    }
-
-    const dim = row.article_id !== null ? dimensionsParArticle.get(row.article_id) : undefined;
-    const volumeCarton = volumeCartonM3(dim);
-    if (volumeCarton !== null) {
-      volumeTotalByCommande.set(
-        row.commande_id,
-        (volumeTotalByCommande.get(row.commande_id) ?? 0) + Number(row.quantite_demandee ?? 0) * volumeCarton
-      );
-    } else {
-      dimensionsIncompletByCommande.set(row.commande_id, true);
-    }
-    if (dim?.poidsBrut !== null && dim?.poidsBrut !== undefined) {
-      poidsTotalByCommande.set(
-        row.commande_id,
-        (poidsTotalByCommande.get(row.commande_id) ?? 0) + Number(row.quantite_demandee ?? 0) * dim.poidsBrut
-      );
-    } else {
-      dimensionsIncompletByCommande.set(row.commande_id, true);
-    }
-  }
-
-  const commandes: CommandeRow[] = commandeListRows.map((commande) => ({
-    ...commande,
-    lignes_count: lignesCountByCommande.get(commande.id) ?? 0,
-    carton_total: cartonTotalByCommande.get(commande.id) ?? 0,
-    prix_total: prixTotalByCommande.has(commande.id) ? (prixTotalByCommande.get(commande.id) as number) : null,
-    prix_incomplet: prixIncompletByCommande.get(commande.id) ?? false,
-    volume_total: volumeTotalByCommande.has(commande.id) ? (volumeTotalByCommande.get(commande.id) as number) : null,
-    poids_total: poidsTotalByCommande.has(commande.id) ? (poidsTotalByCommande.get(commande.id) as number) : null,
-    dimensions_incomplet: dimensionsIncompletByCommande.get(commande.id) ?? false,
-  }));
-
-  // One truck/container = one commande row (see createManualCommandeAction),
-  // all sharing the same numero_proforma - group them back into a single
-  // list row so the list reads as "1 order" while each truck still keeps
-  // its own status and can be delivered independently.
-  const groupsByProforma = new Map<string, CommandeRow[]>();
-  for (const commande of commandes) {
-    const baseProforma = getBaseProforma(commande.numero_proforma);
-    const group = groupsByProforma.get(baseProforma) ?? [];
-    group.push(commande);
-    groupsByProforma.set(baseProforma, group);
-  }
-
-  const proformaGroups: ProformaGroup[] = [...groupsByProforma.entries()].map(
-    ([numeroProforma, rows]) => {
-      const statusOrder = ["EN_COURS", "STAND", "BL_TRANSFORME", "LIVREE"];
-      const countsByStatus = new Map<string, number>();
-      for (const row of rows) {
-        const key = row.statut || "EN_COURS";
-        countsByStatus.set(key, (countsByStatus.get(key) ?? 0) + 1);
-      }
-      const statusCounts = [...countsByStatus.entries()]
-        .sort((a, b) => statusOrder.indexOf(a[0]) - statusOrder.indexOf(b[0]))
-        .map(([statut, count]) => ({ statut, count }));
-
-      const openTarget = rows.find((row) => row.statut !== "LIVREE") ?? rows[0];
-      const createdAt = rows.reduce<string | null>((earliest, row) => {
-        if (!row.created_at) return earliest;
-        if (!earliest) return row.created_at;
-        return row.created_at < earliest ? row.created_at : earliest;
-      }, null);
-      const pretStockInfo = extractPretStock(rows[0]?.commentaire);
-
-      return {
-        numeroProforma,
-        client: rows[0].client,
-        modeChargement: rows[0].mode_chargement,
-        createdAt,
-        rows,
-        statusCounts,
-        openTargetId: openTarget.id,
-        pretStock: pretStockInfo.checked,
-        pretStockDate: pretStockInfo.date,
-      };
-    }
-  );
-
-  proformaGroups.sort((a, b) => Math.max(...b.rows.map((r) => r.id)) - Math.max(...a.rows.map((r) => r.id)));
+  const commandes = calculerLignesListe(commandeListRows, lignesRows, prixVenteByArticle, dimensionsParArticle);
+  const proformaGroups = regrouperParProforma(commandes);
 
   return (
     <main className="min-h-screen bg-[linear-gradient(180deg,#eef6ff_0%,#f8fbff_48%,#ffffff_100%)] px-6 py-8 text-slate-900 lg:px-10">

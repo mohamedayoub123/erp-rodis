@@ -4,7 +4,7 @@ import {
   recalculerEcritureEntreeProduction,
   recalculerEcritureConditionnementMp,
 } from "@/app/mouvements/produit-fini/entree-production/actions";
-import { creerEcritureVente } from "@/app/commandes/actions";
+import { creerEcritureVente } from "@/lib/ecriture-vente";
 
 // Point d'entree unique pour "un prix de lot MP vient d'etre corrige,
 // recalcule tout ce qui a deja ete chiffre avec" - regroupe les 3

@@ -11,6 +11,7 @@ import {
 import type { ExportCommandColumn, ExportDataRow } from "./tableau-export-button";
 import type { ComposantArticle } from "@/lib/composants-types";
 import { remarqueTableauDisponible } from "@/lib/remarque-tableau-commande";
+import { getBaseProforma } from "@/lib/commandes";
 
 // Donnees du Tableau de commande (une famille = un tableau). Code deplace
 // depuis page.tsx pour pouvoir etre reutilise par l'export Excel de toutes
@@ -138,15 +139,6 @@ export function computeCurrentStockLikeStockPage(rows: StockPageRawRow[]) {
   }
 
   return Number(latestStock ?? 0);
-}
-
-// Une commande sur plusieurs camions cree une ligne "commandes" separee par
-// camion (proforma suffixe "-2", "-3", ...) mais reste UNE seule commande
-// pour l'affichage : on regroupe donc par proforma de base pour ne pas
-// l'ecrire plusieurs fois dans le tableau (les quantites de chaque camion
-// s'additionnent naturellement puisqu'elles partagent la meme cle).
-export function getBaseProforma(numeroProforma: string) {
-  return numeroProforma.replace(/-\d+$/, "");
 }
 
 export function buildCommandeKey(row: {

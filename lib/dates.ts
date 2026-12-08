@@ -52,3 +52,10 @@ export function formatMoisLong(monthKey: string) {
   const date = new Date(Number(year), Number(month) - 1, 1);
   return new Intl.DateTimeFormat("fr-FR", { month: "long", year: "numeric" }).format(date);
 }
+
+// Nombre de jours entre deux dates "aaaa-mm-jj..." (l'heure ne compte pas).
+export function joursEntre(fromValue: string, toValue: string) {
+  const fromDate = new Date(`${fromValue.slice(0, 10)}T00:00:00`);
+  const toDate = new Date(`${toValue.slice(0, 10)}T00:00:00`);
+  return Math.round((toDate.getTime() - fromDate.getTime()) / 86400000);
+}

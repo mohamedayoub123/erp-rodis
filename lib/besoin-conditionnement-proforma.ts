@@ -5,9 +5,9 @@ import {
   buildCommandeKey,
   fetchArticleStocksFromStockPage,
   fetchQtEnCoursConditionnementDetaille,
-  getBaseProforma,
   normalizeArticle,
 } from "@/app/tableau-commandes/family-data";
+import { getBaseProforma } from "@/lib/commandes";
 import { computeStatutBc } from "@/app/stock/matiere-premiere/bc/constants";
 import { calculerDeductionTiProgrammes, type DeductionTiMp } from "@/lib/ti-programmes";
 

@@ -1,535 +1,47 @@
 import Link from "next/link";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
+import { LazyDetails } from "@/app/_components/lazy-details";
+import { DeleteIconButton } from "@/app/_components/delete-icon-button";
+import { SubmitButton } from "@/app/_components/submit-button";
+import { canDeleteCommandesUser, canVoirPrixUser, canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
+import { formatDate } from "@/lib/format-date";
+import { formatStatus, getBaseProforma, sortLignesByFamily } from "@/lib/commandes";
+import { fetchCoutsParCartonProduitsFinis } from "@/lib/prix-revient";
+import { fetchDimensionsProduitsFinis, volumeCartonM3 } from "@/lib/dimensions-produit";
+import { updateManualCommandeAction } from "../actions";
 import {
   addFifoLigneForNewArticleAction,
   addManualFifoLotAction,
   calculateFifoForCommandeAction,
   cancelFifoBatchAction,
-  deleteCommandeTruckAction,
-  deliverCommandeAction,
   fetchArticleOptionsAction,
   fetchAvailableCodesForNewArticleAction,
   updateAllFifoResultsAction,
-  updateManualCommandeAction,
-} from "../actions";
-import { LazyDetails } from "@/app/_components/lazy-details";
-import { supabaseServer } from "@/lib/supabase-server";
-import { canDeleteCommandesUser, canVoirPrixUser, canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
+} from "../actions-dispatch";
+import { deleteCommandeTruckAction, deliverCommandeAction } from "../actions-statut";
+import { extractPreparateur } from "../marqueurs-statut";
+import { calculerTotauxCommande, getArticleName, getArticleType, isContainerMode, resumerCamions } from "./calcul";
+import {
+  fetchAllClientNamesForCommandeDetail,
+  fetchMontantFactureCommande,
+  findClientPays,
+  lireCamionsDeLaProforma,
+  lireCommandeDetail,
+  lirePaiementsCommande,
+  lireResultatsFifo,
+  getArticleAvailabilityMap,
+  getClosestClarifiantDates,
+  type CommandeDetailRow,
+  type CommandePaiementRow,
+  type FifoResultRow,
+} from "./lectures";
 import { PrintButton } from "./print-button";
-import { formatDate } from "@/lib/format-date";
 import { LignesCommandeField } from "./lignes-commande-field";
-import { DeleteIconButton } from "@/app/_components/delete-icon-button";
-import { SubmitButton } from "@/app/_components/submit-button";
 import { FifoResultsTable, type FifoResultRowData } from "./fifo-results-table";
 import { FifoAddLigneForm } from "./fifo-add-ligne-form";
-import { familyRank, articleTypeRank, articleContenanceFromName } from "@/lib/gamme-families";
-import { fetchCoutsParCartonProduitsFinis } from "@/lib/prix-revient";
-import { fetchDimensionsProduitsFinis, volumeCartonM3 } from "@/lib/dimensions-produit";
-import { COMPTE_CLIENTS } from "@/lib/comptabilite";
 import { PaiementsSection } from "./paiements-section";
-import { fetchStockGroupsByArticle, fetchReservedByKey, buildAvailableCodesByArticle } from "./stock-codes";
-import { fetchAllRowsParallel } from "@/lib/fetch-all-rows-parallel";
-import { monthsBetween } from "@/lib/dates";
-
-type CommandeDetailRow = {
-  id: number;
-  numero_proforma: string;
-  client: string;
-  statut: string;
-  commentaire: string | null;
-  mode_chargement: string | null;
-  type_tc: string | null;
-  created_at: string | null;
-  commande_lignes:
-    | {
-        id: number;
-        article_id: number;
-        quantite_demandee: number;
-        qt_non_dispo_total: number | null;
-        qt_non_dispo_2_mois: number | null;
-        qt_non_dispo_4_mois: number | null;
-        qt_non_dispo_6_mois: number | null;
-        articles:
-          | { nom_article: string | null; type_article: string | null; gamme: string | null }
-          | { nom_article: string | null; type_article: string | null; gamme: string | null }[]
-          | null;
-      }[]
-    | null;
-};
-
-// Meme ordre que /articles/produit-fini et /tableau-commandes : familles
-// (White Secret en premier), puis a l'interieur d'une famille l'ordre par
-// type d'article (Lait, Creme, DSR...), puis par contenance decroissante,
-// puis alphabetique - pour que la commande se lise et se dispatche dans le
-// meme ordre partout, au lieu de l'ordre de creation des lignes.
-function sortCommandeLignesByFamily<
-  T extends { articles: { nom_article: string | null; gamme: string | null } | { nom_article: string | null; gamme: string | null }[] | null }
->(lignes: T[]): T[] {
-  function resolveArticle(ligne: T) {
-    const relation = ligne.articles;
-    return Array.isArray(relation) ? relation[0] : relation;
-  }
-
-  return [...lignes].sort((a, b) => {
-    const articleA = resolveArticle(a);
-    const articleB = resolveArticle(b);
-
-    const rankA = familyRank(articleA?.gamme ?? null);
-    const rankB = familyRank(articleB?.gamme ?? null);
-    if (rankA !== rankB) return rankA - rankB;
-
-    const typeRankA = articleTypeRank(articleA?.nom_article ?? null);
-    const typeRankB = articleTypeRank(articleB?.nom_article ?? null);
-    if (typeRankA !== typeRankB) return typeRankA - typeRankB;
-
-    const contenanceDiff =
-      articleContenanceFromName(articleB?.nom_article ?? null) -
-      articleContenanceFromName(articleA?.nom_article ?? null);
-    if (contenanceDiff !== 0) return contenanceDiff;
-
-    return String(articleA?.nom_article ?? "").localeCompare(String(articleB?.nom_article ?? ""), "fr", {
-      sensitivity: "base",
-    });
-  });
-}
-
-type FifoResultRow = {
-  id: number;
-  commande_ligne_id: number;
-  article_id: number;
-  numero_lot: string | null;
-  date_fabrication: string | null;
-  chambre: string | null;
-  quantite_chargee: number;
-  preparateur: string | null;
-  regle_appliquee: string | null;
-  articles: { nom_article: string | null } | { nom_article: string | null }[] | null;
-};
-
-type LotMovementAvailabilityRow = {
-  id: number;
-  article_id: number;
-  numero_lot: string | null;
-  code_normalise: string | null;
-  date_fabrication: string | null;
-  qte_entree: number | null;
-  qte_sortie: number | null;
-};
-
-type ArticleAvailability = {
-  total: number;
-  twoMonths: number;
-  fourMonths: number;
-  sixMonths: number;
-};
-
-function getArticleName(
-  relation:
-    | { nom_article: string | null }
-    | { nom_article: string | null }[]
-    | null
-    | undefined
-) {
-  if (Array.isArray(relation)) {
-    return relation[0]?.nom_article || "-";
-  }
-
-  return relation?.nom_article || "-";
-}
-
-function getArticleType(
-  relation:
-    | { type_article: string | null }
-    | { type_article: string | null }[]
-    | null
-    | undefined
-) {
-  if (Array.isArray(relation)) {
-    return relation[0]?.type_article || "";
-  }
-
-  return relation?.type_article || "";
-}
-
-function normalizeClientName(value: string) {
-  return value.replace(/ /g, "").trim().toUpperCase();
-}
-
-// Certains clients importes en masse ont un client_normalise qui garde les
-// espaces (ex: "IPP SARL") au lieu de la convention utilisee par le
-// formulaire "Ajouter client" (espaces retires: "IPPSARL") - on essaie donc
-// plusieurs formes avant d'abandonner.
-async function findClientPays(clientName: string) {
-  const trimmed = (clientName || "").trim();
-
-  if (!trimmed) {
-    return "";
-  }
-
-  const attempts = [
-    supabaseServer
-      .from("clients")
-      .select("pays")
-      .eq("client_normalise", normalizeClientName(trimmed))
-      .maybeSingle(),
-    supabaseServer
-      .from("clients")
-      .select("pays")
-      .eq("client_normalise", trimmed.toUpperCase())
-      .maybeSingle(),
-    supabaseServer.from("clients").select("pays").ilike("nom_client", trimmed).maybeSingle(),
-  ];
-
-  for (const attempt of attempts) {
-    const { data } = await attempt;
-    const pays = (data as { pays: string | null } | null)?.pays;
-
-    if (pays && pays.trim()) {
-      return pays.trim();
-    }
-  }
-
-  return "";
-}
-
-// mode_chargement peut valoir "CAMION", "CONTINAIR", "TC", "TC20" ou
-// "TC40" (voir le <select> plus bas) - les anciens tests ne reconnaissaient
-// pas "TC"/"TC20"/"TC40" comme conteneur.
-function isContainerMode(modeChargement: string | null | undefined) {
-  const value = (modeChargement || "").toUpperCase();
-  return (
-    value.startsWith("TC") ||
-    value.includes("CONTINAIR") ||
-    value.includes("CONTENAIR") ||
-    value.includes("CONTENEUR") ||
-    value.includes("CONTAINER")
-  );
-}
-
-// Sibling trucks are stored as "<proforma>-2", "<proforma>-3"... to satisfy
-// the unique constraint on numero_proforma - strip that for display so the
-// user only ever sees the plain number.
-function getBaseProforma(numeroProforma: string) {
-  return numeroProforma.replace(/-\d+$/, "");
-}
-
-export function formatStatus(value: string | null) {
-  const status = (value || "").toUpperCase();
-
-  if (status === "LIVREE") return "Livree";
-  if (status === "BL_TRANSFORME") return "BL transforme";
-  if (status === "STAND") return "Stand";
-  if (status === "EN_COURS") return "En cours";
-  if (status === "FIFO_PARTIEL") return "En cours";
-  if (status === "FIFO_CALCULE") return "En cours";
-  if (status === "SAISIE_WEB") return "En cours";
-
-  return value || "-";
-}
-
-function extractPreparateur(commentaire: string | null | undefined) {
-  if (!commentaire) return "";
-
-  const parts = commentaire.split("|").map((part) => part.trim());
-  const token = parts.find((part) => part.startsWith("PREPARATEUR_COMMANDE:"));
-  return token ? token.replace("PREPARATEUR_COMMANDE:", "").trim() : "";
-}
-
-// Le solde d'un lot (article_id + code_normalise/numero_lot) doit etre
-// additionne sur TOUTES ses lignes avant de regarder son age - sinon une
-// grosse entree ancienne (solde d'ouverture importe en vrac, date factice)
-// et les sorties recentes qui la consomment tombent dans des tranches
-// d'age differentes et faussent le calcul (une tranche peut meme devenir
-// negative). Regle "plus ancienne date gagne" pour la date representative,
-// comme partout ailleurs dans l'app.
-async function getArticleAvailabilityMap(articleIds: number[]) {
-  if (articleIds.length === 0) {
-    return new Map<number, ArticleAvailability>();
-  }
-
-  // Sans ordre explicite, Postgres ne garantit pas un ordre stable entre 2
-  // pages - sur une table aussi grosse et active que lots_stock (ecritures
-  // concurrentes constantes par d'autres commandes pendant la lecture), des
-  // lignes pouvaient silencieusement passer entre 2 pages et ne jamais etre
-  // comptees. Confirme concretement sur le code AA3776 : ses 2 lignes de
-  // SORTIE (26 + 297 = 323) disparaissaient, laissant seulement les 2
-  // lignes d'ENTREE (26 + 297 = 323 aussi) - d'ou un "323 disponible"
-  // affiche alors que le stock reel net etait 0. order("id") donne un tri
-  // stable et unique, donc une pagination toujours complete (fetchAllRowsParallel
-  // lance les pages en parallele mais chacune reste triee/decoupee par id).
-  const rows = await fetchAllRowsParallel<LotMovementAvailabilityRow>(
-    () =>
-      supabaseServer
-        .from("lots_stock")
-        .select("id", { count: "exact", head: true })
-        .in("article_id", articleIds),
-    (from, to) =>
-      supabaseServer
-        .from("lots_stock")
-        .select("id, article_id, numero_lot, code_normalise, date_fabrication, qte_entree, qte_sortie")
-        .in("article_id", articleIds)
-        .order("id", { ascending: true })
-        .range(from, to)
-  );
-
-  const lotBalances = new Map<
-    string,
-    { article_id: number; qty: number; date_fabrication: string | null }
-  >();
-
-  for (const row of rows) {
-    const key = `${row.article_id}::${String(row.code_normalise || row.numero_lot || "").trim().toUpperCase()}`;
-    const current = lotBalances.get(key) ?? {
-      article_id: row.article_id,
-      qty: 0,
-      date_fabrication: row.date_fabrication,
-    };
-
-    current.qty += Number(row.qte_entree ?? 0) - Number(row.qte_sortie ?? 0);
-
-    if (
-      row.date_fabrication &&
-      (!current.date_fabrication ||
-        new Date(row.date_fabrication).getTime() < new Date(current.date_fabrication).getTime())
-    ) {
-      current.date_fabrication = row.date_fabrication;
-    }
-
-    lotBalances.set(key, current);
-  }
-
-  const today = new Date();
-  const availability = new Map<number, ArticleAvailability>();
-
-  for (const lot of lotBalances.values()) {
-    if (lot.qty <= 0) continue;
-
-    const current = availability.get(lot.article_id) ?? {
-      total: 0,
-      twoMonths: 0,
-      fourMonths: 0,
-      sixMonths: 0,
-    };
-
-    current.total += lot.qty;
-
-    if (lot.date_fabrication) {
-      const ageMonths = monthsBetween(new Date(lot.date_fabrication), today);
-      if (ageMonths <= 2) current.twoMonths += lot.qty;
-      if (ageMonths <= 4) current.fourMonths += lot.qty;
-      if (ageMonths <= 6) current.sixMonths += lot.qty;
-    }
-
-    availability.set(lot.article_id, current);
-  }
-
-  return availability;
-}
-
-type ClosestLotCandidate = {
-  lot_stock_id: number;
-  numero_lot: string;
-  date_fabrication: string;
-  qty: number;
-};
-
-// Pour un article clarifiant en mode container, seuls les lots <= 2 mois
-// sont eligibles au FIFO. Quand il en manque, on propose ici les lots juste
-// en dehors de cette fenetre (les plus proches de la limite) pour que
-// l'utilisateur decide manuellement s'il les accepte via l'override FIFO.
-async function getClosestClarifiantDates(articleIds: number[]) {
-  const byArticle = new Map<number, ClosestLotCandidate[]>();
-
-  if (articleIds.length === 0) {
-    return byArticle;
-  }
-
-  const { data, error } = await supabaseServer
-    .from("lots_stock")
-    .select("id, article_id, numero_lot, code_normalise, date_fabrication, qte_entree, qte_sortie")
-    .in("article_id", articleIds)
-    .not("date_fabrication", "is", null);
-
-  if (error) {
-    throw new Error(error.message);
-  }
-
-  const today = new Date();
-  const byKey = new Map<
-    string,
-    {
-      lot_stock_id: number;
-      row_ids: number[];
-      article_id: number;
-      numero_lot: string;
-      date_fabrication: string;
-      qty: number;
-    }
-  >();
-
-  for (const row of (data as
-    | {
-        id: number;
-        article_id: number;
-        numero_lot: string | null;
-        code_normalise: string | null;
-        date_fabrication: string | null;
-        qte_entree: number | null;
-        qte_sortie: number | null;
-      }[]
-    | null) ?? []) {
-    if (!row.date_fabrication) continue;
-
-    const lotLabel = (row.numero_lot || row.code_normalise || "").trim();
-    const key = `${row.article_id}::${lotLabel.toUpperCase()}`;
-    const current = byKey.get(key) ?? {
-      lot_stock_id: row.id,
-      row_ids: [],
-      article_id: row.article_id,
-      numero_lot: lotLabel,
-      date_fabrication: row.date_fabrication,
-      qty: 0,
-    };
-
-    current.qty += Number(row.qte_entree ?? 0) - Number(row.qte_sortie ?? 0);
-    current.row_ids.push(row.id);
-
-    // Le lot represente par sa date de fabrication la plus ancienne, meme
-    // convention que le reste de l'app (la plus ancienne date gagne).
-    if (new Date(row.date_fabrication).getTime() < new Date(current.date_fabrication).getTime()) {
-      current.date_fabrication = row.date_fabrication;
-      current.lot_stock_id = row.id;
-    }
-
-    byKey.set(key, current);
-  }
-
-  // Une partie (ou tout) d'un lot propose peut deja avoir ete confirmee
-  // (fifo_resultats) - qu'il s'agisse du calcul automatique ou d'un clic
-  // "Confirmer" precedent. Il faut soustraire ce qui est deja reserve avant
-  // d'afficher/reproposer la quantite disponible, sinon la meme quantite
-  // reste affichee comme "disponible" apres avoir ete utilisee.
-  const allRowIds = [...byKey.values()].flatMap((lot) => lot.row_ids);
-  const reservedByRowId = new Map<number, number>();
-
-  if (allRowIds.length > 0) {
-    const { data: reservedRows, error: reservedError } = await supabaseServer
-      .from("fifo_resultats")
-      .select("lot_stock_id, quantite_chargee")
-      .in("lot_stock_id", allRowIds);
-
-    if (reservedError) {
-      throw new Error(reservedError.message);
-    }
-
-    for (const row of (reservedRows as { lot_stock_id: number | null; quantite_chargee: number }[] | null) ??
-      []) {
-      if (!row.lot_stock_id) continue;
-      reservedByRowId.set(
-        row.lot_stock_id,
-        (reservedByRowId.get(row.lot_stock_id) ?? 0) + Number(row.quantite_chargee ?? 0)
-      );
-    }
-  }
-
-  for (const lot of byKey.values()) {
-    const reserved = lot.row_ids.reduce((sum, id) => sum + (reservedByRowId.get(id) ?? 0), 0);
-    const available = lot.qty - reserved;
-    if (available <= 0) continue;
-
-    const ageMonths = monthsBetween(new Date(lot.date_fabrication), today);
-    if (ageMonths <= 2) continue;
-
-    const list = byArticle.get(lot.article_id) ?? [];
-    list.push({
-      lot_stock_id: lot.lot_stock_id,
-      numero_lot: lot.numero_lot || "-",
-      date_fabrication: lot.date_fabrication,
-      qty: available,
-    });
-    byArticle.set(lot.article_id, list);
-  }
-
-  for (const [articleId, list] of byArticle.entries()) {
-    list.sort(
-      (a, b) => new Date(b.date_fabrication).getTime() - new Date(a.date_fabrication).getTime()
-    );
-    byArticle.set(articleId, list);
-  }
-
-  return byArticle;
-}
-
-async function fetchAllClientNamesForCommandeDetail() {
-  const rows: { client: string | null }[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  // PostgREST plafonne chaque requete a ~1000 lignes quel que soit le
-  // nombre demande - sans cette boucle, les clients au-dela du 1000e
-  // etaient invisibles dans le datalist du formulaire d'edition.
-  while (true) {
-    const { data, error } = await supabaseServer.from("commandes").select("client").range(
-      from,
-      from + pageSize - 1
-    );
-
-    if (error) break;
-
-    const chunk = (data as { client: string | null }[] | null) ?? [];
-    rows.push(...chunk);
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return rows;
-}
-
-
-type CommandePaiementRow = {
-  id: number;
-  montant: number;
-  compte_code: string;
-  date_paiement: string;
-  reference: string | null;
-};
-
-// Montant facture pour cette commande = le debit du compte 411000 (Clients)
-// sur l'ecriture de vente creee a la livraison (voir creerEcritureVente dans
-// ../actions.ts, source_type "commande_vente") - meme jointure que
-// lireLignesDuJournal dans app/comptabilite/lectures.ts. null tant
-// que la commande n'a pas encore ete livree/facturee (aucune ecriture
-// trouvee), jamais une erreur.
-export async function fetchMontantFactureCommande(commandeId: number): Promise<number | null> {
-  const { data: ecritureVente } = await supabaseServer
-    .from("ecritures_comptables")
-    .select("id")
-    .eq("source_type", "commande_vente")
-    .eq("source_id", String(commandeId))
-    .maybeSingle();
-
-  if (!ecritureVente) {
-    return null;
-  }
-
-  const ecritureId = (ecritureVente as { id: number }).id;
-
-  const { data: lignes } = await supabaseServer
-    .from("ecriture_lignes")
-    .select("debit, comptes_comptables(code)")
-    .eq("ecriture_id", ecritureId);
-
-  return ((lignes as { debit: number | null; comptes_comptables: { code: string } | { code: string }[] | null }[] | null) ?? []).reduce(
-    (sum, ligne) => {
-      const compte = Array.isArray(ligne.comptes_comptables) ? ligne.comptes_comptables[0] : ligne.comptes_comptables;
-      if (compte?.code !== COMPTE_CLIENTS) return sum;
-      return sum + Number(ligne.debit ?? 0);
-    },
-    0
-  );
-}
+import { buildAvailableCodesByArticle, fetchReservedByKey, fetchStockGroupsByArticle } from "./stock-codes";
 
 export default async function CommandeDetailPage({
   params,
@@ -550,21 +62,8 @@ export default async function CommandeDetailPage({
   const [currentStockUser, { data: selectedCommandeData }, { data: fifoData }, commandesData] =
     await Promise.all([
       getCurrentStockUser(),
-      supabaseServer
-        .from("commandes")
-        .select(
-          "id, numero_proforma, client, statut, commentaire, mode_chargement, type_tc, created_at, commande_lignes(id, article_id, quantite_demandee, qt_non_dispo_total, qt_non_dispo_2_mois, qt_non_dispo_4_mois, qt_non_dispo_6_mois, articles(nom_article, type_article, gamme))"
-        )
-        .eq("id", commandeId)
-        .maybeSingle(),
-      supabaseServer
-        .from("fifo_resultats")
-        .select(
-          "id, commande_ligne_id, article_id, numero_lot, date_fabrication, chambre, quantite_chargee, preparateur, regle_appliquee, articles(nom_article)"
-        )
-        .eq("commande_id", commandeId)
-        .order("ordre_ligne", { ascending: true })
-        .order("id", { ascending: true }),
+      lireCommandeDetail(commandeId),
+      lireResultatsFifo(commandeId),
       fetchAllClientNamesForCommandeDetail(),
     ]);
 
@@ -599,7 +98,7 @@ export default async function CommandeDetailPage({
   // le Despatcher traite les lignes dans ce meme ordre (voir
   // calculateFifoForCommandeAction), pour que "1ere ligne de la commande" =
   // "1ere ligne dispatchee".
-  const sortedCommandeLignes = sortCommandeLignesByFamily(selectedCommande.commande_lignes ?? []);
+  const sortedCommandeLignes = sortLignesByFamily(selectedCommande.commande_lignes ?? []);
 
   const fifoResults: FifoResultRow[] = (fifoData as FifoResultRow[] | null) ?? [];
 
@@ -663,11 +162,7 @@ export default async function CommandeDetailPage({
     // demande, voir fetchAvailableCodesForNewArticleAction.
     fetchStockGroupsByArticle(relevantArticleIds),
     fetchReservedByKey(relevantArticleIds, commandeId),
-    supabaseServer
-      .from("commandes")
-      .select("id, numero_proforma, statut, commande_lignes(id, quantite_demandee)")
-      .or(`numero_proforma.eq.${baseProformaForSiblings},numero_proforma.like.${baseProformaForSiblings}-%`)
-      .order("id", { ascending: true }),
+    lireCamionsDeLaProforma(baseProformaForSiblings),
     // Prix = cout par carton du produit fini (recette Conditionnement, voir
     // lib/prix-revient.ts) - pas un prix de vente saisi a la main, juste ce
     // que la commande coute a fabriquer.
@@ -678,70 +173,22 @@ export default async function CommandeDetailPage({
     getArticleAvailabilityMap(selectedArticleIds),
     getClosestClarifiantDates(clarifiantShortageArticleIds),
     findClientPays(selectedCommande.client),
-    supabaseServer
-      .from("commande_paiements")
-      .select("id, montant, compte_code, date_paiement, reference")
-      .eq("commande_id", selectedCommande.id)
-      .order("date_paiement", { ascending: true })
-      .order("id", { ascending: true }),
+    lirePaiementsCommande(selectedCommande.id),
     fetchMontantFactureCommande(selectedCommande.id),
   ]);
 
   // Pur calcul en memoire (aucun appel reseau) - peut rester synchrone.
   const availableCodesByArticle = buildAvailableCodesByArticle(stockGroups, reservedByKeyForCommande);
 
-  const siblingTrucks = (
-    (siblingTrucksData as
-      | {
-          id: number;
-          numero_proforma: string;
-          statut: string | null;
-          commande_lignes: { id: number; quantite_demandee: number | null }[] | null;
-        }[]
-      | null) ?? []
-  ).map((row, index) => ({
-    id: row.id,
-    numeroProforma: row.numero_proforma,
-    statut: row.statut,
-    lignesCount: row.commande_lignes?.length ?? 0,
-    cartonTotal: (row.commande_lignes ?? []).reduce(
-      (sum, ligne) => sum + Number(ligne.quantite_demandee ?? 0),
-      0
-    ),
-    truckNumber: index + 1,
-  }));
+  const siblingTrucks = resumerCamions(siblingTrucksData);
 
   const cartonTotalProforma = siblingTrucks.reduce((sum, truck) => sum + truck.cartonTotal, 0);
   const totalCartonCommande =
     siblingTrucks.find((truck) => truck.id === selectedCommande.id)?.cartonTotal ??
     sortedCommandeLignes.reduce((sum, ligne) => sum + Number(ligne.quantite_demandee ?? 0), 0);
 
-  let prixTotalCommande = 0;
-  let prixCommandeIncomplet = false;
-  let volumeTotalCommande = 0;
-  let poidsTotalCommande = 0;
-  let dimensionsCommandeIncomplet = false;
-  for (const ligne of sortedCommandeLignes) {
-    const coutInfo = coutsParCarton.get(Number(ligne.article_id));
-    if (coutInfo?.coutParCarton !== null && coutInfo?.coutParCarton !== undefined) {
-      prixTotalCommande += Number(ligne.quantite_demandee ?? 0) * coutInfo.coutParCarton;
-    } else {
-      prixCommandeIncomplet = true;
-    }
-
-    const dim = dimensionsParArticle.get(Number(ligne.article_id));
-    const volumeCarton = volumeCartonM3(dim);
-    if (volumeCarton !== null) {
-      volumeTotalCommande += Number(ligne.quantite_demandee ?? 0) * volumeCarton;
-    } else {
-      dimensionsCommandeIncomplet = true;
-    }
-    if (dim?.poidsBrut !== null && dim?.poidsBrut !== undefined) {
-      poidsTotalCommande += Number(ligne.quantite_demandee ?? 0) * dim.poidsBrut;
-    } else {
-      dimensionsCommandeIncomplet = true;
-    }
-  }
+  const { prixTotalCommande, prixCommandeIncomplet, volumeTotalCommande, poidsTotalCommande, dimensionsCommandeIncomplet } =
+    calculerTotauxCommande(sortedCommandeLignes, coutsParCarton, dimensionsParArticle);
 
   const rawStatut = (selectedCommande.statut || "EN_COURS").toUpperCase();
   const isCommandeLivree = rawStatut === "LIVREE";

@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { formatDate } from "@/lib/format-date";
-import { deletePaiementCommandeAction, enregistrerPaiementCommandeAction } from "../actions";
+import { deletePaiementCommandeAction, enregistrerPaiementCommandeAction } from "../actions-paiements";
 import { todayIso } from "@/lib/dates";
 import { compteLabel } from "@/lib/compte-paiement";
 

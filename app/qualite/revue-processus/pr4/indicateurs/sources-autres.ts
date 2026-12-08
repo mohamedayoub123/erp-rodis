@@ -3,6 +3,8 @@
 import { supabaseServer } from "@/lib/supabase-server";
 import { fetchBlocsHeuresSup, regrouperParChaineJour } from "@/lib/heures-supplementaires";
 import type { ManuelRow } from "./fields";
+import { extractPretStockDate, extractStatusDateValue, extractTransitionDate, statutBucket } from "@/lib/commandes";
+import { joursEntre } from "@/lib/dates";
 
 // ---------------------------------------------------------------------
 // Indicateurs 5 & 6 : Test Labo - preparations totales / a detruire /
@@ -140,47 +142,6 @@ type DelaiCommandeRow = {
   created_at: string | null;
 };
 
-function extractStatusDateToken(commentaire: string | null | undefined, statusKey: string) {
-  if (!commentaire) return "";
-  const parts = commentaire.split("|").map((part) => part.trim());
-  const token = parts.find((part) => part.startsWith(`STATUT_DATE_${statusKey}:`));
-  return token ? token.replace(`STATUT_DATE_${statusKey}:`, "").trim() : "";
-}
-
-function extractPretStockDateToken(commentaire: string | null | undefined) {
-  if (!commentaire) return "";
-  const parts = commentaire.split("|").map((part) => part.trim());
-  if (!parts.includes("PRET_STOCK:oui")) return "";
-  const token = parts.find((part) => part.startsWith("PRET_STOCK_DATE:"));
-  return token ? token.replace("PRET_STOCK_DATE:", "").trim() : "";
-}
-
-// Meme encodage que DATE_TRANSITION_ dans app/commandes/actions.ts - repli
-// quand une commande saute directement de Stand vers BL transforme/Livree
-// sans jamais avoir eu de STATUT_DATE_EN_COURS explicite : le temps passe
-// en Stand ne doit pas compter dans le delai (meme regle que Rapport Delai
-// Commande / Statistique livraison).
-function extractTransitionDateToken(commentaire: string | null | undefined, transitionKey: string) {
-  if (!commentaire) return "";
-  const parts = commentaire.split("|").map((part) => part.trim());
-  const token = parts.find((part) => part.startsWith(`DATE_TRANSITION_${transitionKey}:`));
-  return token ? token.replace(`DATE_TRANSITION_${transitionKey}:`, "").trim() : "";
-}
-
-// Meme regroupement que statutBucket dans Rapport Delai Commande : les
-// statuts "techniques" (FIFO_PARTIEL/FIFO_CALCULE/SAISIE_WEB) comptent
-// comme "En cours" - sinon ces commandes disparaissaient du calcul.
-function statutBucket(value: string | null | undefined) {
-  const v = (value || "").toUpperCase();
-  return v === "STAND" || v === "BL_TRANSFORME" || v === "LIVREE" ? v : "EN_COURS";
-}
-
-function daysBetweenDates(fromValue: string, toValue: string) {
-  const fromDate = new Date(`${fromValue.slice(0, 10)}T00:00:00`);
-  const toDate = new Date(`${toValue.slice(0, 10)}T00:00:00`);
-  return Math.round((toDate.getTime() - fromDate.getTime()) / 86400000);
-}
-
 // ---------------------------------------------------------------------
 // Indicateur 9 : Taux suivi formation - lit directement le plan de
 // formation (app/qualite/revue-processus/pr4/formation, table
@@ -294,13 +255,13 @@ export async function fetchDelaiLivraisonMonthly(): Promise<Map<string, { comman
     // sinon la date de sortie du Stand (le temps EN Stand ne compte pas),
     // sinon la date de creation en dernier recours.
     const dateEnCours =
-      extractStatusDateToken(row.commentaire, "EN_COURS") ||
-      extractTransitionDateToken(row.commentaire, "STAND_ENCOURS") ||
+      extractStatusDateValue(row.commentaire, "EN_COURS") ||
+      extractTransitionDate(row.commentaire, "STAND_ENCOURS") ||
       (row.created_at || "").slice(0, 10);
-    const datePret = extractPretStockDateToken(row.commentaire);
+    const datePret = extractPretStockDate(row.commentaire);
     const referenceFin = datePret || todayIso;
 
-    if (dateEnCours && daysBetweenDates(dateEnCours, referenceFin) > DELAI_LIMITE_JOURS) {
+    if (dateEnCours && joursEntre(dateEnCours, referenceFin) > DELAI_LIMITE_JOURS) {
       current.depasse += 1;
     }
 

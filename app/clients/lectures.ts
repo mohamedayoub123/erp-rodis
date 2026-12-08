@@ -3,7 +3,7 @@
 import { supabaseServer } from "@/lib/supabase-server";
 import { lireToutesLesLignes } from "@/lib/lire-toutes-les-lignes";
 import { COMPTE_CLIENTS } from "@/lib/comptabilite";
-import { fetchMontantFactureCommande } from "@/app/commandes/[id]/page";
+import { fetchMontantFactureCommande } from "@/app/commandes/[id]/lectures";
 import { lireEcrituresParSourceType, lireMontantParEcriture } from "@/app/comptabilite/lectures";
 
 export type ClientRow = {

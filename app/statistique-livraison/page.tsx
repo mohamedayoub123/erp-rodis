@@ -2,6 +2,7 @@ import { supabaseServer } from "@/lib/supabase-server";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { getMonthKey, formatMoisLong } from "@/lib/dates";
+import { extractTransitionDate } from "@/lib/commandes";
 
 type CommandeRow = {
   id: number;
@@ -18,14 +19,6 @@ type MonthStat = {
   livree: number;
   livreeMoisPrecedent: number;
 };
-
-function extractTransitionDate(commentaire: string | null | undefined, transitionKey: string) {
-  if (!commentaire) return "";
-
-  const parts = commentaire.split("|").map((part) => part.trim());
-  const token = parts.find((part) => part.startsWith(`DATE_TRANSITION_${transitionKey}:`));
-  return token ? token.replace(`DATE_TRANSITION_${transitionKey}:`, "").trim() : "";
-}
 
 async function fetchAllCommandesForStatistiqueLivraison() {
   const rows: CommandeRow[] = [];
