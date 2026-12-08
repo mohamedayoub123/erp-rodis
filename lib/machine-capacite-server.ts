@@ -12,6 +12,8 @@ export async function fetchCapacitesMachines(): Promise<MachineCapacite[]> {
     const { data, error } = await supabaseServer
       .from("machine_produits")
       .select("machine_id, article_id, capacite, capacite_min, capacite_max")
+      // Les produits ranges sur une chaine sans capacite saisie ne servent a aucun calcul : inutile de les envoyer a l'ecran
+      .or("capacite.not.is.null,capacite_min.not.is.null,capacite_max.not.is.null")
       .order("id", { ascending: true })
       .range(from, from + pageSize - 1);
     if (error) throw new Error(error.message);

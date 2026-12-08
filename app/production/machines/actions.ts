@@ -13,7 +13,8 @@ import {
   type MachineGroupe,
   type ProduitMachine,
 } from "@/lib/machines-identiques";
-import { lireLimitesKg, type EtatMinMax } from "@/lib/machine-capacite";
+import { lireCapacite, lireLimitesKg, type EtatMinMax } from "@/lib/machine-capacite";
+import { cadenceCommeCapacite } from "@/lib/cadence-capacite";
 
 function toNumberOrNull(value: FormDataEntryValue | null) {
   const trimmed = String(value ?? "").trim();
@@ -225,6 +226,17 @@ export async function addMachineProduitAction(formData: FormData) {
     capacite_max: toNumberOrNull(formData.get("capacite_max")),
   };
 
+  // Chaine de conditionnement sans capacite ecrite : la cadence de l'article
+  if (valeurs.capacite === null) {
+    const [{ data: machine }, { data: article }] = await Promise.all([
+      supabaseServer.from("machines").select("type").eq("id", machineId).maybeSingle(),
+      supabaseServer.from("articles").select("cadence").eq("id", articleId).maybeSingle(),
+    ]);
+    if ((machine as { type: string | null } | null)?.type === "Conditionnement") {
+      valeurs.capacite = cadenceCommeCapacite((article as { cadence: number | null } | null)?.cadence);
+    }
+  }
+
   // Le produit (avec ses valeurs) est ecrit en meme temps sur toutes les machines identiques de celle-ci
   const identiques = await idsMachinesIdentiques(machineId);
   const machineIds = [machineId, ...identiques];
@@ -239,6 +251,79 @@ export async function addMachineProduitAction(formData: FormData) {
   }
 
   for (const id of machineIds) revalidatePath(`/production/machines/${id}`);
+}
+
+// "Valider les capacites" de la page d'une chaine : seules les cases modifiees arrivent. La meme valeur est ecrite sur les
+// machines identiques qui ont deja le produit (une capacite n'ajoute jamais un produit sur une chaine).
+export async function updateCapacitesProduitsAction(_etat: EtatMinMax, formData: FormData): Promise<EtatMinMax> {
+  try {
+    const currentUser = await getCurrentStockUser();
+    if (!(await canWritePageUser(currentUser, "machines"))) {
+      return { ok: false, message: "Cet utilisateur ne peut pas modifier les capacites." };
+    }
+
+    const machineId = Number(String(formData.get("machine_id") || "0"));
+    const saisies = JSON.parse(String(formData.get("changements") || "[]")) as { id: number; capacite: string }[];
+    if (!machineId || !Array.isArray(saisies) || saisies.length === 0) return { ok: false, message: "Rien a enregistrer." };
+
+    const [{ data: machineData }, { data: lignesData, error: lectureError }] = await Promise.all([
+      supabaseServer.from("machines").select("nom, zone").eq("id", machineId).maybeSingle(),
+      supabaseServer.from("machine_produits").select("id, article_id, capacite").eq("machine_id", machineId),
+    ]);
+    if (lectureError) return { ok: false, message: lectureError.message };
+    const machine = machineData as { nom: string; zone: string | null } | null;
+    const lignes = new Map(((lignesData ?? []) as { id: number; article_id: number; capacite: number | null }[]).map((l) => [l.id, l]));
+
+    // Tout est verifie avant d'ecrire quoi que ce soit
+    const parValeur = new Map<number | null, number[]>();
+    const avant: { article_id: number; capacite: number | null }[] = [];
+    for (const saisie of saisies) {
+      const ligne = lignes.get(Number(saisie.id));
+      if (!ligne) return { ok: false, message: "Un produit a ete retire entre-temps : actualise la page." };
+      const capacite = lireCapacite(saisie.capacite);
+      if (capacite !== null && Number.isNaN(capacite)) {
+        return { ok: false, message: `La capacite doit etre un nombre plus grand que 0 (ou vide) : "${saisie.capacite}" n'est pas accepte.` };
+      }
+      parValeur.set(capacite, [...(parValeur.get(capacite) ?? []), ligne.article_id]);
+      avant.push({ article_id: ligne.article_id, capacite: ligne.capacite });
+    }
+
+    const identiques = await idsMachinesIdentiques(machineId);
+    const ids = [machineId, ...identiques];
+    for (const [capacite, articleIds] of parValeur) {
+      const { error } = await supabaseServer
+        .from("machine_produits")
+        .update({ capacite })
+        .in("machine_id", ids)
+        .in("article_id", articleIds);
+      if (error) return { ok: false, message: error.message };
+    }
+
+    const nom = `${machine?.nom ?? `#${machineId}`}${machine?.zone ? ` (${machine.zone})` : ""}`;
+    await logAudit({
+      utilisateur: currentUser,
+      module: "Machines",
+      action: "modification",
+      cible: nom,
+      resume:
+        `Capacite de ${saisies.length} produit(s) sur ${nom}` +
+        (identiques.length > 0 ? ` (et ${identiques.length} machine(s) identique(s))` : ""),
+      avant: { machine: machineId, produits: avant },
+      apres: { machines: ids, produits: [...parValeur].map(([capacite, articles]) => ({ capacite, articles })) },
+    });
+
+    for (const id of ids) revalidatePath(`/production/machines/${id}`);
+    revalidatePath("/programe-par-ligne");
+
+    return {
+      ok: true,
+      message:
+        `${saisies.length} capacite(s) enregistree(s)` +
+        (identiques.length > 0 ? `, aussi sur les ${identiques.length} machine(s) identique(s).` : "."),
+    };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : "Erreur pendant l'enregistrement." };
+  }
 }
 
 export async function deleteMachineProduitAction(formData: FormData) {
@@ -353,14 +438,22 @@ export async function updateMachinesIdentiquesAction(formData: FormData) {
   // Mise en commun des produits du groupe (machine courante = source qui gagne en cas de valeurs differentes)
   let produitsCopies = 0;
   if (groupe.length >= 2) {
-    const { data: produitsData, error: produitsError } = await supabaseServer
-      .from("machine_produits")
-      .select("machine_id, article_id, temps_minutes, capacite, capacite_min, capacite_max")
-      .in("machine_id", groupe);
-    if (produitsError) {
-      throw new Error(produitsError.message);
+    // Page apres page : un groupe de chaines depasse facilement les 1000 lignes d'une seule reponse
+    const produitsGroupe: ProduitMachine[] = [];
+    for (let debut = 0; ; debut += 1000) {
+      const { data, error: produitsError } = await supabaseServer
+        .from("machine_produits")
+        .select("machine_id, article_id, temps_minutes, capacite, capacite_min, capacite_max")
+        .in("machine_id", groupe)
+        .order("id", { ascending: true })
+        .range(debut, debut + 999);
+      if (produitsError) {
+        throw new Error(produitsError.message);
+      }
+      produitsGroupe.push(...((data ?? []) as ProduitMachine[]));
+      if ((data ?? []).length < 1000) break;
     }
-    const aEcrire = produitsAEcrire((produitsData ?? []) as ProduitMachine[], groupe, machineId);
+    const aEcrire = produitsAEcrire(produitsGroupe, groupe, machineId);
     if (aEcrire.length > 0) {
       const { error } = await supabaseServer.from("machine_produits").upsert(aEcrire, { onConflict: "machine_id,article_id" });
       if (error) {

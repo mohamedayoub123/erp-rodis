@@ -15,6 +15,7 @@ import { DeleteIconButton } from "@/app/_components/delete-icon-button";
 import { SubmitButton } from "@/app/_components/submit-button";
 import { deleteMachineProduitAction, updateMachinesIdentiquesAction } from "../actions";
 import { AddProduitForm } from "./add-produit-form";
+import { CapacitesProduits } from "./capacites-produits";
 import { MachineMinMaxForm } from "../min-max-form";
 
 type MachineRow = {
@@ -35,22 +36,38 @@ type MachineProduitRow = {
   capacite_max: number | null;
 };
 
-async function fetchAllArticleOptions(): Promise<{ id: number; label: string }[]> {
-  const rows: { id: number; label: string }[] = [];
+type ArticleOption = { id: number; label: string; contenance: number | null; piecesParCarton: number | null; cadence: number | null };
+
+async function fetchAllArticleOptions(): Promise<ArticleOption[]> {
+  const rows: ArticleOption[] = [];
   let from = 0;
   const pageSize = 1000;
 
   while (true) {
     const { data, error } = await supabaseServer
       .from("articles")
-      .select("id, nom_article")
+      .select("id, nom_article, contenance, piece_par_carton, cadence")
       .order("nom_article", { ascending: true })
       .range(from, from + pageSize - 1);
 
     if (error) break;
 
-    const chunk = (data ?? []) as { id: number; nom_article: string }[];
-    rows.push(...chunk.map((article) => ({ id: article.id, label: article.nom_article })));
+    const chunk = (data ?? []) as {
+      id: number;
+      nom_article: string;
+      contenance: number | null;
+      piece_par_carton: number | null;
+      cadence: number | null;
+    }[];
+    rows.push(
+      ...chunk.map((article) => ({
+        id: article.id,
+        label: article.nom_article,
+        contenance: article.contenance,
+        piecesParCarton: article.piece_par_carton,
+        cadence: article.cadence,
+      }))
+    );
 
     if (chunk.length < pageSize) break;
     from += pageSize;
@@ -113,9 +130,12 @@ export default async function MachineDetailPage({ params }: { params: Promise<{ 
   const candidates = toutesMachines.filter((autre) => autre.id !== machine.id && autre.type === machine.type);
 
   const produits = (produitsData ?? []) as MachineProduitRow[];
+  const articleById = new Map(articles.map((article) => [article.id, article]));
   const articleLabelById = new Map(articles.map((article) => [article.id, article.label]));
   const usedArticleIds = new Set(produits.map((produit) => produit.article_id));
-  const availableArticles = articles.filter((article) => !usedArticleIds.has(article.id));
+  const availableArticles = articles
+    .filter((article) => !usedArticleIds.has(article.id))
+    .map((article) => ({ id: article.id, label: article.label }));
   const isFabrication = machine.type === "Fabrication";
 
   const produitsSorted = [...produits].sort((a, b) => {
@@ -243,6 +263,23 @@ export default async function MachineDetailPage({ params }: { params: Promise<{ 
           </section>
         ) : null}
 
+        {!isFabrication && produitsSorted.length > 0 ? (
+          <CapacitesProduits
+            machineId={machine.id}
+            machineNom={machine.nom}
+            identiques={identiques.map((autre) => `${autre.nom}${autre.zone ? ` (${autre.zone})` : ""}`)}
+            canEdit={canEdit}
+            canDelete={canDelete}
+            produits={produitsSorted.map((produit) => ({
+              id: produit.id,
+              nom: articleLabelById.get(produit.article_id) || "-",
+              contenance: articleById.get(produit.article_id)?.contenance ?? null,
+              piecesParCarton: articleById.get(produit.article_id)?.piecesParCarton ?? null,
+              cadence: articleById.get(produit.article_id)?.cadence ?? null,
+              capacite: produit.capacite,
+            }))}
+          />
+        ) : (
         <section className="overflow-hidden rounded-[1.75rem] border border-black/5 bg-white shadow-[0_18px_40px_rgba(15,23,42,0.06)]">
           {produitsSorted.length === 0 ? (
             <div className="px-6 py-8 text-sm text-slate-500">
@@ -254,15 +291,9 @@ export default async function MachineDetailPage({ params }: { params: Promise<{ 
                 <thead className="bg-slate-50 text-slate-500">
                   <tr>
                     <th className="px-6 py-4 font-semibold">Produit</th>
-                    {isFabrication ? (
-                      <>
-                        <th className="px-6 py-4 font-semibold">Min (kg)</th>
-                        <th className="px-6 py-4 font-semibold">Max (kg)</th>
-                        <th className="px-6 py-4 font-semibold">Temps (minutes)</th>
-                      </>
-                    ) : (
-                      <th className="px-6 py-4 font-semibold">Capacite</th>
-                    )}
+                    <th className="px-6 py-4 font-semibold">Min (kg)</th>
+                    <th className="px-6 py-4 font-semibold">Max (kg)</th>
+                    <th className="px-6 py-4 font-semibold">Temps (minutes)</th>
                     {canDelete ? <th className="px-6 py-4 font-semibold">Action</th> : null}
                   </tr>
                 </thead>
@@ -272,15 +303,9 @@ export default async function MachineDetailPage({ params }: { params: Promise<{ 
                       <td className="px-6 py-4 font-semibold text-slate-900">
                         {articleLabelById.get(produit.article_id) || "-"}
                       </td>
-                      {isFabrication ? (
-                        <>
-                          <td className="px-6 py-4 text-slate-600">{formatNombre(produit.capacite_min)}</td>
-                          <td className="px-6 py-4 text-slate-600">{formatNombre(produit.capacite_max)}</td>
-                          <td className="px-6 py-4 text-slate-600">{formatNombre(produit.temps_minutes)}</td>
-                        </>
-                      ) : (
-                        <td className="px-6 py-4 text-slate-600">{formatNombre(produit.capacite)}</td>
-                      )}
+                      <td className="px-6 py-4 text-slate-600">{formatNombre(produit.capacite_min)}</td>
+                      <td className="px-6 py-4 text-slate-600">{formatNombre(produit.capacite_max)}</td>
+                      <td className="px-6 py-4 text-slate-600">{formatNombre(produit.temps_minutes)}</td>
                       {canDelete ? (
                         <td className="px-6 py-4">
                           <form action={deleteMachineProduitAction}>
@@ -304,6 +329,7 @@ export default async function MachineDetailPage({ params }: { params: Promise<{ 
             </div>
           )}
         </section>
+        )}
       </div>
     </main>
   );

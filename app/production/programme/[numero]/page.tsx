@@ -128,6 +128,8 @@ export default async function ProgrammeDetailPage({
     { capacite: number | null; capaciteMin: number | null; capaciteMax: number | null; tempsMinutes: number | null }
   > = {};
   for (const row of machineProduits) {
+    // Produit range sur une chaine sans aucune valeur saisie : rien a calculer
+    if (row.capacite == null && row.capacite_min == null && row.capacite_max == null && row.temps_minutes == null) continue;
     capaciteParMachineArticle[`${row.machine_id}-${row.article_id}`] = {
       capacite: row.capacite,
       capaciteMin: row.capacite_min,

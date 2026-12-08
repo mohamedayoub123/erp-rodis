@@ -100,4 +100,12 @@ export function lireLimitesKg(
   return { ok: true, min, max };
 }
 
+// Capacite (pieces par minute) ecrite a la main : vide = null ; "1 200" et "12,5" sont compris ; NaN si ce n'est pas un nombre > 0.
+export function lireCapacite(saisie: unknown): number | null {
+  const texte = String(saisie ?? "").replace(/\s/g, "").replace(",", ".");
+  if (!texte) return null;
+  const nombre = Number(texte);
+  return Number.isFinite(nombre) && nombre > 0 ? nombre : Number.NaN;
+}
+
 export type EtatMinMax = { ok: boolean; message: string };

@@ -36,7 +36,7 @@ export function AddProduitForm({
   // pertinents pour une cadence.
   const isFabrication = machineType === "Fabrication";
   const showCapacite = machineType === "Conditionnement" || machineType === "Emballage";
-  const capaciteLabel = machineType === "Conditionnement" ? "Capacite (piece/min)" : "Capacite";
+  const capaciteLabel = machineType === "Conditionnement" ? "Capacite (piece/min) - vide = cadence de l'article" : "Capacite";
 
   return (
     <form

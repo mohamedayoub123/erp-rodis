@@ -10,6 +10,7 @@ import {
   getCurrentStockUser,
 } from "@/lib/stock-auth";
 import { parseOptionalNumber } from "@/lib/lire-formulaire";
+import { suivreCadence } from "@/lib/cadence-capacite";
 
 function normalizeArticle(value: string) {
   return value.replace(/ /g, "").trim().toUpperCase();
@@ -157,13 +158,14 @@ export async function updateArticleAction(formData: FormData) {
   // L'ancien nom, pour que le nouveau nom suive partout (programmes, PD, dispatcher) - voir lib/renommer-article.ts
   const { data: articleAvant, error: lectureError } = await supabaseServer
     .from("articles")
-    .select("nom_article")
+    .select("nom_article, cadence")
     .eq("id", articleId)
     .maybeSingle();
   if (lectureError) {
     throw new Error(lectureError.message);
   }
-  const ancienNom = (articleAvant as { nom_article: string | null } | null)?.nom_article ?? null;
+  const avant = articleAvant as { nom_article: string | null; cadence: number | null } | null;
+  const ancienNom = avant?.nom_article ?? null;
 
   const { error } = await supabaseServer
     .from("articles")
@@ -186,6 +188,8 @@ export async function updateArticleAction(formData: FormData) {
   }
 
   const renommage = await propagerNomArticle(articleId, ancienNom, nomArticle, await getCurrentStockUser());
+  // La cadence sert de capacite sur les chaines de conditionnement (lib/cadence-capacite.ts)
+  const erreurCadence = await suivreCadence(articleId, avant?.cadence ?? null, parseOptionalNumber(formData, "cadence"));
 
   revalidatePath("/articles/produit-fini");
   revalidatePath("/stock");
@@ -199,6 +203,11 @@ export async function updateArticleAction(formData: FormData) {
   revalidatePath("/production/suivi/dashboard");
   revalidatePath("/programe-par-ligne");
   revalidatePath("/historique-programme");
+  revalidatePath("/production/machines");
+
+  if (erreurCadence) {
+    throw new Error(`L'article est enregistre, mais la capacite des chaines n'a pas suivi la nouvelle cadence (${erreurCadence}).`);
+  }
 
   if (renommage.erreur) {
     throw new Error(
