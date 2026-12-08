@@ -1,5 +1,4 @@
 import { unstable_noStore as noStore } from "next/cache";
-import { supabaseServer } from "@/lib/supabase-server";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { ExportExcelButton } from "@/app/_components/export-excel-button";
@@ -11,6 +10,7 @@ import { VoirToutBanner } from "@/app/_components/voir-tout-banner";
 import { applyProposedMinStockAction } from "./actions";
 import { SubmitButton } from "@/app/_components/submit-button";
 import { formaterNombre } from "@/lib/formats";
+import { lireArticlesMp } from "../../lectures";
 
 type ArticleMpRow = {
   id: number;
@@ -30,29 +30,7 @@ type RotationRow = {
   nouveau_min_propose: number;
 };
 
-async function fetchAllArticlesMp() {
-  const rows: ArticleMpRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("articles_matiere_premiere")
-      .select("id, nom_article, categorie, unite, min_stock")
-      .order("id", { ascending: true })
-      .range(from, from + pageSize - 1);
-
-    if (error) return { rows, error };
-
-    const chunk = (data ?? []) as ArticleMpRow[];
-    rows.push(...chunk);
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return { rows, error: null };
-}
+const fetchAllArticlesMp = () => lireArticlesMp<ArticleMpRow>("id, nom_article, categorie, unite, min_stock", "id");
 
 type SearchParams = Promise<{ article?: string; categorie?: string; hide_min_1?: string; tout?: string }>;
 

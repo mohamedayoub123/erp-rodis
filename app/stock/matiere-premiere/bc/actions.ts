@@ -8,6 +8,7 @@ import { canDeletePageUser, canWritePageUser, getCurrentStockUser } from "@/lib/
 import { STATUT_DOSSIER_MP_OPTIONS } from "../commande/constants";
 import { DEVISE_OPTIONS } from "@/lib/devise-options";
 import { parseOptionalText } from "@/lib/lire-formulaire";
+import { lireArticlesMp } from "../lectures";
 
 type PendingBcLigne = {
   article: string;
@@ -33,28 +34,7 @@ function normalizeArticle(value: string) {
   return value.replace(/\s+/g, "").trim().toUpperCase();
 }
 
-async function fetchAllArticlesMp() {
-  const rows: { id: number; nom_article: string }[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("articles_matiere_premiere")
-      .select("id, nom_article")
-      .range(from, from + pageSize - 1);
-
-    if (error) break;
-
-    const chunk = (data as { id: number; nom_article: string }[] | null) ?? [];
-    rows.push(...chunk);
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return rows;
-}
+const fetchAllArticlesMp = async () => (await lireArticlesMp<{ id: number; nom_article: string }>("id, nom_article", null)).rows;
 
 async function requireWriteAccess() {
   const currentUser = await getCurrentStockUser();

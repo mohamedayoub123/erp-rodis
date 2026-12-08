@@ -5,6 +5,7 @@ import { RefreshButton } from "@/app/_components/refresh-button";
 import { RecetteConditionnementFormulaire } from "../recette-conditionnement-formulaire";
 import { createRecetteCompleteAction } from "../../recette-fabrication/actions";
 import { SubmitButton } from "@/app/_components/submit-button";
+import { lireArticlesMp } from "@/app/stock/matiere-premiere/lectures";
 
 type ArticleFiniRow = {
   id: number;
@@ -60,27 +61,7 @@ async function fetchArticlesVrac() {
   return { rows, error: null };
 }
 
-async function fetchAllArticlesMp() {
-  const rows: { id: number; nom_article: string }[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("articles_matiere_premiere")
-      .select("id, nom_article")
-      .range(from, from + pageSize - 1);
-
-    if (error) return { rows, error };
-
-    rows.push(...((data ?? []) as { id: number; nom_article: string }[]));
-
-    if ((data ?? []).length < pageSize) break;
-    from += pageSize;
-  }
-
-  return { rows, error: null };
-}
+const fetchAllArticlesMp = () => lireArticlesMp<{ id: number; nom_article: string }>("id, nom_article", null);
 
 export default async function NouvelleRecetteConditionnementPage() {
   noStore();

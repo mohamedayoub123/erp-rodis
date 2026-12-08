@@ -6,6 +6,7 @@ import { ExportExcelButton } from "@/app/_components/export-excel-button";
 import { SearchableFilterInput } from "@/app/_components/searchable-filter-input";
 import { matchesArticleSearch } from "@/lib/article-search";
 import { formaterQuantite } from "@/lib/formats";
+import { lireArticlesMp } from "../../lectures";
 
 type ArticleMpRow = { id: number; nom_article: string; categorie: string | null; unite: string | null };
 type LotBalanceRow = { article_id: number; numero_lot: string; stock: number };
@@ -32,28 +33,7 @@ async function fetchAllLotsNegatifs() {
   return { rows, error: null };
 }
 
-async function fetchAllArticlesMp() {
-  const rows: ArticleMpRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("articles_matiere_premiere")
-      .select("id, nom_article, categorie, unite")
-      .range(from, from + pageSize - 1);
-
-    if (error) return { rows, error };
-
-    const chunk = (data ?? []) as ArticleMpRow[];
-    rows.push(...chunk);
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return { rows, error: null };
-}
+const fetchAllArticlesMp = () => lireArticlesMp<ArticleMpRow>("id, nom_article, categorie, unite", null);
 
 type SearchParams = Promise<{ article?: string; categorie?: string }>;
 

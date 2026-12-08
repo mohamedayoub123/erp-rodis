@@ -19,6 +19,8 @@ import { lireStockMpDepotE, type StockMpDepotRow } from "@/lib/lot-balances-mp";
 import { lireTransferOrdersEnCoursDepot, type TransferOrderEnCours, type TransferOrdersArticle } from "@/lib/transfer-orders-en-cours";
 import { VoirToutBanner } from "@/app/_components/voir-tout-banner";
 import { formaterNombre } from "@/lib/formats";
+import { lireArticlesMp, lireImportsBc, lireLignesBc } from "../lectures";
+import { dossierKey } from "@/lib/dossier-import-mp";
 
 type ArticleMpRow = {
   id: number;
@@ -100,77 +102,11 @@ type DossierRef = {
   datePrevueReception: string | null;
 };
 
-async function fetchAllArticlesMp() {
-  const rows: ArticleMpRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
+const fetchAllArticlesMp = () => lireArticlesMp<ArticleMpRow>("id, nom_article, categorie, sous_famille, unite, min_stock, max_stock, utilisation", "id");
 
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("articles_matiere_premiere")
-      .select("id, nom_article, categorie, sous_famille, unite, min_stock, max_stock, utilisation")
-      .order("id", { ascending: true })
-      .range(from, from + pageSize - 1);
+const fetchAllBcLignes = () => lireLignesBc<BcLigneRow>("id, article_id, code, n_doss_4d, n_doss_erp, quantite, statut, date_jour", "id");
 
-    if (error) return { rows, error };
-
-    const chunk = (data ?? []) as ArticleMpRow[];
-    rows.push(...chunk);
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return { rows, error: null };
-}
-
-async function fetchAllBcLignes() {
-  const rows: BcLigneRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("bons_commande_matiere_premiere")
-      .select("id, article_id, code, n_doss_4d, n_doss_erp, quantite, statut, date_jour")
-      .order("id", { ascending: true })
-      .range(from, from + pageSize - 1);
-
-    if (error) return { rows, error };
-
-    const chunk = (data ?? []) as BcLigneRow[];
-    rows.push(...chunk);
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return { rows, error: null };
-}
-
-async function fetchAllImportEvenements() {
-  const rows: ImportEvenementRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("bons_commande_mp_imports")
-      .select("bc_ligne_id, n_doss_4d_import, n_doss_erp_import, quantite_importee, lot_stock_id")
-      .order("id", { ascending: true })
-      .range(from, from + pageSize - 1);
-
-    if (error) return { rows, error };
-
-    const chunk = (data ?? []) as ImportEvenementRow[];
-    rows.push(...chunk);
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return { rows, error: null };
-}
+const fetchAllImportEvenements = () => lireImportsBc<ImportEvenementRow>("bc_ligne_id, n_doss_4d_import, n_doss_erp_import, quantite_importee, lot_stock_id", "id");
 
 async function fetchAllDossierStatuts() {
   const { data, error } = await supabaseServer
@@ -180,10 +116,6 @@ async function fetchAllDossierStatuts() {
   if (error) return { rows: [] as DossierStatutRow[], error };
 
   return { rows: (data ?? []) as DossierStatutRow[], error: null };
-}
-
-function dossierKey(nDoss4d: string | null, nDossErp: string | null) {
-  return `${nDoss4d ?? ""}|||${nDossErp ?? ""}`;
 }
 
 // La case ARTICLE (pas toute la ligne) s'allume quand son stock (Depot E moins TO) est egal ou inferieur a sa consommation des 3 derniers mois :

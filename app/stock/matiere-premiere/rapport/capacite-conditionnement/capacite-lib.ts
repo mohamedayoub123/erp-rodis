@@ -1,4 +1,6 @@
 import { supabaseServer } from "@/lib/supabase-server";
+import { lireArticlesMp } from "../../lectures";
+import { dossierKey } from "@/lib/dossier-import-mp";
 
 export type StockActuelMpRow = {
   article_id: number;
@@ -37,25 +39,7 @@ export type LigneCapacite = {
 type ArticleMpInfoRow = { id: number; nom_article: string; categorie: string | null; unite: string | null };
 type StockByDepotRow = { article_id: number; depot_id: number; stock: number };
 
-async function fetchAllArticlesMpInfo(): Promise<ArticleMpInfoRow[]> {
-  const rows: ArticleMpInfoRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("articles_matiere_premiere")
-      .select("id, nom_article, categorie, unite")
-      .range(from, from + pageSize - 1);
-    if (error) return rows;
-    const chunk = (data ?? []) as ArticleMpInfoRow[];
-    rows.push(...chunk);
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return rows;
-}
+const fetchAllArticlesMpInfo = async () => (await lireArticlesMp<ArticleMpInfoRow>("id, nom_article, categorie, unite", null)).rows;
 
 async function fetchAllStockByArticleDepot(): Promise<StockByDepotRow[]> {
   const rows: StockByDepotRow[] = [];
@@ -104,10 +88,6 @@ export async function fetchStockActuelMpDepotE(): Promise<StockActuelMpRow[]> {
     unite: article.unite,
     stock_actuel: stockDepotEByArticleId.get(article.id) ?? 0,
   }));
-}
-
-function dossierKey(nDoss4d: string | null, nDossErp: string | null) {
-  return `${nDoss4d ?? ""}|||${nDossErp ?? ""}`;
 }
 
 type BcLigneArticleRow = { id: number; article_id: number | null };

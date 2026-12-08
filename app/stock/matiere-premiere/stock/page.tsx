@@ -26,6 +26,7 @@ import { cleDimensionsLot, formaterVolumeLot } from "@/lib/volume-lot-mp";
 import { StockMpExportButton } from "./export-button";
 import { EditStockMpEntreeForm } from "./edit-entree-form";
 import { EditStockMpSortieForm } from "./edit-sortie-form";
+import { lireNomsArticlesMp } from "../lectures";
 
 const PAGE_SIZE = 200;
 
@@ -83,28 +84,6 @@ function parseYearValue(value: string) {
 // trouvable via le filtre reel (stock_mp_display_rows cherche cote base,
 // sans ce plafond) - bug reel signale, meme motif deja corrige sur
 // Articles MP (voir fetchAllArticlesMp, app/articles/matiere-premiere/page.tsx).
-async function fetchAllArticleNomsMp(): Promise<string[]> {
-  const names: string[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("articles_matiere_premiere")
-      .select("nom_article")
-      .order("nom_article", { ascending: true })
-      .range(from, from + pageSize - 1);
-
-    if (error) break;
-    const chunk = (data as { nom_article: string }[] | null) ?? [];
-    names.push(...chunk.map((row) => row.nom_article));
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return names;
-}
-
 type SearchParams = Promise<{
   page?: string;
   q?: string;
@@ -181,7 +160,7 @@ export default async function StockMatierePremiereStockPage({
       p_limit: PAGE_SIZE,
       p_offset: from,
     }),
-    fetchAllArticleNomsMp(),
+    lireNomsArticlesMp(),
     supabaseServer.rpc("stock_mp_available_years"),
     supabaseServer.rpc("stock_mp_available_codes"),
     supabaseServer.from("depots").select("id, nom").order("nom", { ascending: true }),

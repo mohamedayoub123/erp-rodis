@@ -13,6 +13,7 @@ import {
   SEUIL_ROTATION_MOYENNE,
 } from "@/lib/rotation-mp-article";
 import { formaterNombre } from "@/lib/formats";
+import { lireArticlesMp } from "../lectures";
 
 type ArticleMpRow = {
   id: number;
@@ -87,29 +88,7 @@ function niveauBadgeClasses(niveau: NiveauRotation) {
   }
 }
 
-async function fetchAllArticlesMp() {
-  const rows: ArticleMpRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("articles_matiere_premiere")
-      .select("id, nom_article, categorie, unite, gamme, gamme_statistique")
-      .order("id", { ascending: true })
-      .range(from, from + pageSize - 1);
-
-    if (error) return { rows, error };
-
-    const chunk = (data ?? []) as ArticleMpRow[];
-    rows.push(...chunk);
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return { rows, error: null };
-}
+const fetchAllArticlesMp = () => lireArticlesMp<ArticleMpRow>("id, nom_article, categorie, unite, gamme, gamme_statistique", "id");
 
 // Les 4 sommes par article (stock, stock d'il y a 12 mois, sorties 12 mois,
 // sorties 1 mois) sont calculees directement par la base (voir

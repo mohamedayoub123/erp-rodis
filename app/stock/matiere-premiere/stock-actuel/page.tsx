@@ -11,6 +11,8 @@ import { encodeDossierId } from "../commande/dossier-id";
 import { computeStatutBc } from "../bc/constants";
 import { fetchStockActuelMpDepotE } from "../rapport/capacite-conditionnement/capacite-lib";
 import { formaterNombre } from "@/lib/formats";
+import { lireArticlesMp, lireImportsBc, lireLignesBc } from "../lectures";
+import { dossierKey } from "@/lib/dossier-import-mp";
 
 type ArticleGammeRow = { id: number; gamme: string | null };
 
@@ -82,51 +84,9 @@ async function fetchStockActuelMp() {
 // scripts/sql/add_stock_actuel_rpcs.sql) - recuperee a part et fusionnee
 // en memoire par article_id, meme principe que bcRefsByArticle/
 // importRefsByArticle plus bas.
-async function fetchGammeByArticleId() {
-  const rows: ArticleGammeRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
+const fetchGammeByArticleId = () => lireArticlesMp<ArticleGammeRow>("id, gamme", null);
 
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("articles_matiere_premiere")
-      .select("id, gamme")
-      .range(from, from + pageSize - 1);
-
-    if (error) return { rows, error };
-
-    const chunk = (data ?? []) as ArticleGammeRow[];
-    rows.push(...chunk);
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return { rows, error: null };
-}
-
-async function fetchAllBcLignes() {
-  const rows: BcLigneRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("bons_commande_matiere_premiere")
-      .select("id, article_id, code, n_doss_4d, n_doss_erp, quantite, statut")
-      .range(from, from + pageSize - 1);
-
-    if (error) return { rows, error };
-
-    const chunk = (data ?? []) as BcLigneRow[];
-    rows.push(...chunk);
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return { rows, error: null };
-}
+const fetchAllBcLignes = () => lireLignesBc<BcLigneRow>("id, article_id, code, n_doss_4d, n_doss_erp, quantite, statut", null);
 
 // Date prevue de reception et statut de chaque dossier d'import. Une panne de lecture ne bloque pas la page : les dates sont alors simplement absentes.
 async function fetchDossiersStatut() {
@@ -144,32 +104,7 @@ async function fetchDossiersStatut() {
   return rows;
 }
 
-async function fetchAllImportEvenements() {
-  const rows: ImportEvenementRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("bons_commande_mp_imports")
-      .select("bc_ligne_id, n_doss_4d_import, n_doss_erp_import, quantite_importee, lot_stock_id")
-      .range(from, from + pageSize - 1);
-
-    if (error) return { rows, error };
-
-    const chunk = (data ?? []) as ImportEvenementRow[];
-    rows.push(...chunk);
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return { rows, error: null };
-}
-
-function dossierKey(nDoss4d: string | null, nDossErp: string | null) {
-  return `${nDoss4d ?? ""}|||${nDossErp ?? ""}`;
-}
+const fetchAllImportEvenements = () => lireImportsBc<ImportEvenementRow>("bc_ligne_id, n_doss_4d_import, n_doss_erp_import, quantite_importee, lot_stock_id", null);
 
 type SearchParams = Promise<{ article?: string; gamme?: string; categorie?: string }>;
 

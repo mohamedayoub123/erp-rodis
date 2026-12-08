@@ -27,6 +27,8 @@ import {
 import { doitActualiser, lireLignesSuivi, type LigneSuivi } from "@/lib/suivi-conteneur-db";
 import { enregistrerConteneursDossierAction, supprimerConteneurSuiviAction } from "./suivi/actions";
 import { ActualisationAuto } from "./suivi/actualisation-auto";
+import { lireLignesBc, lireStatutsDossiers } from "../lectures";
+import { dossierKey } from "@/lib/dossier-import-mp";
 
 type ImportRow = {
   id: number;
@@ -51,28 +53,7 @@ type BcLigneInfo = {
   article_label: string | null;
 };
 
-async function fetchAllBcLigneInfo() {
-  const rows: BcLigneInfo[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("bons_commande_matiere_premiere")
-      .select("id, code, article_label")
-      .range(from, from + pageSize - 1);
-
-    if (error) break;
-
-    const chunk = (data ?? []) as BcLigneInfo[];
-    rows.push(...chunk);
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return rows;
-}
+const fetchAllBcLigneInfo = async () => (await lireLignesBc<BcLigneInfo>("id, code, article_label", null)).rows;
 
 export type DossierGroup = {
   nDoss4d: string | null;
@@ -85,10 +66,6 @@ export type DossierGroup = {
   codes: string[];
   articles: string[];
 };
-
-function dossierKey(nDoss4d: string | null, nDossErp: string | null) {
-  return `${nDoss4d ?? ""}|||${nDossErp ?? ""}`;
-}
 
 // Trie sur le NUMERO du dossier 4D (ex: "D 20260538" -> 20260538), pas sur
 // la date recente - demande explicite : une seule date_import erronee (ex:
@@ -125,28 +102,7 @@ async function fetchAllImports() {
   return { rows, error: null };
 }
 
-async function fetchAllDossierStatuts() {
-  const rows: DossierStatutRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("dossiers_import_mp_statut")
-      .select("n_doss_4d, n_doss_erp, statut, date_prevue_reception")
-      .range(from, from + pageSize - 1);
-
-    if (error) return { rows, error };
-
-    const chunk = (data ?? []) as DossierStatutRow[];
-    rows.push(...chunk);
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return { rows, error: null };
-}
+const fetchAllDossierStatuts = () => lireStatutsDossiers<DossierStatutRow>();
 
 type SearchParams = Promise<{
   statut?: string | string[];

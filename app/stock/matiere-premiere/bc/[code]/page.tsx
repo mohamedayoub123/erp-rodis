@@ -24,30 +24,7 @@ import {
 import { deleteImportEvenementAction, updateImportEvenementAction } from "../../commande/actions";
 import { computeStatutBc, statutBcBadgeClass } from "../constants";
 import { AddArticleForm } from "./add-article-form";
-
-async function fetchArticleOptions() {
-  const options: string[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("articles_matiere_premiere")
-      .select("nom_article")
-      .order("nom_article", { ascending: true })
-      .range(from, from + pageSize - 1);
-
-    if (error) break;
-
-    const chunk = (data ?? []) as { nom_article: string }[];
-    options.push(...chunk.map((row) => row.nom_article));
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return options;
-}
+import { lireNomsArticlesMp } from "../../lectures";
 
 type CommandeBcRow = {
   id: number;
@@ -131,7 +108,7 @@ export default async function CommandeBcMpDetailPage({
   const first = rows[0];
   const [imports, articleOptions] = await Promise.all([
     fetchImportsForLignes(rows.map((row) => row.id)),
-    fetchArticleOptions(),
+    lireNomsArticlesMp(),
   ]);
   const importsByLigne = new Map<number, ImportEvenementRow[]>();
   for (const imp of imports) {

@@ -9,15 +9,12 @@ import { canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
 import { RapportTable, type RapportRowWithLive } from "./rapport-table";
 import { saveRapportGammeStatistiqueAction, addRapportGammeStatistiqueRowAction } from "./actions";
 import { GAMME_CONFIGS } from "./gamme-config";
+import { dossierKey } from "@/lib/dossier-import-mp";
 
 // Meme regle que la page Import MP (app/stock/matiere-premiere/commande) :
 // un dossier reste "en cours d'achat 4D" tant qu'il n'a pas atteint le
 // dernier statut de suivi.
 const STATUT_DOSSIER_MP_TERMINE = "Receptionne Rodis";
-
-function dossierKey(nDoss4d: string | null, nDossErp: string | null) {
-  return `${nDoss4d ?? ""}|||${nDossErp ?? ""}`;
-}
 
 function normalizeArticleNameLoose(value: string | null | undefined): string {
   return String(value || "")

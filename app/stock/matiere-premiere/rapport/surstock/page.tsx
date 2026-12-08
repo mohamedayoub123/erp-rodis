@@ -1,5 +1,4 @@
 import { unstable_noStore as noStore } from "next/cache";
-import { supabaseServer } from "@/lib/supabase-server";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { ExportExcelButton } from "@/app/_components/export-excel-button";
@@ -11,6 +10,7 @@ import { fetchAgregatsMpParArticle } from "@/lib/mp-agregats";
 import { DELAI_LIVRAISON_MOIS, SECURITE_MOIS, objectifMois } from "@/lib/delai-commande-mp";
 import { VoirToutBanner } from "@/app/_components/voir-tout-banner";
 import { formaterNombre } from "@/lib/formats";
+import { lireArticlesMp } from "../../lectures";
 
 type ArticleMpRow = {
   id: number;
@@ -34,29 +34,7 @@ type SurstockRow = {
 // Meme objectif que Besoin Commande MP / Proposition de Commande MP (sortie du mois de livraison, 4 mois plus tard, l'annee passee + 2 mois
 // de plus) : voir lib/delai-commande-mp.ts. Meme objectif partout, sinon un article serait "a commander" et "en surstock".
 
-async function fetchAllArticlesMp() {
-  const rows: ArticleMpRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("articles_matiere_premiere")
-      .select("id, nom_article, categorie, sous_famille, unite")
-      .order("id", { ascending: true })
-      .range(from, from + pageSize - 1);
-
-    if (error) return { rows, error };
-
-    const chunk = (data ?? []) as ArticleMpRow[];
-    rows.push(...chunk);
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return { rows, error: null };
-}
+const fetchAllArticlesMp = () => lireArticlesMp<ArticleMpRow>("id, nom_article, categorie, sous_famille, unite", "id");
 
 // categorie / sous_famille : plusieurs valeurs possibles (?categorie=A&categorie=B) - voir MultiSelectFilter.
 type SearchParams = Promise<{

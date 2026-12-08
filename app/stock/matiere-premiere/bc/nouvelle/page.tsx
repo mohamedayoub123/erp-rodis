@@ -1,38 +1,14 @@
-import { supabaseServer } from "@/lib/supabase-server";
 import { canVoirPrixUser, canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { StagedBcMp } from "../staged-bc-mp";
-
-async function fetchArticleOptions() {
-  const options: string[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("articles_matiere_premiere")
-      .select("nom_article")
-      .order("nom_article", { ascending: true })
-      .range(from, from + pageSize - 1);
-
-    if (error) break;
-
-    const chunk = (data ?? []) as { nom_article: string }[];
-    options.push(...chunk.map((row) => row.nom_article));
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return options;
-}
+import { lireNomsArticlesMp } from "../../lectures";
 
 export default async function NouvelleCommandeBcMpPage() {
   const currentUser = await getCurrentStockUser();
   const canWriteNouvelle = await canWritePageUser(currentUser, "commandeBcMpNouvelle");
   const canVoirPrix = await canVoirPrixUser(currentUser);
-  const articleOptions = await fetchArticleOptions();
+  const articleOptions = await lireNomsArticlesMp();
 
   return (
     <main className="min-h-screen bg-[linear-gradient(180deg,#edf8ff_0%,#f8fcff_48%,#ffffff_100%)] px-4 py-6 text-slate-900 lg:px-8">

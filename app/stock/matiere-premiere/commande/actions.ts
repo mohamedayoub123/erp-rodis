@@ -22,6 +22,7 @@ import { recalculerEcrituresDependantes } from "@/lib/ecriture-recompute";
 import { conditionnementMpDisponible, contenanceMpDisponible, lireConditionnement, lireContenance } from "@/lib/contenance-mp";
 import { lireDimensionsColis } from "@/lib/volume-colis";
 import { parseOptionalText } from "@/lib/lire-formulaire";
+import { lireArticlesMp } from "../lectures";
 
 // Sources d'ecritures comptables generees par une Reception (voir plus bas,
 // createReceptionMpAction) - reprises ici pour effacer les ecritures liees
@@ -32,28 +33,7 @@ function resolveDevise(value: string | null | undefined) {
   return (DEVISE_OPTIONS as readonly string[]).includes(value || "") ? (value as string) : "FCFA";
 }
 
-async function fetchAllArticlesMp() {
-  const rows: { id: number; nom_article: string }[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("articles_matiere_premiere")
-      .select("id, nom_article")
-      .range(from, from + pageSize - 1);
-
-    if (error) break;
-
-    const chunk = (data as { id: number; nom_article: string }[] | null) ?? [];
-    rows.push(...chunk);
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return rows;
-}
+const fetchAllArticlesMp = async () => (await lireArticlesMp<{ id: number; nom_article: string }>("id, nom_article", null)).rows;
 
 // Meme cle de correspondance que bc/actions.ts (recalculee depuis
 // nom_article, pas depuis la colonne article_normalise stockee dont le

@@ -11,6 +11,7 @@ import { DeviseTauxFormField } from "@/app/_components/devise-taux-input";
 import { formatDate } from "@/lib/format-date";
 import { matchesArticleSearch } from "@/lib/article-search";
 import { updateLotPrixAction } from "../actions";
+import { lireArticlesMp } from "../../lectures";
 
 type LotRow = {
   id: number;
@@ -92,28 +93,7 @@ async function countLotsSansPrix() {
   return count ?? 0;
 }
 
-async function fetchAllArticlesMp() {
-  const rows: ArticleMpRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("articles_matiere_premiere")
-      .select("id, nom_article")
-      .range(from, from + pageSize - 1);
-
-    if (error) break;
-
-    const chunk = (data ?? []) as ArticleMpRow[];
-    rows.push(...chunk);
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return rows;
-}
+const fetchAllArticlesMp = async () => (await lireArticlesMp<ArticleMpRow>("id, nom_article", null)).rows;
 
 type SearchParams = Promise<{ tous?: string; lot?: string; article?: string }>;
 

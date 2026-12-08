@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { unstable_noStore as noStore } from "next/cache";
-import { supabaseServer } from "@/lib/supabase-server";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { ExportExcelButton } from "@/app/_components/export-excel-button";
@@ -10,6 +9,7 @@ import { matchesArticleSearch } from "@/lib/article-search";
 import { fetchAgregatsMpParArticle } from "@/lib/mp-agregats";
 import { formaterNombre } from "@/lib/formats";
 import { monthsBetween } from "@/lib/dates";
+import { lireArticlesMp } from "../lectures";
 
 type ArticleMpRow = {
   id: number;
@@ -34,29 +34,7 @@ type DormantRow = {
   periode_mois: number;
 };
 
-async function fetchAllArticlesMp() {
-  const rows: ArticleMpRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("articles_matiere_premiere")
-      .select("id, nom_article, categorie, unite")
-      .order("id", { ascending: true })
-      .range(from, from + pageSize - 1);
-
-    if (error) return { rows, error };
-
-    const chunk = (data ?? []) as ArticleMpRow[];
-    rows.push(...chunk);
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return { rows, error: null };
-}
+const fetchAllArticlesMp = () => lireArticlesMp<ArticleMpRow>("id, nom_article, categorie, unite", "id");
 
 // Seuil de sortie "significative" par unite : en dessous, l'article est
 // considere comme sans veritable mouvement sur la periode (ex: 100 pcs,

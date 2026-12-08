@@ -11,6 +11,7 @@ import { matchesArticleSearch } from "@/lib/article-search";
 import { fetchAgregatsMpParArticle, isoMoisAvant } from "@/lib/mp-agregats";
 import { formatDate } from "@/lib/format-date";
 import { formaterNombre } from "@/lib/formats";
+import { lireArticlesMp } from "../../lectures";
 
 // Rapport MP "Sorties 6 mois" : TOUS les articles de matiere premiere avec leur sortie des 6 derniers mois, du DEPOT E SEULEMENT
 // (demande explicite). Le depot d'un mouvement est son depot_id, sinon le depot par defaut de l'article (meme regle que la page du depot).
@@ -38,29 +39,7 @@ type SortieRow = {
   derniere_sortie: string | null;
 };
 
-async function fetchAllArticlesMp() {
-  const rows: ArticleMpRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("articles_matiere_premiere")
-      .select("id, nom_article, categorie, sous_famille, unite")
-      .order("id", { ascending: true })
-      .range(from, from + pageSize - 1);
-
-    if (error) return { rows, error };
-
-    const chunk = (data ?? []) as ArticleMpRow[];
-    rows.push(...chunk);
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return { rows, error: null };
-}
+const fetchAllArticlesMp = () => lireArticlesMp<ArticleMpRow>("id, nom_article, categorie, sous_famille, unite", "id");
 
 // Sorties de chaque article depuis la date "debut", pour le seul Depot E. Le calcul est fait par la base : c'est la fonction de la Rotation
 // de Stock MP (scripts/sql/add_depot_rotation_stock_mp_agregats.sql), dont les dates sont des parametres - sa "consommation_12_mois" est la

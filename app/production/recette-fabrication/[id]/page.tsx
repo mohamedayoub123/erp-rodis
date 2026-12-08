@@ -14,6 +14,7 @@ import {
 import { SubmitButton } from "@/app/_components/submit-button";
 import { fetchCoutsReelsMpDepotB, computeRecetteCost } from "@/lib/prix-revient";
 import { canVoirPrixUser, getCurrentStockUser } from "@/lib/stock-auth";
+import { lireArticlesMp } from "@/app/stock/matiere-premiere/lectures";
 
 type ArticlePfRow = {
   id: number;
@@ -36,28 +37,7 @@ type RecetteLigneRow = {
   quantite: number;
 };
 
-async function fetchAllArticlesMp() {
-  const rows: ArticleMpRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("articles_matiere_premiere")
-      .select("id, nom_article, unite")
-      .range(from, from + pageSize - 1);
-
-    if (error) return { rows, error };
-
-    const chunk = (data ?? []) as ArticleMpRow[];
-    rows.push(...chunk);
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return { rows, error: null };
-}
+const fetchAllArticlesMp = () => lireArticlesMp<ArticleMpRow>("id, nom_article, unite", null);
 
 export default async function RecetteFabricationDetailPage({
   params,

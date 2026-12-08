@@ -9,6 +9,7 @@ import { SearchableFilterInput } from "@/app/_components/searchable-filter-input
 import { updateLotMpNoteAction } from "./actions";
 import { SubmitButton } from "@/app/_components/submit-button";
 import { matchesArticleSearch } from "@/lib/article-search";
+import { lireArticlesMp } from "../lectures";
 
 const FENETRE_JOURS = 90; // ~3 mois avant peremption
 
@@ -52,49 +53,13 @@ async function fetchAllLots() {
 }
 
 async function fetchCategorieByArticle() {
-  const map = new Map<string, string | null>();
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("articles_matiere_premiere")
-      .select("article_normalise, categorie")
-      .range(from, from + pageSize - 1);
-
-    if (error) break;
-
-    const chunk = (data ?? []) as ArticleRow[];
-    chunk.forEach((row) => map.set(row.article_normalise, row.categorie));
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return map;
+  const { rows } = await lireArticlesMp<ArticleRow>("article_normalise, categorie", null);
+  return new Map<string, string | null>(rows.map((row) => [row.article_normalise, row.categorie]));
 }
 
 async function fetchAllArticleNoms() {
-  const noms: string[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("articles_matiere_premiere")
-      .select("nom_article")
-      .range(from, from + pageSize - 1);
-
-    if (error) break;
-
-    const chunk = (data ?? []) as { nom_article: string }[];
-    noms.push(...chunk.map((row) => row.nom_article));
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return noms;
+  const { rows } = await lireArticlesMp<{ nom_article: string }>("nom_article", null);
+  return rows.map((row) => row.nom_article);
 }
 
 function formatNumber(value: number | null) {

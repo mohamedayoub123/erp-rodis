@@ -1,5 +1,4 @@
 import { unstable_noStore as noStore } from "next/cache";
-import { supabaseServer } from "@/lib/supabase-server";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { ExportExcelButton } from "@/app/_components/export-excel-button";
@@ -16,6 +15,7 @@ import {
   objectifMois,
 } from "@/lib/delai-commande-mp";
 import { formaterNombre } from "@/lib/formats";
+import { lireArticlesMp, lireImportsBc, lireLignesBc } from "../../lectures";
 
 type ArticleMpRow = {
   id: number;
@@ -61,77 +61,11 @@ const MOIS_LONG = [
   "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre",
 ];
 
-async function fetchAllArticlesMp() {
-  const rows: ArticleMpRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
+const fetchAllArticlesMp = () => lireArticlesMp<ArticleMpRow>("id, nom_article, categorie, sous_famille, unite", "id");
 
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("articles_matiere_premiere")
-      .select("id, nom_article, categorie, sous_famille, unite")
-      .order("id", { ascending: true })
-      .range(from, from + pageSize - 1);
+const fetchAllBcLignes = () => lireLignesBc<BcLigneRow>("id, article_id, quantite", "id");
 
-    if (error) return { rows, error };
-
-    const chunk = (data ?? []) as ArticleMpRow[];
-    rows.push(...chunk);
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return { rows, error: null };
-}
-
-async function fetchAllBcLignes() {
-  const rows: BcLigneRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("bons_commande_matiere_premiere")
-      .select("id, article_id, quantite")
-      .order("id", { ascending: true })
-      .range(from, from + pageSize - 1);
-
-    if (error) return { rows, error };
-
-    const chunk = (data ?? []) as BcLigneRow[];
-    rows.push(...chunk);
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return { rows, error: null };
-}
-
-async function fetchAllImportEvenements() {
-  const rows: ImportEvenementRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("bons_commande_mp_imports")
-      .select("bc_ligne_id, quantite_importee, lot_stock_id")
-      .order("id", { ascending: true })
-      .range(from, from + pageSize - 1);
-
-    if (error) return { rows, error };
-
-    const chunk = (data ?? []) as ImportEvenementRow[];
-    rows.push(...chunk);
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return { rows, error: null };
-}
+const fetchAllImportEvenements = () => lireImportsBc<ImportEvenementRow>("bc_ligne_id, quantite_importee, lot_stock_id", "id");
 
 type SearchParams = Promise<{ mois?: string; article?: string; categorie?: string }>;
 

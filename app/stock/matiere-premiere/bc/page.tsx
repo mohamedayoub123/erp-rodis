@@ -11,6 +11,7 @@ import { formatDate } from "@/lib/format-date";
 import { deleteCommandeBcGroupAction } from "./actions";
 import { computeStatutBc, statutBcBadgeClass, STATUT_BC_OPTIONS, type StatutBc } from "./constants";
 import { matchesArticleSearch } from "@/lib/article-search";
+import { lireImportsBc } from "../lectures";
 
 type CommandeBcRow = {
   id: number;
@@ -74,65 +75,12 @@ async function fetchAllCommandesBc() {
   return { rows, error: null };
 }
 
-async function fetchAllImportEvenements() {
-  const rows: ImportEvenementRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    // Compte TOUS les evenements (receptionnes ou pas) - "Qte importee"/
-    // "Reste a importer"/le statut du BC doivent refleter tout ce qui a
-    // reellement ete importe, y compris ce qui est deja receptionne
-    // (sinon un BC entierement receptionne retombe a "Qte importee=0" /
-    // statut "Stand", cas reel constate sur GLYCERINE/BC31). Filtrer sur
-    // lot_stock_id IS NULL avait ete ajoute pour eviter un double comptage
-    // du temps ou le bouton Reception creait TOUJOURS un nouvel evenement
-    // en plus de la declaration d'import existante (meme quantite comptee
-    // 2 fois) - ce bug est corrige depuis (Reception reutilise desormais
-    // la declaration existante au lieu d'en creer une 2e), donc il n'y a
-    // plus de double comptage a craindre en sommant tous les evenements.
-    const { data, error } = await supabaseServer
-      .from("bons_commande_mp_imports")
-      .select("bc_ligne_id, quantite_importee")
-      .range(from, from + pageSize - 1);
-
-    if (error) return { rows, error };
-
-    const chunk = (data ?? []) as ImportEvenementRow[];
-    rows.push(...chunk);
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return { rows, error: null };
-}
+const fetchAllImportEvenements = () => lireImportsBc<ImportEvenementRow>("bc_ligne_id, quantite_importee", null);
 
 // Pas de filtre sur lot_stock_id ici (contrairement a fetchAllImportEvenements)
 // - la colonne "Doss import" est juste informative, elle doit refleter le
 // dossier de TOUS les evenements (Creer import ET Reception) lies au BC.
-async function fetchAllImportDossiers() {
-  const rows: ImportDossierRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("bons_commande_mp_imports")
-      .select("bc_ligne_id, n_doss_4d_import, n_doss_erp_import")
-      .range(from, from + pageSize - 1);
-
-    if (error) return { rows, error };
-
-    const chunk = (data ?? []) as ImportDossierRow[];
-    rows.push(...chunk);
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return { rows, error: null };
-}
+const fetchAllImportDossiers = () => lireImportsBc<ImportDossierRow>("bc_ligne_id, n_doss_4d_import, n_doss_erp_import", null);
 
 type SearchParams = Promise<{ doss_4d?: string; doss_erp?: string; produit?: string; statut?: string }>;
 
