@@ -8,7 +8,7 @@ import {
 import { fetchArticleStocksFromStockPage, normalizeArticle } from "@/app/tableau-commandes/stock-articles";
 import { buildPdLabelByCode } from "@/app/production/suivi/data";
 import { repartirEnCoursParPd, type EnCoursParPd } from "@/lib/programme-en-cours-par-pd";
-import { lireLignes, lireParIds } from "@/lib/besoin-conditionnement-proforma";
+import { lireLignes, lireParIds } from "@/lib/besoin-proforma-lectures";
 import { calculerDeductionTiProgrammes, type DeductionTiMp } from "@/lib/ti-programmes";
 import { TYPES_COMPOSANTS, typeComposant, type ComposantArticle, type TypeComposant } from "@/lib/composants-types";
 

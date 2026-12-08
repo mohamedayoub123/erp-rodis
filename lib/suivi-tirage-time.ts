@@ -108,7 +108,7 @@ export type AbsInterval = { startMs: number; endMs: number };
 // Meme parsing/regle de passage a l'annee suivante que ddmmHhmmDiffMinutes,
 // mais renvoie les 2 timestamps absolus plutot que la seule duree - permet
 // de comparer le VRAI chevauchement dans le temps entre 2 machines
-// differentes (voir computeEnergiePartageeChevauchement, lib/cout-production-reel.ts),
+// differentes (voir computeEnergieShareCout, lib/cout-reel-energie.ts),
 // pas seulement leurs durees respectives.
 export function ddmmHhmmToInterval(
   start: string | null | undefined,

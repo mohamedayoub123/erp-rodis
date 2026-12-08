@@ -1,14 +1,13 @@
 import { lireStockMpDepotE } from "@/lib/lot-balances-mp";
 import {
   calculerBesoinProformas,
-  lireArrivagesMp,
-  lireParIds,
   type Arrivages,
   type CommandeEnCours,
   type ImportEnCours,
   type ProformaSaisie,
   type ResultatBesoin,
 } from "@/lib/besoin-conditionnement-proforma";
+import { lireArrivagesMp, lireParIds } from "@/lib/besoin-proforma-lectures";
 
 // Besoin en matieres premieres (MP) de FABRICATION d'une ou plusieurs proformas (Commandes PF) :
 //  1. les cartons a PRODUIRE de chaque article commande sont ceux du Besoin Conditionnement (stock PF deja deduit, comme le

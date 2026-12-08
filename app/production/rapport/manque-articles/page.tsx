@@ -8,8 +8,8 @@ import type { DetailExport, LigneExportManque, SectionManque } from "@/lib/class
 import { supabaseServer } from "@/lib/supabase-server";
 import { calculerCartonsAProduireGlobal } from "@/lib/composants-conditionnement";
 import { calculerDeductionTiProgrammes, type DeductionTiMp } from "@/lib/ti-programmes";
+import { lireArrivagesMp } from "@/lib/besoin-proforma-lectures";
 import {
-  lireArrivagesMp,
   rangTypeConditionnement,
   typeConditionnement,
   type Arrivages,

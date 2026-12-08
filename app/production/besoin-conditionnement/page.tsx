@@ -7,12 +7,8 @@ import { RefreshButton } from "@/app/_components/refresh-button";
 import { SubmitButton } from "@/app/_components/submit-button";
 import { CellulesArrivagesMp } from "@/app/_components/besoin-arrivages-cellules";
 import { VoirToutBanner } from "@/app/_components/voir-tout-banner";
-import {
-  MAX_PROFORMAS,
-  calculerBesoinProformas,
-  lireProformasSaisies,
-  type ResultatBesoin,
-} from "@/lib/besoin-conditionnement-proforma";
+import { MAX_PROFORMAS, lireProformasSaisies } from "@/lib/besoin-proforma-lectures";
+import { calculerBesoinProformas, type ResultatBesoin } from "@/lib/besoin-conditionnement-proforma";
 import { formaterQuantite } from "@/lib/formats";
 
 const CLE_PAGE = "productionBesoinConditionnement";

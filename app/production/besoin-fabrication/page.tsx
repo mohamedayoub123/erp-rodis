@@ -6,7 +6,7 @@ import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { SubmitButton } from "@/app/_components/submit-button";
 import { CellulesArrivagesMp } from "@/app/_components/besoin-arrivages-cellules";
-import { MAX_PROFORMAS, lireProformasSaisies } from "@/lib/besoin-conditionnement-proforma";
+import { MAX_PROFORMAS, lireProformasSaisies } from "@/lib/besoin-proforma-lectures";
 import { calculerBesoinFabrication, type ResultatBesoinFabrication } from "@/lib/besoin-fabrication-proforma";
 import { formaterQuantite } from "@/lib/formats";
 import { Carte } from "@/app/_components/carte-resume";

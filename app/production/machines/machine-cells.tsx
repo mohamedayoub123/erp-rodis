@@ -160,7 +160,7 @@ export function MachineZoneCell({ machine, canEdit }: { machine: Machine; canEdi
 // qui n'est PAS elle-meme de type "Energie" (pas de chaine energie->energie).
 // Le cout de chaque machine Energie citee ici se divise ensuite entre
 // toutes les machines qui la citent, actives un jour donne (voir
-// lib/cout-production-reel.ts).
+// lib/cout-reel-energie.ts).
 export function MachineEnergieCell({
   machine,
   canEdit,
@@ -235,7 +235,7 @@ export function MachineConsoCell({ machine, canEdit }: { machine: Machine; canEd
 
 // Certaines machines Energie ne consomment pas QUE de l'electricite -
 // certaines tournent (aussi) au gaz ou au gasoil (voir
-// lib/cout-production-reel.ts pour le calcul de cout qui les combine).
+// lib/cout-reel-energie.ts pour le calcul de cout qui les combine).
 export function MachineConsoGazCell({ machine, canEdit }: { machine: Machine; canEdit: boolean }) {
   if (!canEdit) return <>{machine.consommation_gaz_litres_heure ?? "-"}</>;
 
