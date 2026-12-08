@@ -89,7 +89,7 @@ export type ArticleOption = {
 };
 
 // MachineCapacite/HEURES_PAR_JOUR/findCapaciteFabrication : voir
-// lib/machine-capacite.ts (partage avec le Dispatch, app/programe-par-ligne/actions.ts,
+// lib/machine-capacite.ts (partage avec le Dispatch, app/programe-par-ligne/lots-dispatcher.ts,
 // pour que les 2 utilisent exactement le meme calcul).
 export type { MachineCapacite } from "@/lib/machine-capacite";
 

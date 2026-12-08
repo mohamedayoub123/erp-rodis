@@ -1,6 +1,6 @@
 import { computeArticleFamilyKey } from "@/lib/article-code-family";
 
-// Partage entre "Programme par ligne" (app/programe-par-ligne/actions.ts) et
+// Partage entre "Programme par ligne" (app/programe-par-ligne/lots-dispatcher.ts) et
 // "Programme" (app/production/programme/actions.ts) : les deux pages
 // dispatchent vers la meme table programme_dispatcher_lignes et doivent
 // decouper le vrac en lots physiques de la meme facon. Fonctions pures
