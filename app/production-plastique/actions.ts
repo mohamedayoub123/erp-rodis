@@ -9,7 +9,8 @@ import {
   DEPOT_PLASTIQUE_SOURCE_DEFAULT,
   type RecettePlastiqueLigne,
 } from "./shared";
-import { createTransferOrder, deleteTransferOrder } from "@/app/depots/transfer-order/actions";
+import { createTransferOrder } from "@/app/depots/transfer-order/creation";
+import { deleteTransferOrder } from "@/app/depots/transfer-order/suppression";
 import { fetchLotsInDepot, allocateFefo } from "@/app/depots/transfer-order/stock-lots";
 
 // Chaque sous-page de Production Plastique a son propre droit "Modifier" (Admin > permissions).

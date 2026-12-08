@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { supabaseServer } from "@/lib/supabase-server";
 import { canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
-import { createTransferOrder } from "@/app/depots/transfer-order/actions";
+import { createTransferOrder } from "@/app/depots/transfer-order/creation";
 
 async function requireWriteAccess() {
   const currentUser = await getCurrentStockUser();

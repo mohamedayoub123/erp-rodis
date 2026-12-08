@@ -20,7 +20,7 @@ import {
   type ArticleTypePhoto,
   type LecturePhotoTransferOrder,
 } from "@/lib/transfer-order-photo";
-import { createTransferOrder } from "../actions";
+import { createTransferOrder } from "../creation";
 
 type Reponse<T> = ({ ok: true } & T) | { ok: false; message: string };
 
