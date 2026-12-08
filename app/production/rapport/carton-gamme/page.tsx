@@ -9,7 +9,9 @@ import {
   fetchAllCartonEntries,
   fetchAllProgrammeLignes,
   fetchArticleGammeInfoByIds,
+  fetchNomsArticlesParId,
 } from "../../suivi/data";
+import { cleNomProduit } from "@/lib/machines-identiques";
 import { formatDate, groupCartonEntriesByLigne } from "../../suivi/calcul";
 import { ilYaTroisMois } from "@/lib/dates";
 import { cartonParCode } from "@/lib/repartition-par-code";
@@ -35,8 +37,8 @@ type SearchParams = Promise<{
 
 // Rapport Carton par Gamme : combien de carton a ete reellement fabrique,
 // regroupe par gamme (au lieu de par code comme Rapport Carton) - vue
-// d'ensemble par gamme, avec repli sur un detail mensuel/journalier des
-// qu'on filtre sur un article precis.
+// d'ensemble par gamme, detail par produit des qu'on filtre sur une gamme, et
+// detail mensuel/journalier des qu'on filtre sur un article precis.
 export default async function RapportCartonGammePage({ searchParams }: { searchParams: SearchParams }) {
   noStore();
   const params = await searchParams;
@@ -56,7 +58,12 @@ export default async function RapportCartonGammePage({ searchParams }: { searchP
     fetchAllCartonEntries(),
   ]);
 
-  const gammeInfoByArticleId = await fetchArticleGammeInfoByIds(lignes.map((ligne) => ligne.article_id));
+  const articleIds = lignes.map((ligne) => ligne.article_id);
+  const [gammeInfoByArticleId, nomParArticleId] = await Promise.all([
+    fetchArticleGammeInfoByIds(articleIds),
+    // Le nom actuel de l'article : une ancienne ligne de programme garde l'ecriture du jour de sa creation
+    fetchNomsArticlesParId(articleIds),
+  ]);
 
   const cartonByLigne = groupCartonEntriesByLigne(cartonEntries);
 
@@ -72,11 +79,21 @@ export default async function RapportCartonGammePage({ searchParams }: { searchP
 
     return codes.map((code) => ({
       date: ligne.date_jour,
-      produit: ligne.produit || "-",
+      produit: (ligne.article_id ? nomParArticleId.get(ligne.article_id) : null) || ligne.produit || "-",
       gamme: gammeInfo?.gamme?.trim() || "Sans gamme",
       cartonFabrique: cartonFabriqueByCode.get(code) ?? 0,
     }));
   });
+
+  // "BB Clear" et "bb clear" sont la meme gamme : une seule ecriture, la plus utilisee
+  const ecritures = new Map<string, Map<string, number>>();
+  for (const row of allRows) {
+    const cle = cleNomProduit(row.gamme);
+    const compte = ecritures.get(cle) ?? new Map<string, number>();
+    ecritures.set(cle, compte.set(row.gamme, (compte.get(row.gamme) ?? 0) + 1));
+  }
+  const nomGamme = new Map([...ecritures].map(([cle, compte]) => [cle, [...compte].sort((a, b) => b[1] - a[1])[0][0]]));
+  for (const row of allRows) row.gamme = nomGamme.get(cleNomProduit(row.gamme)) ?? row.gamme;
 
   const gammeOptions = [...new Set(allRows.map((row) => row.gamme))]
     .sort((a, b) => a.localeCompare(b, "fr", { sensitivity: "base" }))
@@ -85,10 +102,20 @@ export default async function RapportCartonGammePage({ searchParams }: { searchP
     .sort((a, b) => a.localeCompare(b, "fr", { sensitivity: "base" }))
     .map((label, id) => ({ id, label }));
 
+  // Un nom complet (choisi dans la liste ou clique) ne prend que lui ; un bout de nom cherche partout
+  const correspond = (valeurs: string[], filtre: string) => {
+    const cle = cleNomProduit(filtre);
+    return valeurs.some((valeur) => cleNomProduit(valeur) === cle)
+      ? (valeur: string) => cleNomProduit(valeur) === cle
+      : (valeur: string) => cleNomProduit(valeur).includes(cle);
+  };
+  const gammeChoisie = correspond(allRows.map((row) => row.gamme), gammeFilter);
+  const produitChoisi = correspond(allRows.map((row) => row.produit), produitFilter);
+
   const rows = allRows.filter((row) => {
     if (row.cartonFabrique <= 0) return false;
-    if (gammeFilter && !row.gamme.toLowerCase().includes(gammeFilter)) return false;
-    if (produitFilter && !row.produit.toLowerCase().includes(produitFilter)) return false;
+    if (gammeFilter && !gammeChoisie(row.gamme)) return false;
+    if (produitFilter && !produitChoisi(row.produit)) return false;
     if (dateDebutFilter && row.date < dateDebutFilter) return false;
     if (dateFinFilter && row.date > dateFinFilter) return false;
     return true;
@@ -102,6 +129,25 @@ export default async function RapportCartonGammePage({ searchParams }: { searchP
     .map(([gamme, total]) => ({ gamme, total }))
     .sort((a, b) => b.total - a.total);
   const totalGeneral = gammeRows.reduce((sum, row) => sum + row.total, 0);
+
+  // Detail par produit quand une gamme est filtree : combien de carton, sur quel produit
+  const byProduit = new Map<string, { produit: string; gamme: string; total: number }>();
+  for (const row of gammeFilter ? rows : []) {
+    const cle = `${row.gamme}::${cleNomProduit(row.produit)}`;
+    const ligne = byProduit.get(cle) ?? { produit: row.produit, gamme: row.gamme, total: 0 };
+    ligne.total += row.cartonFabrique;
+    byProduit.set(cle, ligne);
+  }
+  const produitRows = [...byProduit.values()].sort(
+    (a, b) => b.total - a.total || a.produit.localeCompare(b.produit, "fr", { sensitivity: "base" })
+  );
+  const plusieursGammes = gammeRows.length > 1;
+  const periode =
+    dateDebutFilter || dateFinFilter
+      ? [dateDebutFilter && `du ${formatDate(dateDebutFilter)}`, dateFinFilter && `au ${formatDate(dateFinFilter)}`]
+          .filter(Boolean)
+          .join(" ")
+      : "depuis le debut";
 
   // Camembert : les PIE_MAX_SLICES plus grosses gammes en couleur, le
   // reste regroupe sous "Autres" (gris) - sinon 73 gammes possibles
@@ -169,8 +215,8 @@ export default async function RapportCartonGammePage({ searchParams }: { searchP
               <p className="text-sm font-semibold uppercase tracking-[0.16em] text-sky-700">ERP Rodis</p>
               <h1 className="mt-2 text-3xl font-black tracking-tight text-slate-900">Rapport Carton par Gamme</h1>
               <p className="mt-2 text-sm text-slate-600">
-                Total carton reellement fabrique regroupe par gamme. Filtrez sur un article precis pour voir
-                le detail mois par mois et jour par jour.
+                Total carton reellement fabrique regroupe par gamme. Filtrez sur une gamme pour voir le detail
+                produit par produit, ou sur un article pour le detail mois par mois et jour par jour.
               </p>
               {sinceDate ? (
                 <p className="mt-1 text-xs text-slate-400">
@@ -238,14 +284,68 @@ export default async function RapportCartonGammePage({ searchParams }: { searchP
           <p className="mt-2 text-3xl font-black text-sky-900">{Math.round(totalGeneral)}</p>
         </section>
 
-        {gammeRows.length > 0 ? (
+        {produitRows.length > 0 ? (
+          <section className="overflow-hidden rounded-[1.75rem] border border-black/5 bg-white shadow-[0_18px_40px_rgba(15,23,42,0.06)]">
+            <div className="border-b border-slate-100 px-5 py-4">
+              <h2 className="text-lg font-bold text-slate-900">
+                Detail par produit - {plusieursGammes ? `gammes avec « ${params.gamme} »` : gammeRows[0]?.gamme}
+              </h2>
+              <p className="mt-1 text-xs text-slate-500">
+                {produitRows.length} produit{produitRows.length > 1 ? "s" : ""}, {periode}. Clique sur un produit pour le
+                detail mois par mois et jour par jour.
+              </p>
+            </div>
+            <div className="max-h-[75vh] overflow-auto">
+              <table className="min-w-full border-separate border-spacing-0 text-left text-sm">
+                <thead className="text-slate-950">
+                  <tr>
+                    <th className="sticky top-0 z-10 bg-slate-50 px-4 py-3 font-semibold">Produit</th>
+                    {plusieursGammes ? <th className="sticky top-0 z-10 bg-slate-50 px-4 py-3 font-semibold">Gamme</th> : null}
+                    <th className="sticky top-0 z-10 bg-sky-50 px-4 py-3 font-semibold text-sky-800">Carton fabrique</th>
+                    <th className="sticky top-0 z-10 bg-slate-50 px-4 py-3 font-semibold">Part</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {produitRows.map((row) => (
+                    <tr key={`${row.gamme}::${row.produit}`}>
+                      <td className="border-t border-slate-100 px-4 py-3 font-medium text-slate-900">
+                        <Link href={buildHref({ produit: row.produit })} className="hover:text-sky-700 hover:underline">
+                          {row.produit}
+                        </Link>
+                      </td>
+                      {plusieursGammes ? <td className="border-t border-slate-100 px-4 py-3 text-slate-600">{row.gamme}</td> : null}
+                      <td className="border-t border-slate-100 bg-sky-50/30 px-4 py-3 font-semibold text-slate-900">
+                        {Math.round(row.total)}
+                      </td>
+                      <td className="border-t border-slate-100 px-4 py-3 text-slate-600">
+                        {totalGeneral > 0 ? `${Math.round((row.total / totalGeneral) * 100)}%` : "-"}
+                      </td>
+                    </tr>
+                  ))}
+                  <tr>
+                    <td className="border-t-2 border-slate-300 px-4 py-3 font-bold text-slate-900" colSpan={plusieursGammes ? 2 : 1}>
+                      Total
+                    </td>
+                    <td className="border-t-2 border-slate-300 bg-sky-50 px-4 py-3 font-black text-sky-900">
+                      {Math.round(totalGeneral)}
+                    </td>
+                    <td className="border-t-2 border-slate-300 px-4 py-3" />
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        ) : null}
+
+        {/* Une seule gamme : un camembert d'une seule part n'apprend rien */}
+        {gammeRows.length > 1 || (gammeRows.length === 1 && !gammeFilter) ? (
           <section className="rounded-[1.75rem] border border-black/5 bg-white p-5 shadow-[0_18px_40px_rgba(15,23,42,0.06)]">
             <h2 className="mb-4 text-lg font-bold text-slate-900">Repartition par gamme</h2>
             <CartonGammePieChart slices={pieSlices} />
           </section>
         ) : null}
 
-        {gammeRows.length === 0 ? (
+        {gammeFilter && !plusieursGammes && gammeRows.length === 1 ? null : gammeRows.length === 0 ? (
           <div className="rounded-[1.75rem] border border-black/5 bg-white p-8 text-center text-sm text-slate-500 shadow-[0_18px_40px_rgba(15,23,42,0.06)]">
             {hasFilters ? "Aucun resultat pour ce filtre." : "Aucun carton fabrique pour le moment."}
           </div>
@@ -359,10 +459,10 @@ export default async function RapportCartonGammePage({ searchParams }: { searchP
               </div>
             </section>
           </div>
-        ) : (
+        ) : gammeFilter ? null : (
           <div className="rounded-[1.75rem] border border-dashed border-slate-200 bg-white p-6 text-center text-sm text-slate-500">
-            Filtrez sur un article precis (champ &quot;Article&quot; ci-dessus) pour voir le detail mois par
-            mois et jour par jour.
+            Filtrez sur une gamme pour voir le detail produit par produit, ou sur un article (champ
+            &quot;Article&quot; ci-dessus) pour le detail mois par mois et jour par jour.
           </div>
         )}
       </div>
