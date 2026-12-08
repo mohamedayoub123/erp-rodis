@@ -19,7 +19,7 @@ export type Carburant = { litres: number; cout: number; litresSansPrix: number }
 
 export type ChargesPeriode = {
   gaz: Carburant;
-  gasoil: Carburant & { litresPlastique: number; litresCosmetique: number };
+  gasoil: Carburant & { litresPlastique: number; litresCosmetique: number; coutPlastique: number; coutCosmetique: number };
   essence: Carburant;
   // Factures en FCFA, saisies telles quelles
   electricite: { plastique: number; cosmetique: number };
@@ -28,6 +28,8 @@ export type ChargesPeriode = {
   journaliers: { total: number; cosmetique: number };
   cadres: number;
   depenses: number;
+  // Cases remplies au moins un mois : une case jamais remplie s'affiche "-", pas 0
+  champsRemplis: FieldKey[];
   moisSaisis: string[];
   moisNonSaisis: string[];
   // Mois couverts en partie : "Decembre 2026 : 8 jours sur 31"
@@ -40,13 +42,14 @@ export function chargesVides(erreur: string | null = null): ChargesPeriode {
   const carburant = () => ({ litres: 0, cout: 0, litresSansPrix: 0 });
   return {
     gaz: carburant(),
-    gasoil: { ...carburant(), litresPlastique: 0, litresCosmetique: 0 },
+    gasoil: { ...carburant(), litresPlastique: 0, litresCosmetique: 0, coutPlastique: 0, coutCosmetique: 0 },
     essence: carburant(),
     electricite: { plastique: 0, cosmetique: 0 },
     embauches: 0,
     journaliers: { total: 0, cosmetique: 0 },
     cadres: 0,
     depenses: 0,
+    champsRemplis: [],
     moisSaisis: [],
     moisNonSaisis: [],
     moisPartiels: [],
@@ -99,6 +102,9 @@ export function calculerCharges(
     total.moisSaisis.push(libelle);
     if (periode.jours < periode.joursDuMois) total.moisPartiels.push(`${libelle} : ${periode.jours} jours sur ${periode.joursDuMois}`);
 
+    for (const champ of NUMERIC_FIELDS) {
+      if (nombre(ligne[champ.key]) !== null && !total.champsRemplis.includes(champ.key)) total.champsRemplis.push(champ.key);
+    }
     const vides = NUMERIC_FIELDS.filter((champ) => nombre(ligne[champ.key]) === null).map((champ) => champ.label);
     if (vides.length > 0) total.casesVides.push(`${libelle} : ${vides.join(", ")}`);
 
@@ -116,6 +122,8 @@ export function calculerCharges(
     ajouter(total.gasoil, valeur("gasoil_plastique") + valeur("gasoil_cosmetique"), nombre(tarif?.prix_gasoil));
     total.gasoil.litresPlastique += valeur("gasoil_plastique");
     total.gasoil.litresCosmetique += valeur("gasoil_cosmetique");
+    total.gasoil.coutPlastique += valeur("gasoil_plastique") * (nombre(tarif?.prix_gasoil) ?? 0);
+    total.gasoil.coutCosmetique += valeur("gasoil_cosmetique") * (nombre(tarif?.prix_gasoil) ?? 0);
 
     total.electricite.plastique += valeur("electricite_plastique");
     total.electricite.cosmetique += valeur("electricite_cosmetique");

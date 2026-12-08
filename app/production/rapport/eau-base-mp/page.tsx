@@ -14,6 +14,7 @@ import { lirePrixEau } from "./prix-eau";
 import { lireChargesPeriode } from "./charges";
 import { ResumeCouts } from "./resume-couts";
 import { RapportPdf } from "./rapport-pdf";
+import { DetailCharges } from "./detail-charges";
 import { prixBaseMpDesReglages, totauxConditionnement, totauxVrac, type PrixBaseMp } from "@/lib/resume-couts";
 
 // En haut : un resume (totaux seulement) avec les prix - eau de la fiche cout eau, base et MP tapes sur la page, conditionnement,
@@ -117,6 +118,11 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
               <a href="#conditionnement" className="mt-2 inline-block text-sm font-semibold text-sky-700 underline">
                 Voir les articles de conditionnement utilisés (flacons, pots, capsules, sleeves, cartons...)
               </a>
+              {charges ? (
+                <a href="#detail-charges" className="mt-1 block text-sm font-semibold text-sky-700 underline">
+                  Voir le détail de l&apos;énergie et des salaires
+                </a>
+              ) : null}
             </div>
 
             <div className="flex flex-col gap-2 sm:items-end">
@@ -220,6 +226,8 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
           voirPrix={voirPrix}
           peutModifier={droitModifier}
         />
+
+        {charges ? <DetailCharges charges={charges} nomFichier={`energie-salaires-${dateDebut}-au-${dateFin}.xlsx`} /> : null}
       </div>
     </main>
 
@@ -236,7 +244,6 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
         charges,
         voirPrix,
       }}
-      eau={prixEau}
       types={rapport.lignes}
       conditionnement={donneesConditionnement}
       poidsPrix={poidsPrix}

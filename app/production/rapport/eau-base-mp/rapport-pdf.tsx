@@ -6,23 +6,24 @@ import type { LigneTypeVrac } from "@/lib/composition-vrac-donnees";
 import { estPlastique, type PoidsPrix } from "@/lib/conditionnement-poids-prix";
 import type { ConditionnementUtilise } from "@/lib/conditionnement-utilise";
 import {
+  detailDesCharges,
   groupesDuResume,
   lignesDuResume,
   manquesDuResume,
-  notesDuResume,
   totalDuResume,
   type DonneesResume,
   type GroupeResume,
   type LigneResume,
 } from "@/lib/resume-couts";
-import type { PrixEau } from "./prix-eau";
 
 const nombre = (valeur: number, decimales = 0) => valeur.toLocaleString("fr-FR", { maximumFractionDigits: decimales });
 
-// 542 892 425 -> "542,9 M" ; 1 250 000 000 -> "1,25 Md" ; en dessous d'un million : le nombre entier
+// 542 892 425 -> "542,9 millions" ; 1 250 000 000 -> "1,25 milliard" ; en dessous d'un million : le nombre entier.
+// En toutes lettres : "M" et "Md" ne se comprennent pas.
 function court(valeur: number): string {
-  if (valeur >= 1_000_000_000) return `${nombre(valeur / 1_000_000_000, 2)} Md`;
-  if (valeur >= 1_000_000) return `${nombre(valeur / 1_000_000, 1)} M`;
+  const enLettres = (quantite: number, mot: string) => `${nombre(quantite, mot === "milliard" ? 2 : 1)} ${mot}${quantite >= 2 ? "s" : ""}`;
+  if (valeur >= 1_000_000_000) return enLettres(valeur / 1_000_000_000, "milliard");
+  if (valeur >= 1_000_000) return enLettres(valeur / 1_000_000, "million");
   return nombre(valeur);
 }
 
@@ -65,7 +66,7 @@ const STYLE = `
 .rapport-pdf .rp-carte p:first-child { font-size: 10px; font-weight: 700; color: #475569; }
 .rapport-pdf .rp-carte .rp-valeur { font-size: 19px; font-weight: 900; margin-top: 1mm; white-space: nowrap; }
 .rapport-pdf .rp-carte .rp-aide { font-size: 10px; color: #64748b; }
-.rapport-pdf .rp-barre { display: grid; grid-template-columns: 56mm 1fr 22mm 13mm; align-items: center; gap: 3mm; height: 6.6mm; }
+.rapport-pdf .rp-barre { display: grid; grid-template-columns: 56mm 1fr 28mm 13mm; align-items: center; gap: 3mm; height: 6.6mm; }
 .rapport-pdf .rp-barre .rp-piste { height: 3.6mm; }
 .rapport-pdf .rp-barre .rp-marque-barre { display: block; height: 100%; border-radius: 0 1.4mm 1.4mm 0; min-width: 1px; }
 .rapport-pdf .rp-barre b { text-align: right; white-space: nowrap; }
@@ -84,10 +85,9 @@ const STYLE = `
 .rapport-pdf tbody tr:nth-child(even) td { background: #f8fafc; }
 .rapport-pdf td small { display: block; color: #64748b; font-size: 9px; white-space: normal; }
 .rapport-pdf tr.rp-groupe td { background: #fff !important; font-weight: 800; font-size: 11.5px; border-bottom: 2px solid #0b3b5c; padding-top: 3mm; }
+.rapport-pdf table.rp-detail td { padding-top: 1.2mm; padding-bottom: 1.2mm; }
+.rapport-pdf table.rp-detail tr.rp-groupe td { padding-top: 2.2mm; }
 .rapport-pdf tfoot td { background: #0b3b5c; color: #fff; font-weight: 800; border: none; padding: 2.4mm 2.2mm; }
-.rapport-pdf .rp-notes { margin-top: 5mm; border: 1px solid #e2e8f0; border-radius: 3mm; padding: 3mm 4mm; color: #334155; break-inside: avoid; }
-.rapport-pdf .rp-notes strong { color: #0b3b5c; }
-.rapport-pdf .rp-notes ul { margin: 1mm 0 0; padding-left: 4.5mm; list-style: disc; }
 .rapport-pdf .rp-pied { display: flex; justify-content: space-between; margin-top: auto; padding-top: 3mm; color: #94a3b8; font-size: 9px; }
 `;
 
@@ -95,7 +95,6 @@ export function RapportPdf({
   periode,
   editeLe,
   donnees,
-  eau,
   types,
   conditionnement,
   poidsPrix,
@@ -105,7 +104,6 @@ export function RapportPdf({
   editeLe: string;
   // Prix enregistres (ceux de l'ecran apres "Enregistrer")
   donnees: DonneesResume;
-  eau: PrixEau | null;
   types: LigneTypeVrac[];
   conditionnement: ConditionnementUtilise | null;
   poidsPrix: PoidsPrix;
@@ -116,7 +114,6 @@ export function RapportPdf({
   const groupes = groupesDuResume(lignes);
   const total = totalDuResume(lignes);
   const manques = manquesDuResume(donnees);
-  const notes = notesDuResume(donnees);
   const titre = voirPrix ? "Coût de production" : "Consommation de production";
   const sujets = donnees.charges ? "Eau · Base · MP · Conditionnement · Énergie · Salaires" : "Eau · Base · MP · Conditionnement";
 
@@ -156,9 +153,6 @@ export function RapportPdf({
   const somme = (valeurs: (number | null)[]) =>
     valeurs.some((v) => v !== null) ? valeurs.reduce<number>((total, v) => total + (v ?? 0), 0) : null;
   const ouTiret = (valeur: number | null | undefined, decimales = 0) => (valeur === null || valeur === undefined ? "—" : nombre(valeur, decimales));
-
-  const cartonsSansFormule = donnees.cartonsSansFormule;
-  const dispenseursEnTrop = conditionnement?.formulesAVerifier.reduce((t, f) => t + f.enTrop, 0) ?? 0;
 
   const nombreDePages = 4;
   const pied = (page: number) => (
@@ -207,18 +201,18 @@ export function RapportPdf({
             <div className="rp-total">
               <div>
                 <p className="rp-etiquette">Coût total de la période</p>
-                <p className="rp-aide">{total === null ? "" : `soit ${court(total)} de FCFA`}</p>
+                <p className="rp-aide">{total === null || total < 1_000_000 ? "" : `soit ${court(total)} de FCFA`}</p>
               </div>
               <p className="rp-valeur">{total === null ? "—" : `${nombre(total)} FCFA`}</p>
             </div>
-            {manques.length > 0 ? <p className="rp-alerte">Total incomplet : ce qui n&apos;est pas compté est listé page 2.</p> : null}
+            {manques.length > 0 ? <p className="rp-alerte">Total incomplet : tout n&apos;est pas encore saisi.</p> : null}
 
             <div className="rp-cartes">
               {groupes.map((groupe) => (
                 <div key={groupe.cle} className="rp-carte" style={{ borderTopColor: COULEURS[groupe.cle] }}>
                   <p>{groupe.titre}</p>
                   <p className="rp-valeur">{groupe.total === null ? "—" : court(groupe.total)}</p>
-                  <p className="rp-aide">{groupe.total === null || total === null ? "pas encore saisi" : `${pourcent(groupe.total, total)} du total`}</p>
+                  <p className="rp-aide">{groupe.total === null || total === null ? "pas encore saisi" : `FCFA · ${pourcent(groupe.total, total)} du total`}</p>
                 </div>
               ))}
             </div>
@@ -299,40 +293,27 @@ export function RapportPdf({
                 ) : null}
               </tr>
             </thead>
-            {groupes.map((groupe) => (
-              <tbody key={groupe.cle}>
-                <tr className="rp-groupe">
-                  <td colSpan={voirPrix ? 3 : 2}>
-                    <span className="rp-pastille" style={{ background: COULEURS[groupe.cle] }} />
-                    {groupe.titre}
+            <tbody>
+              {lignes.map((ligne) => (
+                <tr key={ligne.cle}>
+                  <td>
+                    <span className="rp-pastille" style={{ background: COULEURS[ligne.groupe] }} />
+                    {ligne.poste}
+                    {ligne.detail ? <small>{ligne.detail}</small> : null}
                   </td>
+                  <td>{ligne.quantite === null ? "—" : `${nombre(ligne.quantite)} ${ligne.unite}`}</td>
                   {voirPrix ? (
                     <>
-                      <td>{ouTiret(groupe.total)}</td>
-                      <td>{groupe.total === null ? "—" : pourcent(groupe.total, total ?? 0)}</td>
+                      <td>{prixDeLaLigne(ligne)}</td>
+                      <td>
+                        <b>{ouTiret(ligne.cout)}</b>
+                      </td>
+                      <td>{ligne.cout === null ? "—" : pourcent(ligne.cout, total ?? 0)}</td>
                     </>
                   ) : null}
                 </tr>
-                {groupe.lignes.map((ligne) => (
-                  <tr key={ligne.cle}>
-                    <td>
-                      {ligne.poste}
-                      {ligne.detail ? <small>{ligne.detail}</small> : null}
-                    </td>
-                    <td>{ligne.quantite === null ? "—" : `${nombre(ligne.quantite)} ${ligne.unite}`}</td>
-                    {voirPrix ? (
-                      <>
-                        <td>{prixDeLaLigne(ligne)}</td>
-                        <td>
-                          <b>{ouTiret(ligne.cout)}</b>
-                        </td>
-                        <td>{ligne.cout === null ? "—" : pourcent(ligne.cout, total ?? 0)}</td>
-                      </>
-                    ) : null}
-                  </tr>
-                ))}
-              </tbody>
-            ))}
+              ))}
+            </tbody>
             {voirPrix ? (
               <tfoot>
                 <tr>
@@ -345,26 +326,46 @@ export function RapportPdf({
           </table>
         </div>
 
-        <div className="rp-notes">
-          <strong>Pour bien lire ces chiffres</strong>
-          <ul>
-            {voirPrix && eau && eau.mois.length > 0 ? (
-              <li>
-                Prix de l&apos;eau : fiche coût eau, {eau.mois.map((m) => m.libelle).join(", ")}
-                {eau.dansLaPeriode ? "" : " (dernier mois rempli)"}.
-              </li>
-            ) : null}
-            {notes.map((note) => (
-              <li key={note}>{note}</li>
-            ))}
-            {manques.map((manque) => (
-              <li key={manque}>Pas compté : {manque}.</li>
-            ))}
-            {(eau?.alertes ?? []).map((alerte) => (
-              <li key={alerte}>La fiche coût eau signale : {alerte}.</li>
-            ))}
-          </ul>
-        </div>
+        {donnees.charges ? (
+          <div className="rp-section">
+            <p className="rp-titre">Détail de l&apos;énergie et des salaires</p>
+            <table className="rp-detail">
+              <thead>
+                <tr>
+                  <th>Poste</th>
+                  <th>Quantité</th>
+                  <th>Prix du litre (FCFA)</th>
+                  <th>Coût (FCFA)</th>
+                </tr>
+              </thead>
+              {detailDesCharges(donnees.charges).map((groupe) => (
+                <tbody key={groupe.cle}>
+                  <tr className="rp-groupe">
+                    <td colSpan={3}>
+                      <span className="rp-pastille" style={{ background: COULEURS[groupe.cle] }} />
+                      {groupe.titre}
+                    </td>
+                    <td>{ouTiret(groupe.total)}</td>
+                  </tr>
+                  {groupe.lignes.map((ligne) => (
+                    <tr key={ligne.cle}>
+                      <td>
+                        {ligne.poste}
+                        {ligne.precision ? <small>{ligne.precision}</small> : null}
+                      </td>
+                      <td>{ligne.litres === null ? "—" : `${nombre(ligne.litres)} litres`}</td>
+                      <td>{ouTiret(ligne.prix)}</td>
+                      <td>
+                        <b>{ouTiret(ligne.cout)}</b>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              ))}
+            </table>
+          </div>
+        ) : null}
+
         {pied(2)}
       </div>
 
@@ -531,15 +532,6 @@ export function RapportPdf({
                   </tr>
                 </tfoot>
               </table>
-            </div>
-
-            <div className="rp-notes">
-              <strong>D&apos;où viennent les quantités</strong>
-              <ul>
-                <li>Cartons fabriqués au Conditionnement sur la période x la Recette Conditionnement de chaque produit, sans les déchets.</li>
-                {cartonsSansFormule > 0 ? <li>{nombre(cartonsSansFormule)} cartons sans formule : leurs articles ne sont pas comptés.</li> : null}
-                {dispenseursEnTrop > 0 ? <li>Formules à vérifier : environ {nombre(dispenseursEnTrop)} dispenseurs comptés en trop.</li> : null}
-              </ul>
             </div>
           </>
         ) : (

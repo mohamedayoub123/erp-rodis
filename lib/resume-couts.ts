@@ -4,6 +4,7 @@
 import { repartir, type Pourcentages } from "@/lib/composition-vrac";
 import { estPlastique, type PoidsPrix } from "@/lib/conditionnement-poids-prix";
 import type { Carburant, ChargesPeriode } from "@/lib/charges-periode";
+import type { FieldKey } from "@/app/charges/fields";
 
 // Prix d'1 kg de base et d'1 kg de MP (FCFA), saisis sur le resume. Gardes dans la meme table de reglages que les pourcentages.
 export const CLE_PRIX_BASE_MP = "resume_prix_kg";
@@ -133,47 +134,82 @@ export function lignesDuResume({ vrac, prixLitre, prixBase, prixMp, conditionnem
   ];
   if (!charges) return lignes;
 
-  // Aucun mois saisi : le cout est inconnu, pas 0
-  const saisi = charges.moisSaisis.length > 0;
-  const carburant = (cle: string, poste: string, c: Carburant, detail?: string): LigneResume => ({
-    cle,
-    groupe: "energie",
-    poste,
-    quantite: saisi ? c.litres : null,
-    unite: "litres",
-    detail: saisi ? detail : undefined,
-    // Prix moyen quand la periode a plusieurs tarifs
-    prix: saisi && c.litres - c.litresSansPrix > 0 ? c.cout / (c.litres - c.litresSansPrix) : null,
-    cout: saisi && (c.litres === 0 || c.litres > c.litresSansPrix) ? c.cout : null,
-  });
-  const montant = (cle: string, groupe: GroupeResume, poste: string, valeur: number, detail?: string): LigneResume => ({
+  // Les totaux seulement : le detail est plus bas sur la page (detailDesCharges)
+  const [energie, salaires] = detailDesCharges(charges);
+  const montant = (cle: string, groupe: GroupeResume, poste: string, cout: number | null): LigneResume => ({
     cle,
     groupe,
     poste,
     quantite: null,
     unite: "",
-    detail: saisi ? detail : undefined,
     prix: null,
-    cout: saisi ? valeur : null,
+    cout,
   });
-
-  const { gasoil, electricite, journaliers } = charges;
   return [
     ...lignes,
-    montant(
-      "electricite",
-      "energie",
-      "Électricité",
-      electricite.plastique + electricite.cosmetique,
-      `plastique ${entier(electricite.plastique)} · cosmétique ${entier(electricite.cosmetique)} FCFA`
-    ),
-    carburant("gasoil", "Gasoil", gasoil, `plastique ${entier(gasoil.litresPlastique)} · cosmétique ${entier(gasoil.litresCosmetique)} litres`),
-    carburant("gaz", "Gaz", charges.gaz),
-    carburant("essence", "Essence", charges.essence),
-    montant("embauches", "salaires", "Salaires embauchés", charges.embauches),
-    montant("journaliers", "salaires", "Salaires journaliers", journaliers.total, `dont cosmétique ${entier(journaliers.cosmetique)} FCFA`),
-    montant("cadres", "salaires", "Salaires cadres", charges.cadres),
-    montant("depenses", "salaires", "Dépenses usine", charges.depenses),
+    montant("energie", "energie", "Énergie", energie.total),
+    montant("salaires", "salaires", "Salaires", salaires.total),
+    montant("depenses", "salaires", "Dépenses usine", charges.champsRemplis.includes("depense_usine") ? charges.depenses : null),
+  ];
+}
+
+export type LigneDetail = {
+  cle: string;
+  poste: string;
+  precision?: string;
+  litres: number | null;
+  prix: number | null;
+  cout: number | null;
+};
+
+// Le detail de l'energie et des salaires : en bas de la page et dans le PDF. Leurs totaux sont les lignes du resume.
+export function detailDesCharges(charges: ChargesPeriode) {
+  // Case jamais remplie sur la periode : inconnu ("-"), pas 0
+  const rempli = (...champs: FieldKey[]) => champs.some((champ) => charges.champsRemplis.includes(champ));
+  const montant = (cle: string, poste: string, champs: FieldKey[], valeur: number, precision?: string): LigneDetail => ({
+    cle,
+    poste,
+    precision: rempli(...champs) ? precision : undefined,
+    litres: null,
+    prix: null,
+    cout: rempli(...champs) ? valeur : null,
+  });
+  const carburant = (cle: string, poste: string, champ: FieldKey, c: Carburant, litres = c.litres, cout = c.cout): LigneDetail => ({
+    cle,
+    poste,
+    litres: rempli(champ) ? litres : null,
+    // Prix moyen quand la periode a plusieurs tarifs
+    prix: rempli(champ) && c.litres - c.litresSansPrix > 0 ? c.cout / (c.litres - c.litresSansPrix) : null,
+    cout: rempli(champ) && (litres === 0 || c.litres > c.litresSansPrix) ? cout : null,
+  });
+  const { gaz, gasoil, essence, electricite, journaliers } = charges;
+  const groupe = (cle: "energie" | "salaires", titre: string, lignes: LigneDetail[]) => ({
+    cle,
+    titre,
+    lignes,
+    total: lignes.some((l) => l.cout !== null) ? lignes.reduce((somme, l) => somme + (l.cout ?? 0), 0) : null,
+  });
+
+  return [
+    groupe("energie", "Énergie", [
+      montant("electricite_plastique", "Électricité plastique", ["electricite_plastique"], electricite.plastique),
+      montant("electricite_cosmetique", "Électricité cosmétique", ["electricite_cosmetique"], electricite.cosmetique),
+      carburant("gasoil_plastique", "Gasoil plastique", "gasoil_plastique", gasoil, gasoil.litresPlastique, gasoil.coutPlastique),
+      carburant("gasoil_cosmetique", "Gasoil cosmétique", "gasoil_cosmetique", gasoil, gasoil.litresCosmetique, gasoil.coutCosmetique),
+      carburant("gaz", "Gaz", "gaz", gaz),
+      carburant("essence", "Essence", "essence", essence),
+    ]),
+    groupe("salaires", "Salaires", [
+      montant("embauches", "Salaires embauchés", ["salaire_embauche"], charges.embauches),
+      montant(
+        "journaliers",
+        "Salaires journaliers",
+        ["salaire_journalier_global", "salaire_journalier_cosmetique"],
+        journaliers.total,
+        `dont cosmétique ${entier(journaliers.cosmetique)} FCFA`
+      ),
+      montant("cadres", "Salaires cadres", ["salaire_cadre"], charges.cadres),
+    ]),
   ];
 }
 

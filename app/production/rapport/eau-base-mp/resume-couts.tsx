@@ -6,7 +6,6 @@ import { ExportExcelButton } from "@/app/_components/export-excel-button";
 import { lireValeurUnitaire } from "@/lib/conditionnement-poids-prix";
 import type { ChargesPeriode } from "@/lib/charges-periode";
 import {
-  groupesDuResume,
   lignesDuResume,
   manquesDuResume,
   notesDuResume,
@@ -78,7 +77,6 @@ export function ResumeCouts({
   const prixLitre = eau?.prixLitre ?? null;
   const donnees = { vrac, prixLitre, prixBase: base.prix, prixMp: mp.prix, conditionnement, cartonsSansFormule, charges, voirPrix };
   const lignes = lignesDuResume(donnees);
-  const groupes = groupesDuResume(lignes);
   const total = totalDuResume(lignes);
   const manques = manquesDuResume(donnees);
   const notes = notesDuResume(donnees);
@@ -101,7 +99,6 @@ export function ResumeCouts({
   }
 
   const colonnesExport = [
-    { label: "Groupe", key: "groupe" },
     { label: "Poste", key: "poste" },
     { label: "Consommation", key: "quantite" },
     { label: "Unite", key: "unite" },
@@ -112,27 +109,17 @@ export function ResumeCouts({
         ]
       : []),
   ];
-  const ligneDeTotal = (groupe: string, poste: string, cout: number | null) => ({
-    groupe,
-    poste,
-    quantite: "",
-    unite: "",
-    prix: "",
-    cout: cout === null ? "" : Math.round(cout),
-  });
   const exportRows = [
-    ...groupes.flatMap((groupe) => [
-      ...groupe.lignes.map((l) => ({
-        groupe: groupe.titre,
-        poste: l.poste,
-        quantite: l.quantite === null ? "" : Math.round(l.quantite),
-        unite: l.quantite === null ? "" : l.unite,
-        prix: voirPrix && l.prix !== null ? Math.round(l.prix * 1000) / 1000 : "",
-        cout: voirPrix && l.cout !== null ? Math.round(l.cout) : "",
-      })),
-      ...(voirPrix ? [ligneDeTotal(groupe.titre, "Sous-total", groupe.total)] : []),
-    ]),
-    ...(voirPrix ? [ligneDeTotal("", manques.length > 0 ? "TOTAL (incomplet)" : "TOTAL", total)] : []),
+    ...lignes.map((l) => ({
+      poste: l.poste,
+      quantite: l.quantite === null ? "" : Math.round(l.quantite),
+      unite: l.quantite === null ? "" : l.unite,
+      prix: voirPrix && l.prix !== null ? Math.round(l.prix * 1000) / 1000 : "",
+      cout: voirPrix && l.cout !== null ? Math.round(l.cout) : "",
+    })),
+    ...(voirPrix
+      ? [{ poste: manques.length > 0 ? "TOTAL (incomplet)" : "TOTAL", quantite: "", unite: "", prix: "", cout: total === null ? "" : Math.round(total) }]
+      : []),
   ];
 
   const casePrix = (poste: PosteAuKg, etat: ReturnType<typeof auKg>, nom: string) => (
@@ -169,14 +156,14 @@ export function ResumeCouts({
     if (ligne.cle === "base") return casePrix("base", base, "base");
     if (ligne.cle === "mp") return casePrix("mp", mp, "MP");
     if (ligne.cle === "plastique" || ligne.cle === "cosmetique") return <span className="text-xs text-slate-400">prix par article (en bas)</span>;
-    if (ligne.cle === "gasoil" || ligne.cle === "gaz" || ligne.cle === "essence") return auLitre(ligne.prix, 0);
-    if (ligne.cle !== "eau") {
+    if (ligne.cle === "energie" || ligne.cle === "salaires") {
       return (
-        <Link href="/charges" className="text-xs text-slate-400 underline">
-          montant saisi dans Charges mensuelles
-        </Link>
+        <a href="#detail-charges" className="text-xs font-semibold text-sky-700 underline">
+          voir le détail en bas
+        </a>
       );
     }
+    if (ligne.cle === "depenses") return <span className="text-xs text-slate-400">saisi dans Charges mensuelles</span>;
     return (
       <>
         {auLitre(prixLitre, 2)}
@@ -247,35 +234,23 @@ export function ResumeCouts({
               ) : null}
             </tr>
           </thead>
-          {groupes.map((groupe) => (
-            <tbody key={groupe.cle}>
-              <tr className="bg-sky-100 text-sky-900">
-                <th colSpan={voirPrix ? 3 : 2} className="border-t border-slate-200 px-4 py-2 text-left text-xs font-black uppercase tracking-[0.1em]">
-                  {groupe.titre}
-                </th>
+          <tbody>
+            {lignes.map((ligne) => (
+              <tr key={ligne.cle}>
+                <td className={`${CASE} font-semibold`}>{ligne.poste}</td>
+                <td className={CASE_CHIFFRE}>
+                  {ligne.quantite === null ? <span className="text-slate-300">—</span> : `${formater(ligne.quantite)} ${ligne.unite}`}
+                  {ligne.detail ? <p className="text-xs text-slate-500">{ligne.detail}</p> : null}
+                </td>
                 {voirPrix ? (
-                  <th className="border-t border-slate-200 px-4 py-2 text-right text-base font-black tabular-nums">
-                    {groupe.total === null ? "—" : formater(groupe.total)}
-                  </th>
+                  <>
+                    <td className={`${CASE} text-right`}>{celluleDuPrix(ligne)}</td>
+                    <td className={`${CASE_CHIFFRE} font-bold`}>{ligne.cout === null ? <span className="text-slate-300">—</span> : formater(ligne.cout)}</td>
+                  </>
                 ) : null}
               </tr>
-              {groupe.lignes.map((ligne) => (
-                <tr key={ligne.cle}>
-                  <td className={`${CASE} font-semibold`}>{ligne.poste}</td>
-                  <td className={CASE_CHIFFRE}>
-                    {ligne.quantite === null ? <span className="text-slate-300">—</span> : `${formater(ligne.quantite)} ${ligne.unite}`}
-                    {ligne.detail ? <p className="text-xs text-slate-500">{ligne.detail}</p> : null}
-                  </td>
-                  {voirPrix ? (
-                    <>
-                      <td className={`${CASE} text-right`}>{celluleDuPrix(ligne)}</td>
-                      <td className={`${CASE_CHIFFRE} font-bold`}>{ligne.cout === null ? <span className="text-slate-300">—</span> : formater(ligne.cout)}</td>
-                    </>
-                  ) : null}
-                </tr>
-              ))}
-            </tbody>
-          ))}
+            ))}
+          </tbody>
         </table>
       </div>
 
