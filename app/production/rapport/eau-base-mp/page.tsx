@@ -56,6 +56,9 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
                 Vrac saisi dans la Fabrication du {formaterJour(dateDebut)} au {formaterJour(dateFin)}, reparti par type de produit avec tes
                 pourcentages.
               </p>
+              <p className="mt-1 text-xs text-slate-400">
+                Le % eau de chaque type sert aussi au calcul de l&apos;eau et du cout d&apos;un litre (module Cout, Eau).
+              </p>
             </div>
 
             <div className="flex items-center gap-3">

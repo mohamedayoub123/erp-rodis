@@ -58,9 +58,17 @@ export default async function PrixUnLitrePage({ searchParams }: { searchParams: 
     : courant;
 
   const cout = await lireCoutDuLitre(choisi.annee, choisi.mois);
-  // Le pourcentage d'eau se change dans "Prix des consommables" (mois par mois)
-  const peutVoirPrix = await canViewPageUser(currentUser, "coutEau");
+  // Les % eau par type se remplissent dans "Eau / Base / MP par type" ; le pourcentage de secours dans "Prix des consommables"
+  const [peutVoirPrix, peutVoirTypes] = await Promise.all([
+    canViewPageUser(currentUser, "coutEau"),
+    canViewPageUser(currentUser, "productionRapportCompositionVrac"),
+  ]);
   const lienPourcentage = peutVoirPrix ? `/cout/prix-litre-eau?annee=${choisi.annee}&mois=${choisi.mois}` : null;
+  const moisSurDeux = String(choisi.mois).padStart(2, "0");
+  const dernierJour = new Date(Date.UTC(choisi.annee, choisi.mois, 0)).getUTCDate();
+  const lienTypes = peutVoirTypes
+    ? `/production/rapport/eau-base-mp?date_debut=${choisi.annee}-${moisSurDeux}-01&date_fin=${choisi.annee}-${moisSurDeux}-${dernierJour}`
+    : null;
 
   const anneeMin = Math.min(courant.annee - 3, choisi.annee);
   const anneeMax = Math.max(courant.annee + 1, choisi.annee);
@@ -123,9 +131,10 @@ export default async function PrixUnLitrePage({ searchParams }: { searchParams: 
           coutElectricite={cout.coutElectricite}
           electriciteIncomplete={cout.electriciteIncomplete}
           coutLitre={cout.coutLitre}
-          pourcentage={cout.pourcentage}
+          eau={cout.eau}
           pourcentageSource={cout.pourcentageSource}
           lienPourcentage={lienPourcentage}
+          lienTypes={lienTypes}
         />
 
         <TotauxDuMois annee={choisi.annee} mois={choisi.mois} totaux={cout.totaux} sourcePrix={cout.sourcePrix} />
@@ -135,9 +144,8 @@ export default async function PrixUnLitrePage({ searchParams }: { searchParams: 
           mois={choisi.mois}
           eau={cout.eau}
           cartons={cout.cartons}
-          erreur={cout.erreur}
+          erreur={cout.erreurEau}
           parametres={cout.parametres}
-          pourcentageSource={cout.pourcentageSource}
         />
       </div>
     </main>

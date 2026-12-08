@@ -271,12 +271,13 @@ export function CoutEauForm({
       <section className="rounded-[1.75rem] border border-black/5 bg-white p-5 shadow-[0_18px_40px_rgba(15,23,42,0.06)]">
         <h2 className="text-lg font-bold text-slate-900">Eau produite</h2>
         <p className="mt-1 text-sm text-slate-600">
-          Pourcentage d&apos;eau : les litres d&apos;eau du mois = kg fabriques avec eau (hors savon, huile, serum,
-          talc) x ce pourcentage. Tu peux le changer quand tu veux, mois par mois : l&apos;eau, l&apos;electricite et le
-          cout du litre se recalculent. Laisse vide pour garder 60 % (ou le pourcentage du mois precedent).
+          Les litres d&apos;eau du mois sont calcules avec le &laquo; % eau &raquo; de chaque type de produit, rempli dans
+          Production Cosmetique, Rapport, &laquo; Eau / Base / MP par type &raquo;. Le pourcentage ci-dessous ne sert qu&apos;aux
+          types pas encore remplis (hors savon, huile, serum, talc, comptes sans eau). Laisse vide pour garder 60 % (ou le
+          pourcentage du mois precedent).
         </p>
         <label className="mt-4 grid max-w-xs gap-1 text-xs font-semibold text-slate-500">
-          Pourcentage d&apos;eau (%)
+          Pourcentage d&apos;eau de secours (%)
           <input
             type="text"
             inputMode="decimal"

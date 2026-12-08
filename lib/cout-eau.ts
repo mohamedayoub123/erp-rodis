@@ -32,8 +32,8 @@ export type ElectriciteCoutEau = {
 export type ConfigCoutEau = {
   lignes: LigneCoutEau[];
   electricite: ElectriciteCoutEau;
-  // Pourcentage d'eau : litres d'eau = kg fabriques AVEC eau x ce pourcentage.
-  // null = pas saisi (60 % par defaut, ou celui du mois precedent).
+  // Pourcentage d'eau de SECOURS : applique seulement aux types de produits dont le "% eau" n'est pas rempli sur la page
+  // "Eau / Base / MP par type". null = pas saisi (60 % par defaut, ou celui du mois precedent).
   pourcentageEau: number | null;
 };
 

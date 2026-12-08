@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { formaterFcfa } from "@/lib/cout-eau-conso";
 import { libelleMois } from "@/lib/cout-eau";
+import type { EauDuMois } from "@/lib/cout-eau-fabrication";
 
 function nombre(value: number, decimales = 0) {
   return value.toLocaleString("fr-FR", { maximumFractionDigits: decimales });
@@ -18,9 +19,10 @@ export function CoutDuLitre({
   coutElectricite,
   electriciteIncomplete,
   coutLitre,
-  pourcentage,
+  eau,
   pourcentageSource,
   lienPourcentage,
+  lienTypes,
 }: {
   annee: number;
   mois: number;
@@ -33,11 +35,13 @@ export function CoutDuLitre({
   // Vrai tant que l'electricite d'une ligne n'est pas calculable (kW ou prix du kWh a saisir)
   electriciteIncomplete: boolean;
   coutLitre: number | null;
-  // Pourcentage d'eau utilise (kg avec eau x %) et d'ou il vient
-  pourcentage: number;
+  // Detail de l'eau du mois (% de chaque type de produit)
+  eau: EauDuMois | null;
+  // D'ou vient le pourcentage de secours des types pas encore remplis
   pourcentageSource: string | null;
-  // Lien vers "Prix des consommables" pour le modifier (null si pas le droit de voir cette page)
+  // Lien vers "Prix des consommables" (pourcentage de secours) et vers la page des % par type (null si pas le droit de la voir)
   lienPourcentage: string | null;
+  lienTypes: string | null;
 }) {
   const coutTotal = coutConsommables + (coutElectricite ?? 0);
   const incomplet = nombreConsommables === 0 || consommablesSansPrix > 0 || electriciteIncomplete;
@@ -73,7 +77,7 @@ export function CoutDuLitre({
         <div className="rounded-2xl bg-white p-4 ring-1 ring-slate-200">
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Litres du mois</p>
           <p className="mt-1 text-xl font-black text-slate-900">{litres === null ? "-" : `${nombre(litres)} L`}</p>
-          <p className="mt-1 text-xs text-slate-500">eau calculee ({formaterFcfa(pourcentage, 2)} % des kg)</p>
+          <p className="mt-1 text-xs text-slate-500">eau calculee avec le % de chaque type</p>
         </div>
         <div className="rounded-2xl bg-sky-600 p-4 text-white">
           <p className="text-xs font-semibold uppercase tracking-wide text-sky-100">Cout d&apos;1 litre</p>
@@ -98,15 +102,33 @@ export function CoutDuLitre({
       ) : null}
 
       <p className="mt-3 text-sm text-slate-600">
-        Pourcentage d&apos;eau utilise :{" "}
-        <span className="font-semibold text-slate-800">{formaterFcfa(pourcentage, 2)} %</span>
-        {pourcentageSource ? ` (${pourcentageSource})` : ""}.{" "}
-        {lienPourcentage ? (
-          <Link href={lienPourcentage} className="no-print font-semibold text-sky-700 underline">
-            Modifier le pourcentage
+        Pourcentage d&apos;eau : celui de chaque type de produit, rempli dans &laquo; Eau / Base / MP par type &raquo;
+        {eau?.pourcentageMoyen != null ? (
+          <>
+            {" "}
+            (en moyenne <span className="font-semibold text-slate-800">{formaterFcfa(eau.pourcentageMoyen, 2)} %</span> ce mois)
+          </>
+        ) : null}
+        .{" "}
+        {lienTypes ? (
+          <Link href={lienTypes} className="no-print font-semibold text-sky-700 underline">
+            Modifier les pourcentages
           </Link>
         ) : null}
       </p>
+
+      {eau && eau.kgNonRemplis > 0 ? (
+        <p className="mt-3 rounded-2xl bg-orange-50 px-4 py-3 text-sm font-medium text-orange-900">
+          {nombre(eau.kgNonRemplis)} kg ({eau.types.filter((t) => !t.saisi).map((t) => t.libelle).join(", ")}) n&apos;ont pas encore de
+          &laquo; % eau &raquo; : ils gardent l&apos;ancien calcul, {formaterFcfa(eau.pourcentageSecours, 2)} %
+          {pourcentageSource ? ` (${pourcentageSource})` : ""}, et 0 % pour savon, huile, serum et talc.{" "}
+          {lienPourcentage ? (
+            <Link href={lienPourcentage} className="no-print underline">
+              Changer ce pourcentage de secours
+            </Link>
+          ) : null}
+        </p>
+      ) : null}
 
       {incomplet ? (
         <p className="mt-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800">

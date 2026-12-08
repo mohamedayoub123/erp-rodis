@@ -13,6 +13,8 @@ import {
 } from "@/lib/cout-eau-fabrication";
 import { libelleMois, normaliserConfig } from "@/lib/cout-eau";
 import { lireLignesTestLabo } from "@/lib/test-labo-rapports";
+import { pourcentageEauDuType, typeDuProduit } from "@/lib/composition-vrac";
+import { lireReglages, pourcentagesDesReglages } from "@/lib/composition-vrac-donnees";
 import {
   ELEMENTS_AUTO_MP,
   debutMoisSuivant,
@@ -59,8 +61,8 @@ export async function lirePourcentageEau(
 // Quantites du mois : EXACTEMENT celles du Rapport Test labo (memes preparations,
 // meme date - la date de prise d'echantillon -, memes quantites commandees PD
 // par code, calculees par lib/test-labo-rapports.ts). Vrac en kg -> eau utilisee =
-// base avec eau x 60 %, et cartons. Savon / huile / serum / talc sont comptes
-// mais sans eau. Lecture seule.
+// kg x % eau du type de produit (page "Eau / Base / MP par type"), et cartons.
+// Un type pas encore rempli garde l'ancien calcul. Lecture seule.
 export async function lireEauDuMois(
   annee: number,
   mois: number
@@ -71,28 +73,43 @@ export async function lireEauDuMois(
   erreur: string | null;
 }> {
   try {
-    const { pourcentage, source: pourcentageSource } = await lirePourcentageEau(annee, mois);
     const prefixeMois = `${annee}-${String(mois).padStart(2, "0")}`;
-    const lignes = (await lireLignesTestLabo()).filter((ligne) => ligne.date.slice(0, 7) === prefixeMois);
+    // Une lecture des pourcentages en panne arrete tout (message a l'ecran) : jamais de litres calcules a l'ancienne par erreur
+    const [{ pourcentage, source: pourcentageSource }, toutes, reglages] = await Promise.all([
+      lirePourcentageEau(annee, mois),
+      lireLignesTestLabo(),
+      lireReglages(),
+    ]);
+    const lignes = toutes.filter((ligne) => ligne.date.slice(0, 7) === prefixeMois);
+    const pourcentagesParType = pourcentagesDesReglages(reglages.donnees);
 
-    const quantites = lignes.map((ligne) => ({
-      vrac: ligne.kgCommande,
-      carton: ligne.cartonCommande,
-      famille: familleSansEau(ligne.typeArticleLabel === "-" ? null : ligne.typeArticleLabel, ligne.produit),
-    }));
+    const quantites = lignes.map((ligne) => {
+      const typeArticle = ligne.typeArticleLabel === "-" ? null : ligne.typeArticleLabel;
+      const type = typeDuProduit(ligne.produit, typeArticle) ?? { cle: "autre", libelle: "Autre" };
+      return {
+        vrac: ligne.kgCommande,
+        carton: ligne.cartonCommande,
+        type,
+        pourcentageSaisi: pourcentageEauDuType(pourcentagesParType.get(type.cle)),
+        famille: familleSansEau(typeArticle, ligne.produit),
+      };
+    });
 
     // Le nombre de preparations est celui du Rapport Test labo (toutes les
     // preparations du mois, meme celles sans quantite commandee).
     return {
       eau: {
         ...calculerEauDuMois(
-          quantites.map((q) => ({ quantite: q.vrac, famille: q.famille })),
+          quantites.map((q) => ({ ...q, quantite: q.vrac })),
           pourcentage
         ),
         nombreEntrees: lignes.length,
       },
       cartons: {
-        ...calculerCartonsDuMois(quantites.map((q) => ({ quantite: q.carton, famille: q.famille }))),
+        ...calculerCartonsDuMois(
+          quantites.map((q) => ({ ...q, quantite: q.carton })),
+          pourcentage
+        ),
         nombreEntrees: lignes.length,
       },
       pourcentageSource,
@@ -345,8 +362,7 @@ export async function lireConsoAutoMp(
 export type CoutDuLitreDuMois = {
   eau: EauDuMois | null;
   cartons: CartonsDuMois | null;
-  // Pourcentage d'eau utilise et d'ou il vient ("ce mois", "repris de ...", "valeur par defaut")
-  pourcentage: number;
+  // D'ou vient le pourcentage de secours, utilise pour les types pas encore remplis ("ce mois", "repris de ...", "valeur par defaut")
   pourcentageSource: string | null;
   parametres: ParametresElectricite;
   litres: number | null;
@@ -363,6 +379,8 @@ export type CoutDuLitreDuMois = {
   electriciteIncomplete: boolean;
   coutLitre: number | null;
   erreur: string | null;
+  // Seulement la lecture des quantites et des pourcentages (la partie "Quantites, eau et electricite" de la page)
+  erreurEau: string | null;
 };
 
 // Cout d'UN litre d'eau du mois = (cout des consommables + cout de l'electricite)
@@ -398,7 +416,6 @@ export async function lireCoutDuLitre(annee: number, mois: number): Promise<Cout
   return {
     eau: eauDuMois.eau,
     cartons: eauDuMois.cartons,
-    pourcentage: eauDuMois.eau?.pourcentage ?? POURCENTAGE_EAU,
     pourcentageSource: eauDuMois.pourcentageSource,
     parametres,
     litres,
@@ -411,5 +428,6 @@ export async function lireCoutDuLitre(annee: number, mois: number): Promise<Cout
     electriciteIncomplete,
     coutLitre: litres === null ? null : coutDuLitre(coutConsommables, coutElectricite, litres),
     erreur: eauDuMois.erreur ?? lecture.erreur ?? auto.erreur,
+    erreurEau: eauDuMois.erreur,
   };
 }

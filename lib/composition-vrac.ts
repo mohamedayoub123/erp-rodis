@@ -139,6 +139,11 @@ export function erreurPourcentages(pourcentages: Pourcentages): string | null {
   return null;
 }
 
+// % eau a appliquer pour un type (meme regle que le tableau) ; null = type pas encore rempli
+export function pourcentageEauDuType(pourcentages: Pourcentages | undefined): number | null {
+  return repartir(0, pourcentages)?.eauPct ?? null;
+}
+
 // Repartition du vrac d'un type. Les 2 cases vides (type pas encore rempli) ou une saisie invalide : null, rien n'est invente.
 // Une seule case remplie : l'autre compte 0.
 export function repartir(kg: number, pourcentages: Pourcentages | undefined): Repartition | null {
