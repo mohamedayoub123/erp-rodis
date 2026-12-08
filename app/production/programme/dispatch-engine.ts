@@ -14,6 +14,11 @@ import {
   type DispatchSourceRow,
   type DispatcherDraftRow,
 } from "@/lib/dispatcher-shared";
+import {
+  fetchAllArticleCodeRows,
+  upsertPendingArticleCodeUpdates,
+  type AllArticleCodeRow,
+} from "@/lib/codes-article-en-attente";
 
 export async function fetchArticleInfoMap(articleIds: number[]): Promise<Map<number, ArticleFullInfo>> {
   const map = new Map<number, ArticleFullInfo>();
@@ -31,37 +36,6 @@ export async function fetchArticleInfoMap(articleIds: number[]): Promise<Map<num
   }
 
   return map;
-}
-
-type AllArticleCodeRow = {
-  id: number;
-  nom_article: string;
-  gamme: string | null;
-  code_manu: string | null;
-  code_auto: string | null;
-};
-
-export async function fetchAllArticleCodeRows(): Promise<AllArticleCodeRow[]> {
-  const rows: AllArticleCodeRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("articles")
-      .select("id, nom_article, gamme, code_manu, code_auto")
-      .range(from, from + pageSize - 1);
-
-    if (error) break;
-
-    const chunk = (data as AllArticleCodeRow[] | null) ?? [];
-    rows.push(...chunk);
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return rows;
 }
 
 // Genere automatiquement le code de chaque ligne dispatcher ou Plateforme
@@ -195,52 +169,6 @@ export async function generateAutoCodes(
   }
 
   return { codesByRowIndex, codeUpdatesByArticleId };
-}
-
-// Le code genere au Dispatch ne doit alimenter "Code par article"
-// (articles.code_manu/code_auto) qu'une fois le programme confirme (Save) -
-// le garde en attente ici, fusionne avec une eventuelle attente deja posee
-// pour ce meme groupe.
-export async function upsertPendingArticleCodeUpdates(
-  groupeId: number,
-  updates: Map<number, { code_manu?: string; code_auto?: string }>
-): Promise<void> {
-  const articleIds = [...updates.keys()];
-
-  const { data: existingRows, error: fetchError } = await supabaseServer
-    .from("pending_article_code_updates")
-    .select("article_id, code_manu, code_auto")
-    .eq("groupe_id", groupeId)
-    .in("article_id", articleIds);
-
-  if (fetchError) {
-    throw new Error(fetchError.message);
-  }
-
-  const existingByArticleId = new Map(
-    ((existingRows as { article_id: number; code_manu: string | null; code_auto: string | null }[] | null) ?? []).map(
-      (row) => [row.article_id, row]
-    )
-  );
-
-  const mergedRows = articleIds.map((articleId) => {
-    const existing = existingByArticleId.get(articleId);
-    const update = updates.get(articleId)!;
-    return {
-      groupe_id: groupeId,
-      article_id: articleId,
-      code_manu: update.code_manu ?? existing?.code_manu ?? null,
-      code_auto: update.code_auto ?? existing?.code_auto ?? null,
-    };
-  });
-
-  const { error: upsertError } = await supabaseServer
-    .from("pending_article_code_updates")
-    .upsert(mergedRows, { onConflict: "groupe_id,article_id" });
-
-  if (upsertError) {
-    throw new Error(upsertError.message);
-  }
 }
 
 // Repartit filledRows en lots Dispatcher (voir buildDispatcherDraftRows),

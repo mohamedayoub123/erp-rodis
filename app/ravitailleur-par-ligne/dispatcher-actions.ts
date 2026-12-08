@@ -1,209 +1,17 @@
 "use server";
 
-import { codesNumerotes } from "@/lib/document-numbers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase-server";
 import { canDeletePageUser, canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
-import { extractTrailingNumber } from "@/lib/article-code-family";
+import { applyPendingArticleCodeUpdates } from "@/lib/codes-article-en-attente";
+import { archiverPd } from "@/lib/archiver-pd";
 import { computeQtCarton } from "@/lib/dispatcher-shared";
 import { logAudit } from "@/lib/audit-log";
 import { preparerSuppression, regrouperApresEcriture, renommerAvecLeRegroupement } from "@/lib/regrouper-codes";
 import { MESSAGE_CODE_REGROUPE_AU_DISPATCH, codeEstRegroupe } from "@/lib/regroupement-lecture";
 
-// Le code genere au Dispatch (Programme par ligne) reste "en attente"
-// (pending_article_code_updates) jusqu'a ce que le programme soit confirme
-// ICI - "Code par article" ne doit refleter que des codes reellement
-// utilises, pas un Dispatch qui pourrait encore etre abandonne/refait.
-// Plusieurs groupe_id encore en attente (cas normal du Save "Toutes les
-// zones", qui confirme d'un coup tout ce qui trainait) peuvent avoir chacun
-// leur propre code en attente pour le MEME article (2 dispatchs distincts
-// de la meme famille, aucun encore confirme) - garde le plus recent (le
-// numero le plus grand) par champ plutot que le dernier lu au hasard.
-// Compare aussi contre le code ACTUEL de l'article (pas seulement entre les
-// pending) : sans ca, confirmer un vieux Dispatch en attente ecrasait une
-// correction manuelle faite entretemps sur "Code par article" avec un
-// numero de pending plus ancien/plus petit (bug remonte par l'utilisateur -
-// "je change le code mais ca reprend toujours le dernier fait avant").
-async function applyPendingArticleCodeUpdates(groupeIds: number[]): Promise<void> {
-  if (groupeIds.length === 0) return;
-
-  const { data: pendingRows, error: fetchError } = await supabaseServer
-    .from("pending_article_code_updates")
-    .select("article_id, code_manu, code_auto")
-    .in("groupe_id", groupeIds);
-
-  if (fetchError) {
-    throw new Error(fetchError.message);
-  }
-
-  const rows =
-    (pendingRows as { article_id: number; code_manu: string | null; code_auto: string | null }[] | null) ?? [];
-
-  if (rows.length > 0) {
-    const articleIds = [...new Set(rows.map((row) => row.article_id))];
-
-    const { data: currentArticleRows, error: currentFetchError } = await supabaseServer
-      .from("articles")
-      .select("id, code_manu, code_auto")
-      .in("id", articleIds);
-
-    if (currentFetchError) {
-      throw new Error(currentFetchError.message);
-    }
-
-    const bestByArticleId = new Map<number, { code_manu: string | null; code_auto: string | null }>();
-
-    for (const row of (currentArticleRows as { id: number; code_manu: string | null; code_auto: string | null }[] | null) ?? []) {
-      bestByArticleId.set(row.id, { code_manu: row.code_manu, code_auto: row.code_auto });
-    }
-
-    for (const row of rows) {
-      const current = bestByArticleId.get(row.article_id) ?? { code_manu: null, code_auto: null };
-
-      const currentManuNum = current.code_manu ? extractTrailingNumber(current.code_manu) : null;
-      const rowManuNum = row.code_manu ? extractTrailingNumber(row.code_manu) : null;
-      if (rowManuNum !== null && (currentManuNum === null || rowManuNum > currentManuNum)) {
-        current.code_manu = row.code_manu;
-      }
-
-      const currentAutoNum = current.code_auto ? extractTrailingNumber(current.code_auto) : null;
-      const rowAutoNum = row.code_auto ? extractTrailingNumber(row.code_auto) : null;
-      if (rowAutoNum !== null && (currentAutoNum === null || rowAutoNum > currentAutoNum)) {
-        current.code_auto = row.code_auto;
-      }
-
-      bestByArticleId.set(row.article_id, current);
-    }
-
-    const { error: applyError } = await supabaseServer.rpc("articles_bulk_update_codes", {
-      p_updates: [...bestByArticleId.entries()].map(([articleId, update]) => ({
-        id: articleId,
-        code_manu: update.code_manu,
-        code_auto: update.code_auto,
-      })),
-    });
-
-    if (applyError) {
-      throw new Error(applyError.message);
-    }
-  }
-
-  const { error: deleteError } = await supabaseServer
-    .from("pending_article_code_updates")
-    .delete()
-    .in("groupe_id", groupeIds);
-
-  if (deleteError) {
-    throw new Error(deleteError.message);
-  }
-}
-
-export async function saveProgrammeDispatcherSnapshotAction(formData: FormData) {
-  const currentUser = await getCurrentStockUser();
-
-  if (!(await canWritePageUser(currentUser, "ravitailleurParLigne"))) {
-    throw new Error("Cet utilisateur ne peut pas enregistrer.");
-  }
-
-  const zone = String(formData.get("zone") || "").trim();
-
-  if (!zone) {
-    throw new Error("Zone invalide.");
-  }
-
-  const { data: currentRows, error: fetchError } = await supabaseServer
-    .from("programme_dispatcher_lignes")
-    .select("zone, article_id, date_jour, chaine, produit, code, qt_carton, qt_vrac, groupe_id")
-    .eq("zone", zone);
-
-  if (fetchError) {
-    throw new Error(fetchError.message);
-  }
-
-  const rows = (currentRows ?? []).map((row) => ({ ...row, cree_par: currentUser }));
-
-  if (rows.length === 0) {
-    throw new Error("Rien a enregistrer pour cette zone.");
-  }
-
-  // groupe_id ici identifie le programme SOURCE (programme_lignes), pas le
-  // groupe PD - renomme en source_groupe_id avant insertion dans
-  // l'historique (qui a son propre groupe_id, attribue plus bas). Garde
-  // aussi de cote pour confirmer les lignes source correspondantes (voir
-  // plus bas) : source_groupe_id permet a deleteProgrammeDispatcherHistoryGroupAction
-  // de retrouver TOUTES les lignes du programme meme celles sans code
-  // (article sans code_manu/code_auto configure, donc invisibles au
-  // matching par code sur numero_lot).
-  const sourceGroupeIds = [
-    ...new Set(rows.map((row) => row.groupe_id).filter((id): id is number => id !== null)),
-  ];
-  const historyRows = rows.map(({ groupe_id, ...rest }) => ({ ...rest, source_groupe_id: groupe_id }));
-
-  // Le code PD1/PD2/PD3... est recalcule a la lecture selon le rang du
-  // groupe (meme principe que MB1/MB2 et TE1/TS1) - on compte les
-  // groupe_id distincts existants pour le message de confirmation.
-  const { data: inserted, error: insertError } = await supabaseServer
-    .from("programme_dispatcher_history")
-    .insert(historyRows)
-    .select("id");
-
-  if (insertError) {
-    throw new Error(insertError.message);
-  }
-
-  const insertedIds = ((inserted as { id: number }[] | null) ?? []).map((row) => row.id);
-  const groupeId = Math.min(...insertedIds);
-
-  const { error: groupUpdateError } = await supabaseServer
-    .from("programme_dispatcher_history")
-    .update({ groupe_id: groupeId })
-    .in("id", insertedIds);
-
-  if (groupUpdateError) {
-    throw new Error(groupUpdateError.message);
-  }
-
-  // Numero PD permanent (voir lib/document-numbers.ts) : attribue une seule
-  // fois, jamais reutilise meme si ce PD est supprime plus tard.
-  const generatedCode =
-    (await codesNumerotes("PD", [{ refId: groupeId }])).get(groupeId) ?? `PD-${groupeId}`;
-
-  // Ce Save confirme officiellement les programmes source pour le suivi de
-  // production - ils deviennent visibles sur le Dashboard/Calendrier
-  // seulement a partir de maintenant (voir confirme_production). Il les
-  // remet aussi dans les rapports/Dashboard (exclu_rapports = false) : supprimer
-  // un PD depuis l'historique exclut ses lignes sans production, et
-  // re-enregistrer le meme programme juste apres (ex : PD98 supprime puis PD99)
-  // les laissait invisibles.
-  if (sourceGroupeIds.length > 0) {
-    const { error: confirmError } = await supabaseServer
-      .from("programme_lignes")
-      .update({ confirme_production: true, exclu_rapports: false })
-      .in("groupe_id", sourceGroupeIds);
-
-    if (confirmError) {
-      throw new Error(confirmError.message);
-    }
-
-    await applyPendingArticleCodeUpdates(sourceGroupeIds);
-    // Un meme code sur plusieurs lignes = un seul ordre de fabrication (voir lib/regrouper-codes.ts)
-    await regrouperApresEcriture(sourceGroupeIds, currentUser);
-  }
-
-  revalidatePath(`/ravitailleur-par-ligne/${zone}`);
-  revalidatePath("/historique-programme-dispatcher");
-  revalidatePath("/production/suivi/dashboard");
-  revalidatePath("/production/suivi/calendrier");
-  revalidatePath("/articles/produit-fini");
-
-  return { ok: true, code: generatedCode, groupe_id: groupeId };
-}
-
-// Meme principe que saveProgrammeDispatcherSnapshotAction, mais pour TOUTES
-// les zones a la fois (bouton unique de la page "Toutes les zones") - un
-// seul code PD couvre alors le programme complet, au lieu d'un code par
-// zone si chaque zone etait enregistree separement.
+// « Save » de la page « Toutes les zones » : un seul code PD couvre le programme complet.
 export async function saveAllZonesDispatcherSnapshotAction() {
   const currentUser = await getCurrentStockUser();
 
@@ -225,48 +33,18 @@ export async function saveAllZonesDispatcherSnapshotAction() {
     throw new Error("Rien a enregistrer.");
   }
 
-  // groupe_id ici identifie le programme SOURCE (programme_lignes), pas le
-  // groupe PD - renomme en source_groupe_id avant insertion dans
-  // l'historique (qui a son propre groupe_id, attribue plus bas). Garde
-  // aussi de cote pour confirmer les lignes source correspondantes (voir
-  // plus bas) : source_groupe_id permet a deleteProgrammeDispatcherHistoryGroupAction
-  // de retrouver TOUTES les lignes du programme meme celles sans code
-  // (article sans code_manu/code_auto configure, donc invisibles au
-  // matching par code sur numero_lot).
   const sourceGroupeIds = [
     ...new Set(rows.map((row) => row.groupe_id).filter((id): id is number => id !== null)),
   ];
-  const historyRows = rows.map(({ groupe_id, ...rest }) => ({ ...rest, source_groupe_id: groupe_id }));
-
-  const { data: inserted, error: insertError } = await supabaseServer
-    .from("programme_dispatcher_history")
-    .insert(historyRows)
-    .select("id");
-
-  if (insertError) {
-    throw new Error(insertError.message);
-  }
-
-  const insertedIds = ((inserted as { id: number }[] | null) ?? []).map((row) => row.id);
-  const groupeId = Math.min(...insertedIds);
-
-  const { error: groupUpdateError } = await supabaseServer
-    .from("programme_dispatcher_history")
-    .update({ groupe_id: groupeId })
-    .in("id", insertedIds);
-
-  if (groupUpdateError) {
-    throw new Error(groupUpdateError.message);
-  }
-
-  // Numero PD permanent (voir lib/document-numbers.ts) : attribue une seule
-  // fois, jamais reutilise meme si ce PD est supprime plus tard.
-  const generatedCode =
-    (await codesNumerotes("PD", [{ refId: groupeId }])).get(groupeId) ?? `PD-${groupeId}`;
+  const { groupeId, code: generatedCode } = await archiverPd(rows);
 
   // Ce Save confirme officiellement les programmes source pour le suivi de
   // production - ils deviennent visibles sur le Dashboard/Calendrier
-  // seulement a partir de maintenant (voir confirme_production).
+  // seulement a partir de maintenant (voir confirme_production). Il les
+  // remet aussi dans les rapports/Dashboard (exclu_rapports = false) : supprimer
+  // un PD depuis l'historique exclut ses lignes sans production, et
+  // re-enregistrer le meme programme juste apres (ex : PD98 supprime puis PD99)
+  // les laissait invisibles.
   if (sourceGroupeIds.length > 0) {
     const { error: confirmError } = await supabaseServer
       .from("programme_lignes")

@@ -14,6 +14,11 @@ import { typeAccepte } from "@/lib/machine-type-produit";
 import { logAudit } from "@/lib/audit-log";
 import { supprimerToutesTracesProductionPourLigne } from "@/app/production/suivi-production/actions";
 import { degrouperProgramme } from "@/lib/regrouper-codes";
+import {
+  fetchAllArticleCodeRows,
+  upsertPendingArticleCodeUpdates,
+  type AllArticleCodeRow,
+} from "@/lib/codes-article-en-attente";
 
 type PendingProgrammeRow = {
   zone: string;
@@ -516,46 +521,6 @@ function buildDispatcherDraftRows(
   return { draftRows, warnings };
 }
 
-// Genere automatiquement le code de chaque ligne dispatcher ou Plateforme
-// est M (utilise code_manu) ou A (utilise code_auto) : les articles d'une
-// meme gamme + type (ex: tous les "Lait" de la gamme "White Secret", toutes
-// contenances confondues) partagent UN seul compteur. Le code repart du
-// plus grand code deja connu dans la famille (pas seulement les articles
-// de ce Save), incremente une fois par lot dispatcher, en alternant/
-// tournant entre les differentes contenances (round-robin). A la fin, le
-// dernier code genere est reecrit sur code_manu (ou code_auto) de TOUTE la
-// famille (gamme+type), pas seulement les contenances touchees ici.
-type AllArticleCodeRow = {
-  id: number;
-  nom_article: string;
-  gamme: string | null;
-  code_manu: string | null;
-  code_auto: string | null;
-};
-
-async function fetchAllArticleCodeRows(): Promise<AllArticleCodeRow[]> {
-  const rows: AllArticleCodeRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("articles")
-      .select("id, nom_article, gamme, code_manu, code_auto")
-      .range(from, from + pageSize - 1);
-
-    if (error) break;
-
-    const chunk = (data as AllArticleCodeRow[] | null) ?? [];
-    rows.push(...chunk);
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return rows;
-}
-
 // Tous les codes deja utilises quelque part dans le systeme (numero_lot_detail
 // de toute ligne non exclue des rapports) - sert UNIQUEMENT a prevenir
 // l'utilisateur quand un code genere existe deja ailleurs (voir
@@ -618,6 +583,15 @@ async function fetchAllUsedCodes(excludeLigneIds: number[]): Promise<Set<string>
 // seed + 1, + 2, ... sans trou ; usedCodesGlobal ne sert plus qu'a signaler
 // (codesDejaPrisAilleurs) un code genere qui existe deja dans un autre
 // programme, pour que l'utilisateur le voie sans que la numerotation change.
+// Genere automatiquement le code de chaque ligne dispatcher ou Plateforme
+// est M (utilise code_manu) ou A (utilise code_auto) : les articles d'une
+// meme gamme + type (ex: tous les "Lait" de la gamme "White Secret", toutes
+// contenances confondues) partagent UN seul compteur. Le code repart du
+// plus grand code deja connu dans la famille (pas seulement les articles
+// de ce Save), incremente une fois par lot dispatcher, en alternant/
+// tournant entre les differentes contenances (round-robin). A la fin, le
+// dernier code genere est reecrit sur code_manu (ou code_auto) de TOUTE la
+// famille (gamme+type), pas seulement les contenances touchees ici.
 async function generateAutoCodes(
   draftRows: DispatcherDraftRow[],
   articleInfoById: Map<number, ArticleFullInfo>,
@@ -766,55 +740,6 @@ async function generateAutoCodes(
   }
 
   return { codesByRowIndex, codeUpdatesByArticleId, codesDejaPrisAilleurs: [...codesDejaPrisAilleurs] };
-}
-
-// Le code genere au Dispatch ne doit alimenter "Code par article"
-// (articles.code_manu/code_auto) qu'une fois le programme confirme sur
-// Ravitailleur (voir dispatcher-actions.ts) - le garde en attente ici,
-// fusionne avec une eventuelle attente deja posee pour ce meme groupe (un
-// Dispatch peut toucher plusieurs zones/chaines d'affilee avant la
-// confirmation ; un update qui ne touche que code_auto ne doit pas effacer
-// un code_manu deja mis en attente par un update precedent du meme groupe).
-async function upsertPendingArticleCodeUpdates(
-  groupeId: number,
-  updates: Map<number, { code_manu?: string; code_auto?: string }>
-): Promise<void> {
-  const articleIds = [...updates.keys()];
-
-  const { data: existingRows, error: fetchError } = await supabaseServer
-    .from("pending_article_code_updates")
-    .select("article_id, code_manu, code_auto")
-    .eq("groupe_id", groupeId)
-    .in("article_id", articleIds);
-
-  if (fetchError) {
-    throw new Error(fetchError.message);
-  }
-
-  const existingByArticleId = new Map(
-    ((existingRows as { article_id: number; code_manu: string | null; code_auto: string | null }[] | null) ?? []).map(
-      (row) => [row.article_id, row]
-    )
-  );
-
-  const mergedRows = articleIds.map((articleId) => {
-    const existing = existingByArticleId.get(articleId);
-    const update = updates.get(articleId)!;
-    return {
-      groupe_id: groupeId,
-      article_id: articleId,
-      code_manu: update.code_manu ?? existing?.code_manu ?? null,
-      code_auto: update.code_auto ?? existing?.code_auto ?? null,
-    };
-  });
-
-  const { error: upsertError } = await supabaseServer
-    .from("pending_article_code_updates")
-    .upsert(mergedRows, { onConflict: "groupe_id,article_id" });
-
-  if (upsertError) {
-    throw new Error(upsertError.message);
-  }
 }
 
 // Enregistre un nouveau groupe programme_lignes (saisie depuis la grille de
@@ -1299,7 +1224,7 @@ async function performProgrammeLigneSave(
     // Un programme fraichement saisi n'est pas encore confirme pour le
     // suivi de production (Dashboard/Calendrier) - il ne le devient qu'une
     // fois valide via le bouton "Save" de Ravitailleur par ligne (voir
-    // saveProgrammeDispatcherSnapshotAction / saveAllZonesDispatcherSnapshotAction),
+    // saveAllZonesDispatcherSnapshotAction),
     // qui bascule cette colonne a true. En attendant, seul Ravitailleur par
     // ligne (Programme Dispatcher) le montre.
     confirme_production: false,
