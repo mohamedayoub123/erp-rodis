@@ -1,18 +1,14 @@
 import {
-  computeProduitParCode,
   fetchAllCartonEntries,
   fetchAllCodeTermineRows,
   fetchAllProgrammeLignes,
   groupCartonEntriesByLigne,
-  splitLigneIntoDisplayRows,
-  type ProgrammeLigneRow,
 } from "../../suivi/data";
+import { cartonParCode, clesCodesTermines, statutEtape } from "@/lib/repartition-par-code";
 
 // Rapport Carton mensuel : par mois (date programme), total carton commande vs total carton reellement fabrique, et
 // le % de programmes (codes) termines ce mois-la. Calcul partage par la page du rapport et par la diapositive KPI
 // "% temps d'arret et production realisee" des trimestres.
-type Statut = "Termine" | "Termine Manuel" | "En cours" | "Pas commence";
-
 const MOIS_NOMS = [
   "Janvier", "Fevrier", "Mars", "Avril", "Mai", "Juin",
   "Juillet", "Aout", "Septembre", "Octobre", "Novembre", "Decembre",
@@ -31,31 +27,16 @@ export async function calculerCartonMensuel() {
   ]);
 
   const codeTermineRows = await fetchAllCodeTermineRows(lignes.map((ligne) => ligne.id));
-  const terminatedCodes = new Set(
-    codeTermineRows.map((row) => `${row.programme_ligne_id}::${row.code}::${row.stage}`)
-  );
+  const terminatedCodes = clesCodesTermines(codeTermineRows);
 
   const cartonByLigne = groupCartonEntriesByLigne(cartonEntries);
-
-  function ligneOwnCodes(ligne: ProgrammeLigneRow): string[] {
-    return splitLigneIntoDisplayRows(ligne, "qt_vrac", 0).map((split) => split.displayCode);
-  }
 
   const lignesWithLot = lignes.filter((ligne) => ligne.numero_lot);
 
   const allRows = lignesWithLot.flatMap((ligne) => {
-    const codes = ligneOwnCodes(ligne);
-    const cartonEntriesForLigne = (cartonByLigne.get(ligne.id) ?? []) as { code: string; quantite: number }[];
-
-    const cartonSplits = splitLigneIntoDisplayRows(ligne, "qt_carton", 0);
-    const cartonDemandeByCode = new Map(
-      cartonSplits.map((split) => [split.displayCode, split.displayQuantite ?? ligne.qt_carton ?? 0])
-    );
-
-    const cartonFabriqueByCode = computeProduitParCode(
-      cartonEntriesForLigne,
-      codes,
-      (code) => cartonDemandeByCode.get(code) ?? 0
+    const { codes, demandeParCode: cartonDemandeByCode, fabriqueParCode: cartonFabriqueByCode } = cartonParCode(
+      ligne,
+      (cartonByLigne.get(ligne.id) ?? []) as { code: string; quantite: number }[]
     );
 
     return codes.map((code) => {
@@ -67,14 +48,7 @@ export async function calculerCartonMensuel() {
       );
       const cartonNaturel = cartonDemande <= 0 || cartonFabrique >= cartonDemande;
       const hasStarted = cartonFabrique > 0;
-      const statut: Statut =
-        cartonManuel || cartonNaturel
-          ? cartonNaturel
-            ? "Termine"
-            : "Termine Manuel"
-          : hasStarted
-            ? "En cours"
-            : "Pas commence";
+      const statut = statutEtape(cartonManuel, cartonNaturel, hasStarted);
 
       return {
         mois: (ligne.date_jour || "").slice(0, 7),

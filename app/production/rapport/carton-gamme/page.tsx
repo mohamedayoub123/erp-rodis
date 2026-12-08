@@ -6,15 +6,14 @@ import { SearchableFilterInput } from "@/app/_components/searchable-filter-input
 import { CartonGammePieChart } from "./carton-gamme-pie-chart";
 import { JourDetailLigne } from "./jour-detail-ligne";
 import {
-  computeProduitParCode,
   fetchAllCartonEntries,
   fetchAllProgrammeLignes,
   fetchArticleGammeInfoByIds,
   formatDate,
   groupCartonEntriesByLigne,
-  splitLigneIntoDisplayRows,
-  type ProgrammeLigneRow,
 } from "../../suivi/data";
+import { ilYaTroisMois } from "@/lib/dates";
+import { cartonParCode } from "@/lib/repartition-par-code";
 
 // Palette categorielle (8 teintes + gris "Autres") pour le camembert -
 // meme principe de contraste normal-vision que CartonMensuelLineChart,
@@ -61,9 +60,7 @@ export default async function RapportCartonGammePage({ searchParams }: { searchP
   // Meme raisonnement que Rapport Carton/Balance Matiere : sans recherche,
   // fenetre par defaut de 3 mois (perf) - toute recherche repasse sans
   // borne pour retrouver du vieux.
-  const threeMonthsAgo = new Date();
-  threeMonthsAgo.setMonth(threeMonthsAgo.getMonth() - 3);
-  const sinceDate = hasFilters ? undefined : threeMonthsAgo.toISOString().slice(0, 10);
+  const sinceDate = hasFilters ? undefined : ilYaTroisMois();
 
   const [{ rows: lignes }, cartonEntries] = await Promise.all([
     fetchAllProgrammeLignes({ sinceDate }),
@@ -74,25 +71,12 @@ export default async function RapportCartonGammePage({ searchParams }: { searchP
 
   const cartonByLigne = groupCartonEntriesByLigne(cartonEntries);
 
-  function ligneOwnCodes(ligne: ProgrammeLigneRow): string[] {
-    return splitLigneIntoDisplayRows(ligne, "qt_vrac", 0).map((split) => split.displayCode);
-  }
-
   const lignesWithLot = lignes.filter((ligne) => ligne.numero_lot);
 
   const allRows = lignesWithLot.flatMap((ligne) => {
-    const codes = ligneOwnCodes(ligne);
-    const cartonEntriesForLigne = (cartonByLigne.get(ligne.id) ?? []) as { code: string; quantite: number }[];
-
-    const cartonSplits = splitLigneIntoDisplayRows(ligne, "qt_carton", 0);
-    const cartonDemandeByCode = new Map(
-      cartonSplits.map((split) => [split.displayCode, split.displayQuantite ?? ligne.qt_carton ?? 0])
-    );
-
-    const cartonFabriqueByCode = computeProduitParCode(
-      cartonEntriesForLigne,
-      codes,
-      (code) => cartonDemandeByCode.get(code) ?? 0
+    const { codes, fabriqueParCode: cartonFabriqueByCode } = cartonParCode(
+      ligne,
+      (cartonByLigne.get(ligne.id) ?? []) as { code: string; quantite: number }[]
     );
 
     const gammeInfo = ligne.article_id ? gammeInfoByArticleId.get(ligne.article_id) : null;

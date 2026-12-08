@@ -25,6 +25,13 @@ export function currentMonthRange() {
   return { fromIso: from.toISOString().slice(0, 10), toIso: now.toISOString().slice(0, 10) };
 }
 
+// Aujourd'hui moins 3 mois, "aaaa-mm-jj" : la periode affichee par defaut (sans recherche) dans les rapports de production.
+export function ilYaTroisMois() {
+  const threeMonthsAgo = new Date();
+  threeMonthsAgo.setMonth(threeMonthsAgo.getMonth() - 3);
+  return threeMonthsAgo.toISOString().slice(0, 10);
+}
+
 // "aaaa-mm-jj..." -> "aaaa-mm" ("" si pas de date).
 export function getMonthKey(value: string | null) {
   if (!value) return "";

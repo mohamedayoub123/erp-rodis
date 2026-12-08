@@ -1,13 +1,11 @@
 import Link from "next/link";
 import { unstable_noStore as noStore } from "next/cache";
-import { supabaseServer } from "@/lib/supabase-server";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { SearchableFilterInput } from "@/app/_components/searchable-filter-input";
 import { ExportExcelButton } from "@/app/_components/export-excel-button";
 import {
   buildPdLabelByCode,
-  computeProduitParCode,
   fetchAllCartonEntries,
   fetchAllCodeTermineRows,
   fetchAllProgrammeLignes,
@@ -15,87 +13,17 @@ import {
   formatDate,
   groupCartonEntriesByLigne,
   pdLabelsForNumeroLot,
-  splitLigneIntoDisplayRows,
-  type ProgrammeLigneRow,
 } from "../../suivi/data";
+import { StatutBadge } from "@/app/_components/statut-production-badge";
+import { ilYaTroisMois } from "@/lib/dates";
+import { cartonParCode, clesCodesTermines, statutEtape } from "@/lib/repartition-par-code";
+import { fetchDechetsByLigneCode } from "../lectures";
 import { colonnesVracEtCodePaysPresentes } from "@/lib/conditionnement-vrac-code-pays";
 
 // Rapport Dechets : par code, pieces reellement fabriquees (carton fabrique
 // x piece_par_carton, meme facteur que Rapport Balance Matiere) vs pieces
 // jetees (somme des 7 champs dechet_* de Conditionnement), et le % de
 // dechet (dechet / (fabrique + dechet)).
-type Statut = "Termine" | "Termine Manuel" | "En cours" | "Pas commence";
-
-const DECHET_FIELDS = [
-  "dechet_sleeve",
-  "dechet_capsule",
-  "dechet_pompe",
-  "dechet_flacon",
-  "dechet_pot",
-  "dechet_etiquette",
-  "dechet_etui",
-] as const;
-
-type DechetRow = { programme_ligne_id: number; code: string; dechet_vrac?: number | null } & Record<
-  (typeof DECHET_FIELDS)[number],
-  number | null
->;
-
-// Dechets d'un code : des PIECES (les 7 champs ci-dessus) et, a part, le vrac jete en KG (jamais additionne aux pieces)
-type Dechets = { pieces: number; vracKg: number };
-
-// Lu depuis production_carton_entries (une ligne PAR FOURNEE), PAS depuis
-// production_rapports - ce dernier ne garde qu'une seule ligne par code,
-// ECRASEE a chaque nouvelle fournee de conditionnement, donc les dechets
-// d'une fournee anterieure disparaissaient silencieusement des qu'un
-// meme code recevait une fournee plus recente (meme bug reel deja corrige
-// pour Rapport Temps d'Arret, voir
-// app/production/rapport/temps-arret/page.tsx).
-async function fetchDechetsByLigneCode(ligneIds: number[], avecVrac: boolean): Promise<Map<string, Dechets>> {
-  const map = new Map<string, Dechets>();
-  if (ligneIds.length === 0) return map;
-
-  const columns = ["programme_ligne_id", "code", ...DECHET_FIELDS, ...(avecVrac ? ["dechet_vrac"] : [])].join(", ");
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("production_carton_entries")
-      .select(columns)
-      .in("programme_ligne_id", ligneIds)
-      .range(from, from + pageSize - 1);
-
-    if (error) break;
-
-    const chunk = (data ?? []) as unknown as DechetRow[];
-    for (const row of chunk) {
-      const total = DECHET_FIELDS.reduce((sum, field) => sum + Number(row[field] ?? 0), 0);
-      const key = `${row.programme_ligne_id}::${row.code}`;
-      const avant = map.get(key) ?? { pieces: 0, vracKg: 0 };
-      map.set(key, { pieces: avant.pieces + total, vracKg: avant.vracKg + Number(row.dechet_vrac ?? 0) });
-    }
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return map;
-}
-
-function StatutBadge({ statut }: { statut: Statut }) {
-  const className =
-    statut === "Termine"
-      ? "bg-emerald-100 text-emerald-800"
-      : statut === "Termine Manuel"
-        ? "bg-violet-100 text-violet-800"
-        : statut === "En cours"
-          ? "bg-amber-100 text-amber-800"
-          : "bg-slate-100 text-slate-600";
-
-  return <span className={`rounded-full px-3 py-1 text-xs font-semibold ${className}`}>{statut}</span>;
-}
-
 function PctDechetCell({ value }: { value: number | null }) {
   if (value === null) return <td className="px-4 py-3 text-slate-400">-</td>;
   const className =
@@ -133,9 +61,7 @@ export default async function RapportDechetsPage({ searchParams }: { searchParam
   const hasFilters = Boolean(produitFilter || codeFilter || dateDebutFilter || dateFinFilter);
   const currentPage = Math.max(1, Number(params.page || "1") || 1);
 
-  const threeMonthsAgo = new Date();
-  threeMonthsAgo.setMonth(threeMonthsAgo.getMonth() - 3);
-  const sinceDate = hasFilters ? undefined : threeMonthsAgo.toISOString().slice(0, 10);
+  const sinceDate = hasFilters ? undefined : ilYaTroisMois();
 
   const [{ rows: lignes }, cartonEntries, pdLabelByCode] = await Promise.all([
     fetchAllProgrammeLignes({ sinceDate }),
@@ -144,9 +70,7 @@ export default async function RapportDechetsPage({ searchParams }: { searchParam
   ]);
 
   const codeTermineRows = await fetchAllCodeTermineRows(lignes.map((ligne) => ligne.id));
-  const terminatedCodes = new Set(
-    codeTermineRows.map((row) => `${row.programme_ligne_id}::${row.code}::${row.stage}`)
-  );
+  const terminatedCodes = clesCodesTermines(codeTermineRows);
 
   const articleFactors = await fetchArticleKgFactorsByIds(lignes.map((ligne) => ligne.article_id));
   // Vrac jete (kg) : colonne affichee seulement quand son SQL est lance
@@ -158,25 +82,12 @@ export default async function RapportDechetsPage({ searchParams }: { searchParam
 
   const cartonByLigne = groupCartonEntriesByLigne(cartonEntries);
 
-  function ligneOwnCodes(ligne: ProgrammeLigneRow): string[] {
-    return splitLigneIntoDisplayRows(ligne, "qt_vrac", 0).map((split) => split.displayCode);
-  }
-
   const lignesWithLot = lignes.filter((ligne) => ligne.numero_lot);
 
   const allRows = lignesWithLot.flatMap((ligne) => {
-    const codes = ligneOwnCodes(ligne);
-    const cartonEntriesForLigne = (cartonByLigne.get(ligne.id) ?? []) as { code: string; quantite: number }[];
-
-    const cartonSplits = splitLigneIntoDisplayRows(ligne, "qt_carton", 0);
-    const cartonDemandeByCode = new Map(
-      cartonSplits.map((split) => [split.displayCode, split.displayQuantite ?? ligne.qt_carton ?? 0])
-    );
-
-    const cartonFabriqueByCode = computeProduitParCode(
-      cartonEntriesForLigne,
-      codes,
-      (code) => cartonDemandeByCode.get(code) ?? 0
+    const { codes, demandeParCode: cartonDemandeByCode, fabriqueParCode: cartonFabriqueByCode } = cartonParCode(
+      ligne,
+      (cartonByLigne.get(ligne.id) ?? []) as { code: string; quantite: number }[]
     );
 
     const factor = ligne.article_id ? articleFactors.get(ligne.article_id) : undefined;
@@ -191,14 +102,7 @@ export default async function RapportDechetsPage({ searchParams }: { searchParam
       );
       const cartonNaturel = cartonDemande <= 0 || cartonFabrique >= cartonDemande;
       const hasStarted = cartonFabrique > 0;
-      const statut: Statut =
-        cartonManuel || cartonNaturel
-          ? cartonNaturel
-            ? "Termine"
-            : "Termine Manuel"
-          : hasStarted
-            ? "En cours"
-            : "Pas commence";
+      const statut = statutEtape(cartonManuel, cartonNaturel, hasStarted);
 
       // Pieces reellement fabriquees (carton x piece_par_carton) - "-" si
       // le facteur manque, plutot que d'afficher 0 (trompeur).

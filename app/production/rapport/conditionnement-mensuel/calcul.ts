@@ -1,6 +1,7 @@
 import { supabaseServer } from "@/lib/supabase-server";
 import { fetchMachinesConditionnement } from "@/lib/machines-conditionnement";
 import { hhmmDiffMinutes } from "@/lib/suivi-tirage-time";
+import { CHAMPS_ARRET } from "@/lib/arrets";
 
 // Rapport Conditionnement mensuel : une ligne par mois (date de la saisie Conditionnement, production_carton_entries).
 //  - machines demarrees : TOTAL des machines de tous les jours du mois = somme, pour chaque jour travaille, du nombre de machines
@@ -13,19 +14,6 @@ import { hhmmDiffMinutes } from "@/lib/suivi-tirage-time";
 //  - kg : cartons x pieces par carton x contenance (kg par piece), le poids reel releve en Conditionnement primant sur la
 //    contenance de la fiche article - meme conversion que le rapport Balance Matiere.
 
-const ARRET_COLONNES = [
-  "arret_depot",
-  "arret_consommable_non_livre",
-  "arret_manque_conditionnement",
-  "arret_manque_vrac",
-  "arret_technique",
-  "arret_coupure_courant",
-  "arret_raclage_vrac",
-  "arret_changement_lot",
-  "arret_flacons_nc",
-  "arret_autre",
-] as const;
-
 type EntreeCarton = {
   programme_ligne_id: number;
   code: string | null;
@@ -35,7 +23,7 @@ type EntreeCarton = {
   quantite: number | string | null;
   temps_demarage_lot: string | null;
   temps_arret_batch: string | null;
-} & Record<(typeof ARRET_COLONNES)[number], number | string | null>;
+} & Record<(typeof CHAMPS_ARRET)[number], number | string | null>;
 
 export type LigneMois = {
   mois: string; // AAAA-MM
@@ -82,7 +70,7 @@ export async function calculerConditionnementMensuel(): Promise<RapportCondition
       supabaseServer
         .from("production_carton_entries")
         .select(
-          `programme_ligne_id, code, date_jour, zone, chaine, quantite, temps_demarage_lot, temps_arret_batch, ${ARRET_COLONNES.join(", ")}`
+          `programme_ligne_id, code, date_jour, zone, chaine, quantite, temps_demarage_lot, temps_arret_batch, ${CHAMPS_ARRET.join(", ")}`
         )
         .not("date_jour", "is", null)
         .order("id", { ascending: true })
@@ -162,7 +150,7 @@ export async function calculerConditionnementMensuel(): Promise<RapportCondition
     const cle = jour.slice(0, 7);
     const cartons = Number(entree.quantite ?? 0) || 0;
     const minutes = hhmmDiffMinutes(entree.temps_demarage_lot, entree.temps_arret_batch);
-    const arrets = ARRET_COLONNES.reduce((somme, colonne) => somme + (Number(entree[colonne] ?? 0) || 0), 0);
+    const arrets = CHAMPS_ARRET.reduce((somme, colonne) => somme + (Number(entree[colonne] ?? 0) || 0), 0);
     if (cartons <= 0 && minutes <= 0) continue; // saisie vide : ne compte ni comme machine ni comme jour travaille
 
     const articleId = articleParLigne.get(entree.programme_ligne_id) ?? null;

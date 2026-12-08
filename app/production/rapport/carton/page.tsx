@@ -5,16 +5,16 @@ import { RefreshButton } from "@/app/_components/refresh-button";
 import { SearchableFilterInput } from "@/app/_components/searchable-filter-input";
 import {
   buildPdLabelByCode,
-  computeProduitParCode,
   fetchAllCartonEntries,
   fetchAllCodeTermineRows,
   fetchAllProgrammeLignes,
   formatDate,
   groupCartonEntriesByLigne,
   pdLabelsForNumeroLot,
-  splitLigneIntoDisplayRows,
-  type ProgrammeLigneRow,
 } from "../../suivi/data";
+import { StatutBadge } from "@/app/_components/statut-production-badge";
+import { ilYaTroisMois } from "@/lib/dates";
+import { cartonParCode, clesCodesTermines, statutEtape } from "@/lib/repartition-par-code";
 
 // Rapport Carton : par code, carton COMMANDE (prevu) vs carton REELLEMENT
 // fabrique, avec des KPI globaux sur toute la selection filtree. Copie
@@ -22,23 +22,6 @@ import {
 // (meme fichier suivi/data.ts), simplifiee ici au carton seul (pas de vrac,
 // pas de conversion en kg) - demande explicite d'une page dediee juste pour
 // suivre commande vs fabrique en unites.
-type Statut = "Termine" | "Termine Manuel" | "En cours" | "Pas commence";
-
-function StatutBadge({ statut }: { statut: Statut }) {
-  const className =
-    statut === "Termine"
-      ? "bg-emerald-100 text-emerald-800"
-      : statut === "Termine Manuel"
-        ? "bg-violet-100 text-violet-800"
-        : statut === "En cours"
-          ? "bg-amber-100 text-amber-800"
-          : "bg-slate-100 text-slate-600";
-
-  return (
-    <span className={`rounded-full px-3 py-1 text-xs font-semibold ${className}`}>{statut}</span>
-  );
-}
-
 // Positif = surplus (fabrique plus que commande), negatif = manque - meme
 // convention que Rapport Ecarts (Ecart vrac/Ecart carton).
 function EcartCell({ value }: { value: number }) {
@@ -72,9 +55,7 @@ export default async function RapportCartonPage({ searchParams }: { searchParams
   // Meme raisonnement que Rapport Ecarts/Balance Matiere : sans recherche,
   // fenetre par defaut de 3 mois (perf) - toute recherche repasse sans
   // borne pour retrouver du vieux.
-  const threeMonthsAgo = new Date();
-  threeMonthsAgo.setMonth(threeMonthsAgo.getMonth() - 3);
-  const sinceDate = hasFilters ? undefined : threeMonthsAgo.toISOString().slice(0, 10);
+  const sinceDate = hasFilters ? undefined : ilYaTroisMois();
 
   const [{ rows: lignes }, cartonEntries, pdLabelByCode] = await Promise.all([
     fetchAllProgrammeLignes({ sinceDate }),
@@ -83,9 +64,7 @@ export default async function RapportCartonPage({ searchParams }: { searchParams
   ]);
 
   const codeTermineRows = await fetchAllCodeTermineRows(lignes.map((ligne) => ligne.id));
-  const terminatedCodes = new Set(
-    codeTermineRows.map((row) => `${row.programme_ligne_id}::${row.code}::${row.stage}`)
-  );
+  const terminatedCodes = clesCodesTermines(codeTermineRows);
 
   const cartonByLigne = groupCartonEntriesByLigne(cartonEntries);
 
@@ -96,28 +75,12 @@ export default async function RapportCartonPage({ searchParams }: { searchParams
       .map((row) => [`${row.programme_ligne_id}::${row.code}`, row] as const)
   );
 
-  function ligneOwnCodes(ligne: ProgrammeLigneRow): string[] {
-    return splitLigneIntoDisplayRows(ligne, "qt_vrac", 0).map((split) => split.displayCode);
-  }
-
   const lignesWithLot = lignes.filter((ligne) => ligne.numero_lot);
 
   const allRows = lignesWithLot.flatMap((ligne) => {
-    const codes = ligneOwnCodes(ligne);
-    const cartonEntriesForLigne = (cartonByLigne.get(ligne.id) ?? []) as { code: string; quantite: number }[];
-
-    const cartonSplits = splitLigneIntoDisplayRows(ligne, "qt_carton", 0);
-    const cartonDemandeByCode = new Map(
-      cartonSplits.map((split) => [split.displayCode, split.displayQuantite ?? ligne.qt_carton ?? 0])
-    );
-
-    // Fabrique reel : somme directe des entrees deja taguees par code
-    // (meme helper que Balance Matiere/Emballage), pas un split
-    // demande-restant qui plafonnerait silencieusement au commande.
-    const cartonFabriqueByCode = computeProduitParCode(
-      cartonEntriesForLigne,
-      codes,
-      (code) => cartonDemandeByCode.get(code) ?? 0
+    const { codes, demandeParCode: cartonDemandeByCode, fabriqueParCode: cartonFabriqueByCode } = cartonParCode(
+      ligne,
+      (cartonByLigne.get(ligne.id) ?? []) as { code: string; quantite: number }[]
     );
 
     return codes.map((code) => {
@@ -129,14 +92,7 @@ export default async function RapportCartonPage({ searchParams }: { searchParams
       );
       const cartonNaturel = cartonDemande <= 0 || cartonFabrique >= cartonDemande;
       const hasStarted = cartonFabrique > 0;
-      const statut: Statut =
-        cartonManuel || cartonNaturel
-          ? cartonNaturel
-            ? "Termine"
-            : "Termine Manuel"
-          : hasStarted
-            ? "En cours"
-            : "Pas commence";
+      const statut = statutEtape(cartonManuel, cartonNaturel, hasStarted);
 
       // "Termine" tout seul (quantite atteinte) n'a pas de responsable ; "Termine Manuel" = bouton "Fin programme" : on montre qui l'a
       // clique et quand (les anciennes fins generales de ligne n'enregistraient pas la personne).

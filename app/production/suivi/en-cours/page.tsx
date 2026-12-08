@@ -16,8 +16,9 @@ import {
   groupCartonEntriesByLigne,
   pdLabelsForNumeroLot,
   splitLigneIntoDisplayRows,
-  type ProgrammeLigneRow,
 } from "../data";
+import { StatutBadge } from "@/app/_components/statut-production-badge";
+import { clesCodesTermines, ligneOwnCodes, statutEtape } from "@/lib/repartition-par-code";
 
 type RapportDateRow = {
   programme_ligne_id: number;
@@ -84,8 +85,6 @@ async function fetchDateSaisieMaps(
 // sur le Dashboard) sans que le programme entier le soit (les autres
 // etapes de la meme ligne continuent) - dans ce cas le Reste affiche 0
 // pour cette etape, meme si la quantite theorique n'est pas atteinte.
-type Statut = "Termine" | "Termine Manuel" | "En cours" | "Pas commence";
-
 type Etape = "fabrication" | "conditionnement" | "emballage";
 
 const ETAPES: { key: Etape; label: string; stage: "vrac" | "carton" | "emballage" }[] = [
@@ -93,19 +92,6 @@ const ETAPES: { key: Etape; label: string; stage: "vrac" | "carton" | "emballage
   { key: "conditionnement", label: "Conditionnement", stage: "carton" },
   { key: "emballage", label: "Emballage", stage: "emballage" },
 ];
-
-function StatutBadge({ statut }: { statut: Statut }) {
-  const className =
-    statut === "Termine"
-      ? "bg-emerald-100 text-emerald-800"
-      : statut === "Termine Manuel"
-        ? "bg-violet-100 text-violet-800"
-        : statut === "En cours"
-          ? "bg-amber-100 text-amber-800"
-          : "bg-slate-100 text-slate-600";
-
-  return <span className={`rounded-full px-3 py-1 text-xs font-semibold ${className}`}>{statut}</span>;
-}
 
 const PAGE_SIZE = 200;
 
@@ -144,17 +130,11 @@ export default async function SuiviParEtapePage({ searchParams }: { searchParams
     fetchAllCodeTermineRows(ligneIds),
     fetchDateSaisieMaps(ligneIds, etape.stage),
   ]);
-  const terminatedCodes = new Set(
-    codeTermineRows.map((row) => `${row.programme_ligne_id}::${row.code}::${row.stage}`)
-  );
+  const terminatedCodes = clesCodesTermines(codeTermineRows);
 
   const entriesByLigne = groupCartonEntriesByLigne(
     etape.stage === "vrac" ? vracEntries : etape.stage === "carton" ? cartonEntries : emballageEntries
   );
-
-  function ligneOwnCodes(ligne: ProgrammeLigneRow): string[] {
-    return splitLigneIntoDisplayRows(ligne, "qt_vrac", 0).map((split) => split.displayCode);
-  }
 
   const lignesWithLot = lignes.filter((ligne) => ligne.numero_lot);
 
@@ -195,7 +175,7 @@ export default async function SuiviParEtapePage({ searchParams }: { searchParams
       );
       const naturel = demande <= 0 || fabrique >= demande;
       const hasStarted = fabrique > 0;
-      const statut: Statut = manuel || naturel ? (naturel ? "Termine" : "Termine Manuel") : hasStarted ? "En cours" : "Pas commence";
+      const statut = statutEtape(manuel, naturel, hasStarted);
 
       // Termine (naturel ou manuel) => Reste affiche 0, meme si la
       // quantite theorique n'est pas atteinte (demande explicite).

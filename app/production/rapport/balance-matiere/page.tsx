@@ -1,12 +1,10 @@
 import Link from "next/link";
 import { unstable_noStore as noStore } from "next/cache";
-import { supabaseServer } from "@/lib/supabase-server";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { SearchableFilterInput } from "@/app/_components/searchable-filter-input";
 import {
   buildPdLabelByCode,
-  computeProduitParCode,
   fetchAllCartonEntries,
   fetchAllCodeTermineRows,
   fetchAllEmballageEntries,
@@ -15,75 +13,12 @@ import {
   fetchArticleKgFactorsByIds,
   formatDate,
   formatQty,
-  groupCartonEntriesByLigne,
-  pdLabelsForNumeroLot,
-  splitLigneIntoDisplayRows,
-  type ProgrammeLigneRow,
 } from "../../suivi/data";
-
-type PoidsReelRow = { programme_ligne_id: number; code: string; poids_reel: number | null };
-
-// Poids reel releve en Conditionnement (grammes), par ligne+code - prime sur
-// la contenance nominale de la fiche article pour la conversion carton->kg,
-// demande explicite : le poids theorique ne reflete pas toujours le poids
-// reellement mesure au conditionnement (ex: 239g releve vs 237g theorique).
-async function fetchPoidsReelByLigneCode(ligneIds: number[]): Promise<Map<string, number>> {
-  const map = new Map<string, number>();
-  if (ligneIds.length === 0) return map;
-
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("production_rapports")
-      .select("programme_ligne_id, code, poids_reel")
-      .in("programme_ligne_id", ligneIds)
-      .not("poids_reel", "is", null)
-      .range(from, from + pageSize - 1);
-
-    if (error) break;
-
-    const chunk = (data ?? []) as PoidsReelRow[];
-    for (const row of chunk) {
-      if (row.poids_reel !== null && row.poids_reel > 0) {
-        map.set(`${row.programme_ligne_id}::${row.code}`, row.poids_reel);
-      }
-    }
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return map;
-}
-
-// Rapport Balance Matiere : par code, compare la masse qui est ENTREE dans
-// le process (vrac fabrique, deja en kg) a la masse qui en est SORTIE
-// (carton fabrique, convertie en kg via piece_par_carton * contenance) pour
-// voir la perte/le gain matiere. Le decoupage par code (vracDemande/
-// vracFabrique/cartonDemande/cartonFabrique) est une COPIE ADAPTEE de la
-// logique de /production/rapport/ecarts/page.tsx (buildLigneRoots/
-// cascadeFamily/splitLigneIntoDisplayRows/computeProduitParCode) - dupliquee
-// ici volontairement pour ne jamais toucher ce rapport existant. Si la
-// logique de repartition par code change un jour sur Rapport Ecarts,
-// reporter le changement ici a la main.
-type Statut = "Termine" | "Termine Manuel" | "En cours" | "Pas commence";
-
-function StatutBadge({ statut }: { statut: Statut }) {
-  const className =
-    statut === "Termine"
-      ? "bg-emerald-100 text-emerald-800"
-      : statut === "Termine Manuel"
-        ? "bg-violet-100 text-violet-800"
-        : statut === "En cours"
-          ? "bg-amber-100 text-amber-800"
-          : "bg-slate-100 text-slate-600";
-
-  return (
-    <span className={`rounded-full px-3 py-1 text-xs font-semibold ${className}`}>{statut}</span>
-  );
-}
+import { StatutBadge } from "@/app/_components/statut-production-badge";
+import { ilYaTroisMois } from "@/lib/dates";
+import { clesCodesTermines } from "@/lib/repartition-par-code";
+import { fetchPoidsReelByLigneCode } from "../lectures";
+import { calculerBalanceMatiere } from "./calcul";
 
 // Ecart matiere = Vrac fabrique - Carton fabrique converti (kg). Colore
 // seulement quand l'ecart (en % du vrac fabrique) sort d'une fourchette
@@ -154,9 +89,7 @@ export default async function RapportBalanceMatierePage({
   // borne pour que la repartition par code (familles de lignes qui
   // partagent un lot) reste juste sur tout l'historique, puis filtre par
   // date seulement a l'affichage plus bas.
-  const threeMonthsAgo = new Date();
-  threeMonthsAgo.setMonth(threeMonthsAgo.getMonth() - 3);
-  const sinceDate = hasFilters ? undefined : threeMonthsAgo.toISOString().slice(0, 10);
+  const sinceDate = hasFilters ? undefined : ilYaTroisMois();
 
   const [{ rows: lignes }, vracEntries, cartonEntries, emballageEntries, pdLabelByCode] =
     await Promise.all([
@@ -168,368 +101,19 @@ export default async function RapportBalanceMatierePage({
     ]);
 
   const codeTermineRows = await fetchAllCodeTermineRows(lignes.map((ligne) => ligne.id));
-  const terminatedCodes = new Set(
-    codeTermineRows.map((row) => `${row.programme_ligne_id}::${row.code}::${row.stage}`)
-  );
-
   const articleFactors = await fetchArticleKgFactorsByIds(lignes.map((ligne) => ligne.article_id));
   const poidsReelByKey = await fetchPoidsReelByLigneCode(lignes.map((ligne) => ligne.id));
 
-  function sumEntries(entries: { quantite: number }[]) {
-    return entries.reduce((sum, entry) => sum + Number(entry.quantite), 0);
-  }
-
-  const vracByLigne = groupCartonEntriesByLigne(vracEntries);
-  const cartonByLigne = groupCartonEntriesByLigne(cartonEntries);
-  const emballageByLigne = groupCartonEntriesByLigne(emballageEntries);
-
-  // Les codes (lots) d'une ligne, dans le meme ordre/texte que
-  // splitLigneIntoDisplayRows.
-  function ligneOwnCodes(ligne: ProgrammeLigneRow): string[] {
-    return splitLigneIntoDisplayRows(ligne, "qt_vrac", 0).map((split) => split.displayCode);
-  }
-
-  // Deux lignes (2 produits differents) peuvent partager UN MEME code quand
-  // le Dispatcher a regroupe leurs vracs dans un seul lot - union-find pour
-  // regrouper les lignes qui partagent au moins un code.
-  function buildLigneRoots(rows: ProgrammeLigneRow[]): Map<number, number> {
-    const parent = new Map<number, number>();
-    const find = (x: number): number => {
-      let root = x;
-      while (parent.get(root) !== root) root = parent.get(root)!;
-      let cur = x;
-      while (parent.get(cur) !== root) {
-        const next = parent.get(cur)!;
-        parent.set(cur, root);
-        cur = next;
-      }
-      return root;
-    };
-    const union = (a: number, b: number) => {
-      const ra = find(a);
-      const rb = find(b);
-      if (ra !== rb) parent.set(ra, rb);
-    };
-
-    for (const ligne of rows) parent.set(ligne.id, ligne.id);
-
-    const ligneIdsByCode = new Map<string, number[]>();
-    for (const ligne of rows) {
-      for (const code of ligneOwnCodes(ligne)) {
-        const list = ligneIdsByCode.get(code) ?? [];
-        list.push(ligne.id);
-        ligneIdsByCode.set(code, list);
-      }
-    }
-    for (const ids of ligneIdsByCode.values()) {
-      for (let i = 1; i < ids.length; i++) union(ids[0], ids[i]);
-    }
-
-    const rootOf = new Map<number, number>();
-    for (const ligne of rows) rootOf.set(ligne.id, find(ligne.id));
-    return rootOf;
-  }
-
-  // Repartit un total (pool reel fabrique) entre plusieurs "besoins" dans
-  // l'ordre donne : chacun recoit d'abord de quoi couvrir son propre
-  // besoin, le dernier de la liste recupere tout le reste.
-  function cascadeFamily(
-    tuples: { key: string; demande: number }[],
-    totalPool: number
-  ): Map<string, number> {
-    const result = new Map<string, number>();
-    let remaining = totalPool;
-    tuples.forEach((tuple, index) => {
-      const isLast = index === tuples.length - 1;
-      const amount = isLast
-        ? Math.max(0, remaining)
-        : Math.min(Math.max(0, remaining), Math.max(0, tuple.demande));
-      result.set(tuple.key, amount);
-      remaining -= amount;
-    });
-    return result;
-  }
-
-  // Cascade UNIQUEMENT la part du pool pas deja attribuee directement par
-  // computeProduitParCode (entrees qui portent deja le bon
-  // programme_ligne_id + code) - le reste (entrees historiques en code
-  // partage "") continue de se repartir par demande, comme avant. Sans ce
-  // garde-fou, une ligne du groupe SANS AUCUNE entree a elle (ex: le meme
-  // code reliste sur 2 lignes differentes, dont une sans donnee reelle)
-  // absorbait a tort la production d'une autre ligne du meme groupe - bug
-  // reel confirme (une ligne affichait "3000 kg fabrique" alors que la
-  // vraie fabrication, 2989.2 kg, etait enregistree sur l'autre ligne du
-  // groupe qui partage ce code).
-  function residualCascade(
-    tuples: { key: string; demande: number; dejaAttribue: number }[],
-    totalPool: number
-  ): Map<string, number> {
-    const dejaAttribueTotal = tuples.reduce((sum, t) => sum + t.dejaAttribue, 0);
-    const residualPool = Math.max(0, totalPool - dejaAttribueTotal);
-    const residualByTuple = cascadeFamily(
-      tuples.map((t) => ({ key: t.key, demande: Math.max(0, t.demande - t.dejaAttribue) })),
-      residualPool
-    );
-    const result = new Map<string, number>();
-    for (const t of tuples) {
-      result.set(t.key, t.dejaAttribue + (residualByTuple.get(t.key) ?? 0));
-    }
-    return result;
-  }
-
-  type CodeRowBase = {
-    ligne: ProgrammeLigneRow;
-    code: string;
-    vracDemande: number;
-    vracFabrique: number;
-    cartonDemande: number;
-    cartonFabrique: number;
-    cartonEmballe: number;
-  };
-
-  const lignesWithLot = lignes.filter((ligne) => ligne.numero_lot);
-  const lignesById = new Map(lignesWithLot.map((ligne) => [ligne.id, ligne]));
-
-  // Etape 1 : decoupage par code AU SEIN de chaque ligne. La demande par
-  // code vient toujours du split fige (numero_lot_detail) - mais le
-  // FABRIQUE reel utilise desormais computeProduitParCode (meme helper deja
-  // utilise plus bas pour l'emballage) : somme directe des entrees qui
-  // portent deja le bon code, repli sur l'ancienne repartition en cascade
-  // seulement pour les entrees historiques encore en code partage "".
-  // Avant ce correctif, le fabrique venait du meme split "demande - restant"
-  // que la demande elle-meme, ce qui PLAFONNAIT silencieusement le fabrique
-  // reel a la demande (jamais de depassement visible, meme quand la
-  // production reelle d'un code depassait ce qui etait prevu pour lui).
-  const baseRowsByKey = new Map<string, CodeRowBase>();
-  for (const ligne of lignesWithLot) {
-    const codes = ligneOwnCodes(ligne);
-    const vracEntriesForLigne = (vracByLigne.get(ligne.id) ?? []) as { code: string; quantite: number }[];
-    const cartonEntriesForLigne = (cartonByLigne.get(ligne.id) ?? []) as { code: string; quantite: number }[];
-
-    const totalVracFabrique = sumEntries(vracEntriesForLigne);
-    const totalCartonFabrique = sumEntries(cartonEntriesForLigne);
-
-    const vracSplits = splitLigneIntoDisplayRows(ligne, "qt_vrac", totalVracFabrique);
-    const cartonSplits = splitLigneIntoDisplayRows(ligne, "qt_carton", totalCartonFabrique);
-
-    const vracDemandeByCode = new Map(
-      vracSplits.map((split) => [split.displayCode, split.displayQuantite ?? ligne.vrac_a_fabriquer ?? 0])
-    );
-    const cartonDemandeByCode = new Map(
-      cartonSplits.map((split) => [split.displayCode, split.displayQuantite ?? ligne.qt_carton ?? 0])
-    );
-
-    const vracFabriqueByCode = computeProduitParCode(
-      vracEntriesForLigne,
-      codes,
-      (code) => vracDemandeByCode.get(code) ?? 0
-    );
-    const cartonFabriqueByCode = computeProduitParCode(
-      cartonEntriesForLigne,
-      codes,
-      (code) => cartonDemandeByCode.get(code) ?? 0
-    );
-
-    for (const code of codes) {
-      baseRowsByKey.set(`${ligne.id}::${code}`, {
-        ligne,
-        code,
-        vracDemande: vracDemandeByCode.get(code) ?? 0,
-        vracFabrique: vracFabriqueByCode.get(code) ?? 0,
-        cartonDemande: cartonDemandeByCode.get(code) ?? 0,
-        cartonFabrique: cartonFabriqueByCode.get(code) ?? 0,
-        cartonEmballe: 0,
-      });
-    }
-  }
-
-  // Etape 2 : les lignes qui partagent un meme code (lot regroupe par le
-  // Dispatcher) se repartissent la production reelle de ce code.
-  const rootOf = buildLigneRoots(lignesWithLot);
-  const familyByRoot = new Map<number, number[]>();
-  for (const ligne of lignesWithLot) {
-    const root = rootOf.get(ligne.id)!;
-    const list = familyByRoot.get(root) ?? [];
-    list.push(ligne.id);
-    familyByRoot.set(root, list);
-  }
-
-  for (const ligneIds of familyByRoot.values()) {
-    if (ligneIds.length <= 1) continue;
-    const orderedIds = [...ligneIds].sort((a, b) => a - b);
-
-    const tupleKeys = orderedIds.flatMap((ligneId) =>
-      ligneOwnCodes(lignesById.get(ligneId)!).map((code) => `${ligneId}::${code}`)
-    );
-
-    const familyVracPool = orderedIds.reduce(
-      (sum, id) => sum + sumEntries((vracByLigne.get(id) ?? []) as { quantite: number }[]),
-      0
-    );
-    const familyCartonPool = orderedIds.reduce(
-      (sum, id) => sum + sumEntries((cartonByLigne.get(id) ?? []) as { quantite: number }[]),
-      0
-    );
-
-    const vracByTuple = residualCascade(
-      tupleKeys.map((key) => ({
-        key,
-        demande: baseRowsByKey.get(key)?.vracDemande ?? 0,
-        dejaAttribue: baseRowsByKey.get(key)?.vracFabrique ?? 0,
-      })),
-      familyVracPool
-    );
-    const cartonByTuple = residualCascade(
-      tupleKeys.map((key) => ({
-        key,
-        demande: baseRowsByKey.get(key)?.cartonDemande ?? 0,
-        dejaAttribue: baseRowsByKey.get(key)?.cartonFabrique ?? 0,
-      })),
-      familyCartonPool
-    );
-
-    for (const key of tupleKeys) {
-      const base = baseRowsByKey.get(key);
-      if (!base) continue;
-      baseRowsByKey.set(key, {
-        ...base,
-        vracFabrique: vracByTuple.get(key) ?? 0,
-        cartonFabrique: cartonByTuple.get(key) ?? 0,
-      });
-    }
-  }
-
-  // Emballage n'entre pas dans la balance matiere (vrac vs carton) mais
-  // reste necessaire pour reproduire le meme "Statut" que Rapport Ecarts
-  // (une ligne dont l'emballage n'a pas suivi reste "En cours" la-bas, donc
-  // ici aussi, pour ne pas raconter 2 histoires differentes sur le meme
-  // code). Meme repartition par code que ecarts/page.tsx, via la fonction
-  // partagee computeProduitParCode (deja exportee par suivi/data.ts).
-  for (const ligne of lignesWithLot) {
-    const codes = ligneOwnCodes(ligne);
-    const emballageEntriesForLigne = (emballageByLigne.get(ligne.id) ?? []) as {
-      code: string;
-      quantite: number;
-    }[];
-    const emballageProduitByCode = computeProduitParCode(
-      emballageEntriesForLigne,
-      codes,
-      (code) => baseRowsByKey.get(`${ligne.id}::${code}`)?.cartonFabrique ?? 0
-    );
-    for (const code of codes) {
-      const key = `${ligne.id}::${code}`;
-      const base = baseRowsByKey.get(key);
-      if (!base) continue;
-      baseRowsByKey.set(key, { ...base, cartonEmballe: emballageProduitByCode.get(code) ?? 0 });
-    }
-  }
-
-  // Meme redistribution en famille pour l'emballage (etape 2, refaite ici
-  // separement car elle depend du cartonFabrique deja redistribue ci-dessus).
-  for (const ligneIds of familyByRoot.values()) {
-    if (ligneIds.length <= 1) continue;
-    const orderedIds = [...ligneIds].sort((a, b) => a - b);
-    const tupleKeys = orderedIds.flatMap((ligneId) =>
-      ligneOwnCodes(lignesById.get(ligneId)!).map((code) => `${ligneId}::${code}`)
-    );
-    const familyEmballagePool = orderedIds.reduce(
-      (sum, id) => sum + sumEntries((emballageByLigne.get(id) ?? []) as { quantite: number }[]),
-      0
-    );
-    const emballageByTuple = residualCascade(
-      tupleKeys.map((key) => ({
-        key,
-        demande: baseRowsByKey.get(key)?.cartonFabrique ?? 0,
-        dejaAttribue: baseRowsByKey.get(key)?.cartonEmballe ?? 0,
-      })),
-      familyEmballagePool
-    );
-    for (const key of tupleKeys) {
-      const base = baseRowsByKey.get(key);
-      if (!base) continue;
-      baseRowsByKey.set(key, { ...base, cartonEmballe: emballageByTuple.get(key) ?? 0 });
-    }
-  }
-
-  function buildBalanceRow(base: CodeRowBase) {
-    const { ligne, code, vracDemande, vracFabrique, cartonDemande, cartonFabrique, cartonEmballe } = base;
-
-    const vracManuel = Boolean(
-      ligne.programme_termine || ligne.vrac_termine || terminatedCodes.has(`${ligne.id}::${code}::vrac`)
-    );
-    const vracNaturel = vracDemande <= 0 || vracFabrique >= vracDemande;
-    const vracOk = vracManuel || vracNaturel;
-    const cartonManuel = Boolean(
-      ligne.programme_termine || ligne.carton_termine || terminatedCodes.has(`${ligne.id}::${code}::carton`)
-    );
-    const cartonNaturel = cartonDemande <= 0 || cartonFabrique >= cartonDemande;
-    const cartonOk = cartonManuel || cartonNaturel;
-    const emballageManuel = Boolean(
-      ligne.programme_termine ||
-        ligne.emballage_termine ||
-        terminatedCodes.has(`${ligne.id}::${code}::emballage`)
-    );
-    const emballageNaturel = cartonDemande <= 0 || (cartonFabrique > 0 && cartonEmballe >= cartonFabrique);
-    const emballageOk = emballageManuel || emballageNaturel;
-    const hasStarted = vracFabrique > 0 || cartonFabrique > 0 || cartonEmballe > 0;
-    const allNaturel = vracNaturel && cartonNaturel && emballageNaturel;
-    const statut: Statut =
-      vracOk && cartonOk && emballageOk
-        ? allNaturel
-          ? "Termine"
-          : "Termine Manuel"
-        : hasStarted
-          ? "En cours"
-          : "Pas commence";
-
-    // Carton fabrique (unites) -> kg : nb_carton * piece_par_carton *
-    // contenance (deja en kg par unite, confirme sur des articles reels -
-    // aucune autre conversion). "-" si l'article ou ses facteurs manquent,
-    // plutot que d'afficher 0 (trompeur : on ne SAIT pas, on n'a pas "zero").
-    // Le poids reel releve en Conditionnement pour CE code (grammes) prime
-    // sur la contenance nominale de la fiche article des qu'il est
-    // disponible - demande explicite de l'utilisateur.
-    const factor = ligne.article_id ? articleFactors.get(ligne.article_id) : undefined;
-    const pieceParCarton = factor?.pieceParCarton ?? null;
-    const poidsReelGrammes = poidsReelByKey.get(`${ligne.id}::${code}`) ?? null;
-    const contenance = poidsReelGrammes !== null ? poidsReelGrammes / 1000 : factor?.contenance ?? null;
-    const canConvert = pieceParCarton !== null && contenance !== null && pieceParCarton > 0 && contenance > 0;
-    const cartonFabriqueKg = canConvert ? cartonFabrique * (pieceParCarton as number) * (contenance as number) : null;
-    // Ecart = carton fabrique converti (vrac tire) - vrac FABRIQUE (pas
-    // demande) : perte/gain matiere reelle pendant le process, pas un ecart
-    // de planning (demande vs realise) - demande explicite. Negatif = perte
-    // (moins tire que fabrique), positif = gain.
-    const ecartMatiereKg = cartonFabriqueKg !== null ? cartonFabriqueKg - vracFabrique : null;
-    const ecartPct =
-      ecartMatiereKg !== null && vracFabrique > 0 ? (ecartMatiereKg / vracFabrique) * 100 : null;
-
-    return {
-      statut,
-      id: ligne.id,
-      key: `${ligne.id}::${code}`,
-      date: ligne.date_jour,
-      code,
-      pd: pdLabelsForNumeroLot(code, pdLabelByCode),
-      produit: ligne.produit || "-",
-      vracDemande,
-      vracFabrique,
-      cartonFabrique,
-      cartonFabriqueKg,
-      ecartMatiereKg,
-      ecartPct,
-      // Le conditionnement de ce code est fini (naturellement ou "Fin
-      // programme") - condition pour colorer l'ecart en alerte, voir
-      // EcartMatiereCell.
-      cartonOk,
-    };
-  }
-
-  const allRows = lignesWithLot.flatMap((ligne) =>
-    ligneOwnCodes(ligne).flatMap((code) => {
-      const base = baseRowsByKey.get(`${ligne.id}::${code}`);
-      return base ? [buildBalanceRow(base)] : [];
-    })
-  );
+  const allRows = calculerBalanceMatiere({
+    lignes,
+    vracEntries,
+    cartonEntries,
+    emballageEntries,
+    pdLabelByCode,
+    terminatedCodes: clesCodesTermines(codeTermineRows),
+    articleFactors,
+    poidsReelByKey,
+  });
 
   const produitOptions = [...new Set(allRows.map((row) => row.produit).filter((p) => p && p !== "-"))]
     .sort((a, b) => a.localeCompare(b, "fr", { sensitivity: "base" }))
