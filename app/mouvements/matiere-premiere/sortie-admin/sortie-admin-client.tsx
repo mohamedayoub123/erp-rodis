@@ -1,6 +1,7 @@
 "use client";
 
-import { SortiePanelMp, type ArticleMpOption } from "../staged-movements-mp";
+import { SortiePanelMp } from "../sortie-panel-mp";
+import { type ArticleMpOption } from "../types-saisie-mp";
 
 export function SortieAdminMpClient({
   articles,

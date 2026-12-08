@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { EntreePanelMp, type ArticleMpOption, type LotMpOption } from "../staged-movements-mp";
+import { EntreePanelMp } from "../entree-panel-mp";
+import { type ArticleMpOption, type LotMpOption } from "../types-saisie-mp";
 
 export function EntreeMpClient({
   articles,

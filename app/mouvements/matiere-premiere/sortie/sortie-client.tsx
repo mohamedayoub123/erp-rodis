@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { SortiePanelMp, type ArticleMpOption, type LotBalanceMpOption } from "../staged-movements-mp";
+import { SortiePanelMp } from "../sortie-panel-mp";
+import { type ArticleMpOption, type LotBalanceMpOption } from "../types-saisie-mp";
 import { chargerLotsSortieMpAction } from "../actions-lecture";
 
 export function SortieMpClient({

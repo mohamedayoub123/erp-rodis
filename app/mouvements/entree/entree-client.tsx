@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { EntreePanel, type ArticleOption, type LotOption } from "../staged-movements";
+import { EntreePanel } from "../entree-panel";
+import { type ArticleOption, type LotOption } from "../types-saisie";
 
 export function EntreeClient({
   articles,

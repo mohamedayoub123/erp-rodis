@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { SortiePanel, type LotOption } from "../staged-movements";
+import { SortiePanel } from "../sortie-panel";
+import { type LotOption } from "../types-saisie";
 
 export function SortieClient({
   lots,
