@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { SortiePanelMp, type ArticleMpOption, type LotBalanceMpOption } from "../staged-movements-mp";
-import { chargerLotsSortieMpAction } from "../actions";
+import { chargerLotsSortieMpAction } from "../actions-lecture";
 
 export function SortieMpClient({
   articles,

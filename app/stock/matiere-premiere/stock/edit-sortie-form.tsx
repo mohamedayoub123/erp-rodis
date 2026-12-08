@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { updateLotFromSortieMpDetailAction } from "@/app/mouvements/matiere-premiere/actions";
+import { updateLotFromSortieMpDetailAction } from "@/app/mouvements/matiere-premiere/actions-correction";
 
 // Meme formulaire qu'avant, mais soumis via startTransition + try/catch
 // (comme CodeCell) au lieu d'un <form action={...}> natif - une erreur

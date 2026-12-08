@@ -8,17 +8,14 @@ import { DeleteIconButton } from "@/app/_components/delete-icon-button";
 import { SubmitButton } from "@/app/_components/submit-button";
 import { SearchableFilterInput } from "@/app/_components/searchable-filter-input";
 import { formatDate, formatDateTime } from "@/lib/format-date";
-import {
-  deleteLotFromEntreeMpDetailAction,
-  deleteLotFromSortieMpDetailAction,
-} from "@/app/mouvements/matiere-premiere/actions";
+import { deleteLotFromEntreeMpDetailAction, deleteLotFromSortieMpDetailAction } from "@/app/mouvements/matiere-premiere/actions-correction";
 import {
   buildEntreeMpRows,
   buildSortieMpRows,
   fetchWebMouvementMpSourceRows,
 } from "@/app/mouvements/matiere-premiere/shared";
 import { encodeDossierId } from "../commande/dossier-id";
-import { updateLotPrixAction } from "../commande/actions";
+import { updateLotPrixAction } from "../commande/actions-modification";
 import { DEVISE_OPTIONS } from "@/lib/devise-options";
 import { convertirEnFcfa } from "@/lib/prix-devise";
 import { lireDimensionsLotsDesArticles, volumesParCleLot } from "@/lib/dimensions-lot-mp";

@@ -11,12 +11,9 @@ import { DateJmaFormField } from "@/app/_components/date-jma-input";
 import { DeviseTauxFormField } from "@/app/_components/devise-taux-input";
 import { formatDate } from "@/lib/format-date";
 import { decodeDossierId } from "../dossier-id";
-import {
-  createReceptionMpAction,
-  deleteBcLigneFromDossierAction,
-  deleteImportEvenementAction,
-  updateImportEvenementAction,
-} from "../actions";
+import { createReceptionMpAction } from "../actions-reception";
+import { deleteBcLigneFromDossierAction, deleteImportEvenementAction } from "../actions-suppression";
+import { updateImportEvenementAction } from "../actions-modification";
 import { statutBcBadgeClass, type StatutBc } from "../../bc/constants";
 import { convertirEnFcfa } from "@/lib/prix-devise";
 import { conditionnementMpDisponible, contenanceMpDisponible, formaterContenance, uniteContenance } from "@/lib/contenance-mp";

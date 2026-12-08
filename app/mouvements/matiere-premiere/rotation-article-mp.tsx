@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { lireRotationArticleMpAction } from "./actions";
+import { lireRotationArticleMpAction } from "./actions-lecture";
 import type { NiveauRotationMp, RotationArticleMp } from "@/lib/rotation-mp-article";
 
 type Resultat = { articleId: number; version: number; rotation: RotationArticleMp | null; message: string | null };

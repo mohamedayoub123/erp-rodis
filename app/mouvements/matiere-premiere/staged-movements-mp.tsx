@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { createEntreeMpBatchAction, createSortieMpBatchAction } from "./actions";
+import { createEntreeMpBatchAction } from "./actions-entree";
+import { createSortieMpBatchAction } from "./actions-sortie";
 import { DateJmaInput } from "@/app/_components/date-jma-input";
 import { formatDate } from "@/lib/format-date";
 import { useComboboxNav } from "@/app/_components/use-combobox-nav";

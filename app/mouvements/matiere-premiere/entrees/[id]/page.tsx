@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { canDeletePageUser, canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
-import { deleteLotFromEntreeMpDetailAction } from "@/app/mouvements/matiere-premiere/actions";
+import { deleteLotFromEntreeMpDetailAction } from "@/app/mouvements/matiere-premiere/actions-correction";
 import {
   buildEntreeMpRows,
   fetchWebMouvementMpSourceRows,

@@ -13,7 +13,8 @@ import { formatDate } from "@/lib/format-date";
 import { DateJmaFormField } from "@/app/_components/date-jma-input";
 import { matchesArticleSearch } from "@/lib/article-search";
 import { encodeDossierId } from "./dossier-id";
-import { deleteDossierImportsAction, updateDossierMpStatutAction } from "./actions";
+import { deleteDossierImportsAction } from "./actions-suppression";
+import { updateDossierMpStatutAction } from "./actions-modification";
 import { STATUT_DOSSIER_MP_OPTIONS, statutDossierMpBadgeClass } from "./constants";
 import {
   CLE_PAGE_SUIVI_CONTENEURS,

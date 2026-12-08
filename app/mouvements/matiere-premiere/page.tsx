@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { canDeletePageUser, getCurrentStockUser } from "@/lib/stock-auth";
-import { deleteMouvementMpGroupAction } from "./actions";
+import { deleteMouvementMpGroupAction } from "./actions-correction";
 import {
   buildEntreeMpRows,
   buildSortieMpRows,

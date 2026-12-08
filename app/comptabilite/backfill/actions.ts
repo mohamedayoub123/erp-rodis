@@ -5,7 +5,7 @@ import { supabaseServer } from "@/lib/supabase-server";
 import { canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
 import { recalculerEcritureFabricationVrac } from "@/lib/ecriture-fabrication-vrac";
 import { recalculerEcritureEntreeProduction } from "@/app/mouvements/produit-fini/entree-production/actions";
-import { recalculerEcritureAchatMp } from "@/app/stock/matiere-premiere/commande/actions";
+import { recalculerEcritureAchatMp } from "@/app/stock/matiere-premiere/commande/ecriture-achat";
 import { creerEcritureVente } from "@/lib/ecriture-vente";
 
 const CONCURRENCE = 5;

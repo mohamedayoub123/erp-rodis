@@ -10,7 +10,7 @@ import { SearchableFilterInput } from "@/app/_components/searchable-filter-input
 import { DeviseTauxFormField } from "@/app/_components/devise-taux-input";
 import { formatDate } from "@/lib/format-date";
 import { matchesArticleSearch } from "@/lib/article-search";
-import { updateLotPrixAction } from "../actions";
+import { updateLotPrixAction } from "../actions-modification";
 import { lireArticlesMp } from "../../lectures";
 
 type LotRow = {

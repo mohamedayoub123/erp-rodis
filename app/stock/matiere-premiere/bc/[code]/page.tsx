@@ -21,7 +21,8 @@ import {
 // stock : suppression et correction (date, dossier) passent par les actions
 // de Import MP, qui retirent / corrigent aussi le lot en stock - donc elles
 // fonctionnent aussi depuis cette page BC.
-import { deleteImportEvenementAction, updateImportEvenementAction } from "../../commande/actions";
+import { deleteImportEvenementAction } from "../../commande/actions-suppression";
+import { updateImportEvenementAction } from "../../commande/actions-modification";
 import { computeStatutBc, statutBcBadgeClass } from "../constants";
 import { AddArticleForm } from "./add-article-form";
 import { lireNomsArticlesMp } from "../../lectures";
