@@ -2,7 +2,7 @@
 
 import ExcelJS from "exceljs";
 import { formatDate } from "@/lib/format-date";
-import type { DossierGroup } from "./page";
+import type { DossierGroup } from "./donnees";
 import { ALL_BORDERS } from "@/lib/bordures-excel";
 
 // exceljs (pas le xlsx deja dans le projet, dont l'edition gratuite n'ecrit

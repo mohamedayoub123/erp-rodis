@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { unstable_noStore as noStore } from "next/cache";
-import { supabaseServer } from "@/lib/supabase-server";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { normalizeMachineName as normalize } from "@/lib/machine-match";
 import { todayIso } from "@/lib/dates";
+import { daysBetweenInclusive, fetchAllMachines, fetchLignesInRange, fetchRapportsMachine, fetchArticleTypes } from "./donnees";
 
 // Capacite usine = pour chaque JOUR du periode choisie, combien de machines
 // ont tourne ce jour-la sur les N qui existent (ex: aujourd'hui 4 machines
@@ -22,129 +22,6 @@ import { todayIso } from "@/lib/dates";
 //   - autres types (Conditionnement...) : la chaine de la ligne de
 //     programme (programme_lignes.chaine) rapprochee du nom de la machine
 //     (ex: machine "chaine 1" <-> programme_lignes.chaine "CHAINE 1").
-type MachineRow = { id: number; nom: string; zone: string | null; type: string | null };
-
-type LigneActive = {
-  id: number;
-  zone: string;
-  chaine: string;
-  produit: string | null;
-  date_jour: string;
-  article_id: number | null;
-};
-
-type RapportMachineRow = { programme_ligne_id: number; machine: string | null };
-
-type ArticleTypeRow = { id: number; type_article: string | null };
-
-const MAX_RANGE_DAYS = 366;
-
-function daysBetweenInclusive(startIso: string, endIso: string): string[] {
-  const days: string[] = [];
-  const cursor = new Date(`${startIso}T00:00:00`);
-  const last = new Date(`${endIso}T00:00:00`);
-  let guard = 0;
-  while (cursor <= last && guard <= MAX_RANGE_DAYS) {
-    days.push(cursor.toISOString().slice(0, 10));
-    cursor.setDate(cursor.getDate() + 1);
-    guard += 1;
-  }
-  return days;
-}
-
-async function fetchAllMachines(): Promise<MachineRow[]> {
-  const rows: MachineRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("machines")
-      .select("id, nom, zone, type")
-      .range(from, from + pageSize - 1);
-
-    if (error) break;
-
-    const chunk = (data ?? []) as MachineRow[];
-    rows.push(...chunk);
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return rows;
-}
-
-async function fetchLignesInRange(dateDebut: string, dateFin: string): Promise<LigneActive[]> {
-  const rows: LigneActive[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("programme_lignes")
-      .select("id, zone, chaine, produit, date_jour, article_id")
-      .gte("date_jour", dateDebut)
-      .lte("date_jour", dateFin)
-      .eq("exclu_rapports", false)
-      .range(from, from + pageSize - 1);
-
-    if (error) break;
-
-    const chunk = (data ?? []) as LigneActive[];
-    rows.push(...chunk);
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return rows;
-}
-
-async function fetchArticleTypes(articleIds: number[]): Promise<Map<number, string | null>> {
-  const map = new Map<number, string | null>();
-  if (articleIds.length === 0) return map;
-
-  const { data, error } = await supabaseServer
-    .from("articles")
-    .select("id, type_article")
-    .in("id", articleIds);
-
-  if (error) return map;
-
-  for (const row of (data ?? []) as ArticleTypeRow[]) {
-    map.set(row.id, row.type_article);
-  }
-
-  return map;
-}
-
-async function fetchRapportsMachine(ligneIds: number[]): Promise<RapportMachineRow[]> {
-  if (ligneIds.length === 0) return [];
-
-  const rows: RapportMachineRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("production_rapports")
-      .select("programme_ligne_id, machine")
-      .in("programme_ligne_id", ligneIds)
-      .not("machine", "is", null)
-      .range(from, from + pageSize - 1);
-
-    if (error) break;
-
-    const chunk = (data ?? []) as RapportMachineRow[];
-    rows.push(...chunk);
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return rows;
-}
 
 function formatDateFr(iso: string) {
   const [year, month, day] = iso.split("-");

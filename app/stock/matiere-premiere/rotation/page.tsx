@@ -1,5 +1,4 @@
 import { unstable_noStore as noStore } from "next/cache";
-import { supabaseServer } from "@/lib/supabase-server";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { ExportExcelButton } from "@/app/_components/export-excel-button";
@@ -13,45 +12,7 @@ import {
   SEUIL_ROTATION_MOYENNE,
 } from "@/lib/rotation-mp-article";
 import { formaterNombre } from "@/lib/formats";
-import { lireArticlesMp } from "../lectures";
-import { fonctionAbsente } from "@/lib/fonction-absente";
-
-type ArticleMpRow = {
-  id: number;
-  nom_article: string;
-  categorie: string | null;
-  unite: string | null;
-  // Gamme de l'article (champ Gamme des Articles Matiere Premiere), distincte de la gamme statistique
-  gamme: string | null;
-  gamme_statistique: string | null;
-};
-
-type AgregatMp = {
-  article_id: number;
-  stock: number;
-  stock_avant_12_mois: number;
-  consommation_12_mois: number;
-  consommation_1_mois: number;
-};
-
-type NiveauRotation = "FORTE" | "MOYENNE" | "FAIBLE" | "DORMANT";
-
-type RotationRow = {
-  article_id: number;
-  nom_article: string;
-  categorie: string | null;
-  gamme: string | null;
-  gamme_statistique: string | null;
-  unite: string | null;
-  stock_actuel: number;
-  stock_avant_12_mois: number;
-  stock_moyen: number;
-  consommation_12_mois: number;
-  consommation_par_mois: number;
-  rotation: number | null;
-  jours_couverture: number | null;
-  niveau: NiveauRotation | null;
-};
+import { type NiveauRotation, fetchAllArticlesMp, fetchAgregatsMouvements, type RotationRow } from "./donnees";
 
 // Classification par la rotation par an (seuils dans lib/rotation-mp-article.ts, les memes que la carte Entree / Sortie MP) :
 // Forte = 2 ou plus ; Moyenne = de 1 a moins de 2 ; Faible = de 0,5 a moins de 1 ; Dormant = moins de 0,5 (0 compris).
@@ -87,52 +48,6 @@ function niveauBadgeClasses(niveau: NiveauRotation) {
     case "DORMANT":
       return "bg-slate-200 text-slate-800";
   }
-}
-
-const fetchAllArticlesMp = () => lireArticlesMp<ArticleMpRow>("id, nom_article, categorie, unite, gamme, gamme_statistique", "id");
-
-// Les 4 sommes par article (stock, stock d'il y a 12 mois, sorties 12 mois,
-// sorties 1 mois) sont calculees directement par la base (voir
-// scripts/sql/create_rotation_stock_mp_agregats.sql) : avant, la page
-// telechargeait les ~62 000 mouvements de matiere premiere, 1000 a la fois,
-// pour les additionner ici (~20 s).
-//
-// Seul le Depot E compte (demande explicite) : la fonction a 3 parametres (add_depot_rotation_stock_mp_agregats.sql) limite les
-// 4 sommes aux mouvements de ce depot. Tant que ce SQL n'est pas lance, on retombe sur la version a 2 parametres (tous les
-// depots) et la page le signale (depotEPret = false).
-const DEPOT_ROTATION = "Depot E";
-
-async function fetchAgregatsMouvements(debut12MoisIso: string, debut1MoisIso: string) {
-  // 2e essai apres une courte pause si la base, tres sollicitee, depasse son
-  // delai maximum (la requete suivante passe en general sans probleme).
-  async function avecReessai(appel: () => PromiseLike<{ data: unknown; error: { code?: string; message: string } | null }>) {
-    let resultat = await appel();
-    if (resultat.error && !fonctionAbsente(resultat.error)) {
-      await new Promise((resolve) => setTimeout(resolve, 600));
-      resultat = await appel();
-    }
-    return resultat;
-  }
-
-  const { data: depot, error: erreurDepot } = await supabaseServer.from("depots").select("id").eq("nom", DEPOT_ROTATION).maybeSingle();
-  if (erreurDepot) return { rows: [] as AgregatMp[], error: erreurDepot, depotEPret: false };
-  const depotId = (depot as { id: number } | null)?.id;
-  if (!depotId) return { rows: [] as AgregatMp[], error: { message: `Depot "${DEPOT_ROTATION}" introuvable.` }, depotEPret: false };
-
-  const duDepot = await avecReessai(() =>
-    supabaseServer.rpc("rotation_stock_mp_agregats", {
-      p_debut_12_mois: debut12MoisIso,
-      p_debut_1_mois: debut1MoisIso,
-      p_depot_id: depotId,
-    })
-  );
-  if (!duDepot.error) return { rows: (duDepot.data as AgregatMp[] | null) ?? [], error: null, depotEPret: true };
-  if (!fonctionAbsente(duDepot.error)) return { rows: [] as AgregatMp[], error: duDepot.error, depotEPret: false };
-
-  const tousDepots = await avecReessai(() =>
-    supabaseServer.rpc("rotation_stock_mp_agregats", { p_debut_12_mois: debut12MoisIso, p_debut_1_mois: debut1MoisIso })
-  );
-  return { rows: (tousDepots.data as AgregatMp[] | null) ?? [], error: tousDepots.error, depotEPret: false };
 }
 
 type SearchParams = Promise<{
