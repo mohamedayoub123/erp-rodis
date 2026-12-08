@@ -10,7 +10,8 @@ import { SimplePrintButton } from "@/app/_components/simple-print-button";
 import { formatDateTime, formaterJourLocal as formatDate } from "@/lib/format-date";
 import { fetchPdCodeByGroupeId, fetchPlCodeByGroupeId } from "@/lib/programme-numbering";
 import { lireCodeDocument } from "@/lib/document-numbers";
-import { FluxALaDemande } from "./flux-a-la-demande";
+import { FluxALaDemande } from "@/app/_components/flux-a-la-demande";
+import { chargerFluxPdAction } from "./actions";
 
 type HistoryRow = {
   id: number;
@@ -151,7 +152,7 @@ export default async function HistoriqueProgrammeDispatcherDetailPage({
           </div>
         </section>
 
-        {codes.length > 0 ? <FluxALaDemande groupeId={groupeIdNumber} nbCodes={codes.length} /> : null}
+        {codes.length > 0 ? <FluxALaDemande nbCodes={codes.length} chargerFlux={chargerFluxPdAction.bind(null, groupeIdNumber)} /> : null}
       </div>
     </main>
   );

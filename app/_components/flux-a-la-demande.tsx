@@ -2,22 +2,21 @@
 
 import { useState, useTransition } from "react";
 import { CodeFluxCard } from "@/app/_components/code-flux-card";
-import type { CodeFlux } from "@/lib/production-code-flux";
-import { chargerFluxPdAction } from "./actions";
+import type { ReponseFlux } from "@/lib/flux-des-codes";
 
-// Bloc "Flux - matiere premiere et produit fini par code" : replie par defaut, et son calcul (plusieurs secondes) ne se lance que
-// quand on le deplie pour la premiere fois - la page de la PD s'ouvre donc tout de suite.
-export function FluxALaDemande({ groupeId, nbCodes }: { groupeId: number; nbCodes: number }) {
-  const [flux, setFlux] = useState<CodeFlux[] | null>(null);
+// Bloc "Flux - matiere premiere et produit fini par code" (pages PL et PD) : replie par defaut, et son calcul (plusieurs secondes)
+// ne se lance que quand on le deplie pour la premiere fois - la page du programme s'ouvre donc tout de suite.
+export function FluxALaDemande({ nbCodes, chargerFlux }: { nbCodes: number; chargerFlux: () => Promise<ReponseFlux> }) {
+  const [resultat, setResultat] = useState<Extract<ReponseFlux, { ok: true }> | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [chargement, demarrer] = useTransition();
 
   function charger() {
-    if (flux !== null || chargement) return;
+    if (resultat !== null || chargement) return;
     setErreur(null);
     demarrer(async () => {
-      const reponse = await chargerFluxPdAction(groupeId);
-      if (reponse.ok) setFlux(reponse.flux);
+      const reponse = await chargerFlux();
+      if (reponse.ok) setResultat(reponse);
       else setErreur(reponse.message);
     });
   }
@@ -45,8 +44,14 @@ export function FluxALaDemande({ groupeId, nbCodes }: { groupeId: number; nbCode
             </button>
           </p>
         ) : null}
-        {flux !== null && flux.length === 0 ? <p className="text-sm text-slate-500">Aucun flux trouve pour ces codes.</p> : null}
-        {flux?.map((element) => (
+        {resultat !== null && resultat.flux.length === 0 ? <p className="text-sm text-slate-500">Aucun flux trouve pour ces codes.</p> : null}
+        {resultat !== null && resultat.nonCalcules > 0 ? (
+          <p className="text-xs text-slate-500">
+            Flux calcule pour les {nbCodes - resultat.nonCalcules} premiers codes sur {nbCodes}. Pour un autre code, ouvre le Rapport
+            &laquo;&nbsp;Flux par Code&nbsp;&raquo;.
+          </p>
+        ) : null}
+        {resultat?.flux.map((element) => (
           <CodeFluxCard key={element.code} flux={element} />
         ))}
       </div>
