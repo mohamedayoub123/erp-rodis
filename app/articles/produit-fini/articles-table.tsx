@@ -242,6 +242,7 @@ export function ArticlesProduitFiniTable({
   const [visibleCount, setVisibleCount] = useState(VISIBLE_STEP);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- nouveau filtre = on revient aux premieres lignes
     setVisibleCount(VISIBLE_STEP);
   }, [q, type, gamme]);
 

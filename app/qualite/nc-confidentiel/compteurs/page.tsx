@@ -88,7 +88,7 @@ export default async function NumeroCompteursPage({ searchParams }: { searchPara
               <h1 className="mt-2 text-3xl font-black tracking-tight text-slate-900">Compteurs de numero</h1>
               <p className="mt-2 text-sm text-slate-600">
                 Pour chaque Audit et Annee, tape le numero complet reellement utilise (ex: AI-1-2026-NC-033)
-                - le prochain numero (sequence+1) en est deduit tout seul. Le champ "numero" du tableau NC
+                - le prochain numero (sequence+1) en est deduit tout seul. Le champ &quot;numero&quot; du tableau NC
                 Confidentiel reste toujours saisi/corrige a la main comme avant, ceci est juste un repere.
               </p>
             </div>

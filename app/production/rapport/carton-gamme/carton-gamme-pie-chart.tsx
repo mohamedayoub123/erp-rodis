@@ -30,14 +30,14 @@ export function CartonGammePieChart({ slices }: { slices: Slice[] }) {
     return <p className="text-sm text-slate-500">Aucune donnee pour le moment.</p>;
   }
 
-  let cumulativeAngle = 0;
-  const arcs = slices.map((slice) => {
+  // Chaque part commence la ou la precedente finit.
+  const arcs: (Slice & { fraction: number; startAngle: number; endAngle: number })[] = [];
+  for (const slice of slices) {
     const fraction = slice.value / total;
-    const startAngle = cumulativeAngle;
-    const endAngle = cumulativeAngle + fraction * 360;
-    cumulativeAngle = endAngle;
-    return { ...slice, fraction, startAngle, endAngle };
-  });
+    const startAngle = arcs.length > 0 ? arcs[arcs.length - 1].endAngle : 0;
+    const endAngle = startAngle + fraction * 360;
+    arcs.push({ ...slice, fraction, startAngle, endAngle });
+  }
 
   return (
     <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-center">

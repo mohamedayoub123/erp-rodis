@@ -191,7 +191,7 @@ export function buildDispatcherDraftRows(
     // si chaque chaine prise individuellement aurait suffi pour son propre
     // lot (ex: 1500 + 1500 avec un max de 3000 -> 1 seul code, pas 2).
     if (totalVrac <= maxVal) {
-      let batchIndex = 0;
+      const batchIndex = 0;
       for (const entry of entries) {
         const vrac = entry.row.vrac_a_fabriquer;
         if (!vrac || vrac <= 0) {

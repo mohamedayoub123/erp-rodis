@@ -22,6 +22,7 @@ export function CodeCell({
   // Programme par ligne + Refresh), la case n'affichait jamais la mise a
   // jour tant que la page n'etait pas rechargee completement (F5).
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reprend la valeur fraiche envoyee par le serveur
     setSavedValue(initialValue);
   }, [initialValue]);
   const [errorMessage, setErrorMessage] = useState("");

@@ -88,6 +88,11 @@ export function ProduitDimensionsForm({
     );
   }
 
+  return <DimensionsSaisie type={type} articleId={articleId} dimensions={dimensions} />;
+}
+
+// La saisie est a part : ses champs memorises n'existent que pour qui peut modifier.
+function DimensionsSaisie({ type, articleId, dimensions }: { type: "mp" | "pf"; articleId: number; dimensions: Dimensions }) {
   const [longueur, setLongueur] = useState(dimensions.longueur);
   const [largeur, setLargeur] = useState(dimensions.largeur);
   const [hauteur, setHauteur] = useState(dimensions.hauteur);

@@ -19,6 +19,7 @@ export function ZoomControl() {
   useEffect(() => {
     const stored = Number(window.localStorage.getItem(STORAGE_KEY) || "100");
     const value = ZOOM_LEVELS.includes(stored) ? stored : 100;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- le choix memorise dans le navigateur ne se lit qu'apres le premier affichage
     setZoom(value);
     applyZoom(value);
   }, []);

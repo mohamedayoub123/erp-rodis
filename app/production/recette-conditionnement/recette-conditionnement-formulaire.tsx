@@ -103,6 +103,7 @@ export function RecetteConditionnementFormulaire({
   // contenance-piece de l'article PF tant que l'utilisateur n'a pas modifie
   // la quantite a la main (quantiteAuto passe alors a false pour la ligne).
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- les quantites automatiques suivent le nombre de cartons et l'article
     setLignes((current) =>
       current.map((ligne) => {
         if (!ligne.autoKind || !ligne.quantiteAuto) return ligne;

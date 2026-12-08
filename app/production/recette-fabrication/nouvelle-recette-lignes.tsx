@@ -38,6 +38,7 @@ export function NouvelleRecetteLignes({
   useEffect(() => {
     const total = Number(quantiteTotale);
     if (!total || Number.isNaN(total)) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- les % suivent le total
     setLignes((current) =>
       current.map((ligne) => {
         const q = Number(ligne.quantite);

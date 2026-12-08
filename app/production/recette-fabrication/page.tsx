@@ -142,6 +142,7 @@ export default async function RecetteFabricationListPage({ searchParams }: { sea
               Filtrer
             </button>
             {q ? (
+              // eslint-disable-next-line @next/next/no-html-link-for-pages -- rechargement complet voulu : il vide la case de recherche
               <a
                 href="/production/recette-fabrication"
                 className="rounded-2xl border border-slate-200 px-5 py-3 text-center text-sm font-semibold text-slate-700"

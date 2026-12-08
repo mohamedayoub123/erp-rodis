@@ -23,6 +23,7 @@ export function LabCodeCell({
   const [inputValue, setInputValue] = useState("");
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reprend la valeur fraiche envoyee par le serveur
     setSavedValue(initialValue);
   }, [initialValue]);
   const [errorMessage, setErrorMessage] = useState("");

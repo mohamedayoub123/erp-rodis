@@ -703,6 +703,7 @@ export function AuditTable({
                 </td>
               </tr>
             ) : (
+              // eslint-disable-next-line react-hooks/refs -- la saisie est gardee dans une ref pour ne pas redessiner tout le tableau a chaque frappe
               rowKeys.map((key) => {
                 const row = rowsRef.current[key];
                 return (

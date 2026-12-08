@@ -40,6 +40,7 @@ export function TransferArticlePicker({
 
   useEffect(() => {
     if (!articleId || !depotSourceId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- sans article ou sans depot, la liste des lots est videe
       setLots(null);
       return;
     }

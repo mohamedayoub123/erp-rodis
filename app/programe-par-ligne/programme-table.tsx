@@ -1337,6 +1337,7 @@ export function ProgrammeLigneTable({
           </tr>
         </thead>
         <tbody key={resetKey}>
+          {/* eslint-disable-next-line react-hooks/refs -- la saisie est gardee dans une ref pour ne pas redessiner toute la grille a chaque frappe */}
           {zoneGroups.map((group, groupIndex) => (
             <Fragment key={`group-${groupIndex}`}>
               {groupIndex > 0 ? (
