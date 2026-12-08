@@ -4,6 +4,8 @@ import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { fetchAllProgrammeLignes, type ProgrammeLigneRow } from "../data";
 import { formatQty } from "../calcul";
+import { lireLignesTerminees } from "../dashboard/lignes-terminees";
+import { TamponTermine } from "./tampon-termine";
 import { MOIS_NOMS as MOIS_LABELS } from "@/lib/mois";
 
 const JOURS_LABELS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
@@ -62,7 +64,10 @@ export default async function PlanningCalendrierPage({
   const params = await searchParams;
   const { year, month } = parseMonthParam(params.month);
 
-  const { rows: lignes } = await fetchAllProgrammeLignes({ activeOnly: true, confirmedOnly: true });
+  const [{ rows: lignes }, terminees] = await Promise.all([
+    fetchAllProgrammeLignes({ activeOnly: true, confirmedOnly: true }),
+    lireLignesTerminees(),
+  ]);
 
   const byDate = new Map<string, ProgrammeLigneRow[]>();
   for (const ligne of lignes) {
@@ -96,6 +101,11 @@ export default async function PlanningCalendrierPage({
               <p className="mt-2 text-sm text-slate-600">
                 Ce qui est programme, jour par jour, chaine par chaine.
               </p>
+              {terminees === null ? (
+                <p className="mt-2 text-sm font-semibold text-amber-700">
+                  Les tampons &laquo;&nbsp;Terminé&nbsp;&raquo; ne peuvent pas etre affiches pour le moment. Actualise la page.
+                </p>
+              ) : null}
             </div>
 
             <div className="flex items-center gap-3">
@@ -175,8 +185,10 @@ export default async function PlanningCalendrierPage({
                                 {dayLignes.map((ligne) => (
                                   <p
                                     key={ligne.id}
-                                    className="rounded-lg bg-sky-50 px-1.5 py-1 text-[11px] leading-tight text-sky-900"
-                                    title={`${ligne.zone} / ${ligne.chaine} - ${ligne.produit || "-"}`}
+                                    className={`relative overflow-hidden rounded-lg bg-sky-50 px-1.5 py-1 text-[11px] leading-tight text-sky-900 ${
+                                      terminees?.has(ligne.id) ? "min-h-9" : ""
+                                    }`}
+                                    title={`${ligne.zone} / ${ligne.chaine} - ${ligne.produit || "-"}${terminees?.has(ligne.id) ? " - Terminé" : ""}`}
                                   >
                                     <span className="font-semibold">{ligne.chaine}</span> :{" "}
                                     {ligne.produit || "-"}
@@ -191,6 +203,11 @@ export default async function PlanningCalendrierPage({
                                         {" "}
                                         / {formatQty(ligne.vrac_a_fabriquer).toLocaleString("fr-FR")} vrac
                                       </>
+                                    ) : null}
+                                    {terminees?.has(ligne.id) ? (
+                                      <span className="absolute inset-0 flex items-center justify-end pr-1">
+                                        <TamponTermine className="bg-white/40 px-1 text-[10px] tracking-[0.08em]" />
+                                      </span>
                                     ) : null}
                                   </p>
                                 ))}

@@ -4,6 +4,8 @@ import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { buildPdLabelByCode, fetchAllProgrammeLignes } from "../../data";
 import { formatQty, pdLabelsForNumeroLot } from "../../calcul";
+import { lireLignesTerminees } from "../../dashboard/lignes-terminees";
+import { TamponTermine } from "../tampon-termine";
 
 function formatDateLong(value: string) {
   const date = new Date(`${value}T00:00:00`);
@@ -25,9 +27,10 @@ export default async function CalendrierJourPage({
     notFound();
   }
 
-  const [{ rows: lignes }, pdLabelByCode] = await Promise.all([
+  const [{ rows: lignes }, pdLabelByCode, terminees] = await Promise.all([
     fetchAllProgrammeLignes({ activeOnly: true, confirmedOnly: true }),
     buildPdLabelByCode(),
+    lireLignesTerminees(),
   ]);
   const dayLignes = lignes.filter(
     (ligne) => !ligne.programme_termine && String(ligne.date_jour).slice(0, 10) === date
@@ -102,10 +105,10 @@ export default async function CalendrierJourPage({
                         {ligne.qt_carton !== null ? formatQty(ligne.qt_carton) : "-"}
                       </td>
                       <td className="px-4 py-3">
-                        {ligne.programme_termine ? (
-                          <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">
-                            Termine
-                          </span>
+                        {terminees === null ? (
+                          <span className="text-slate-400">-</span>
+                        ) : terminees.has(ligne.id) ? (
+                          <TamponTermine />
                         ) : (
                           <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">
                             En cours
