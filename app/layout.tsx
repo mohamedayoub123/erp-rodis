@@ -1,6 +1,7 @@
 ﻿import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { cookies } from "next/headers";
+import { Suspense } from "react";
 import {
   changePasswordAction,
   loginSiteAction,
@@ -10,9 +11,12 @@ import {
   getCurrentStockUser,
   getPageViewMap,
   getUserPermissions,
+  isAdminUser,
   wasSessionClosedElsewhere,
 } from "@/lib/stock-auth";
+import { peutDemanderAutorisation } from "@/lib/autorisations-regles";
 import { GlobalNav } from "./_components/global-nav";
+import { PanneauAutorisations } from "./_components/panneau-autorisations";
 import { RouteAccessGate } from "./_components/route-access-gate";
 import { ServiceWorkerRegister } from "./_components/service-worker-register";
 import { SessionWatcher } from "./_components/session-watcher";
@@ -147,6 +151,9 @@ export default async function RootLayout({
     );
   }
 
+  // Panneau "Demander l'autorisation" : les admins repondent, les comptes concernes demandent (lib/autorisations-regles.ts)
+  const roleAutorisation = isAdminUser(currentUser) ? "decideur" : peutDemanderAutorisation(currentUser) ? "demandeur" : null;
+
   return (
     <html
       lang="fr"
@@ -155,6 +162,11 @@ export default async function RootLayout({
       <body className="min-h-full bg-[#f7f3ea] pb-24 text-slate-900 md:pb-0">
         <ServiceWorkerRegister />
         <SessionWatcher />
+        {roleAutorisation ? (
+          <Suspense fallback={null}>
+            <PanneauAutorisations role={roleAutorisation} />
+          </Suspense>
+        ) : null}
         <div className="min-h-full">
           {/* La barre utilisateur est dans l'en-tete, sur la meme ligne que le logo et "ERP Rodis" (a droite) */}
           <GlobalNav

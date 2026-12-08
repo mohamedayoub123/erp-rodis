@@ -9,17 +9,20 @@ export function ModeSaisieSwitch({
   code,
   actuel,
   modes,
+  peutDemander = false,
 }: {
   ligneId: number;
   code: string;
   actuel: "simple" | "par_ligne";
   modes: ModesSaisieConditionnement;
+  // Compte qui peut demander une autorisation : l'autre onglet reste cliquable pour pouvoir la demander
+  peutDemander?: boolean;
 }) {
   const parametreCode = `?code=${encodeURIComponent(code)}`;
   const base = `/production/suivi-production/conditionnement/${ligneId}`;
 
-  const simpleBloque = modes.parLigne;
-  const parLigneBloque = modes.simple || modes.colonneAbsente;
+  const simpleBloque = modes.parLigne && !peutDemander;
+  const parLigneBloque = (modes.simple && !peutDemander) || modes.colonneAbsente;
 
   const raisonSimple = simpleBloque ? "Deja saisi en Entree par ligne" : null;
   const raisonParLigne = modes.colonneAbsente

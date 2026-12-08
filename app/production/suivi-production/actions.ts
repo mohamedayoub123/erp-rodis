@@ -8,6 +8,8 @@ import { MAX_CARTONS_FICHE_PLUS, MAX_FICHES_PLUS_PAR_CODE, sansLimiteFichePlus }
 import { estValideurTestLabo } from "@/lib/valideurs-test-labo";
 import { verifierNomsConditionnement } from "@/lib/noms-conditionnement";
 import { logAudit } from "@/lib/audit-log";
+import { controleSaisie, type ControleSaisie } from "@/lib/autorisations";
+import { typeBlocageConditionnement } from "@/lib/autorisations-regles";
 import { zoneChaineDeLaFiche } from "@/lib/zone-chaine-fiche";
 import {
   cleChoix,
@@ -346,7 +348,14 @@ async function messageSiHorsSpecSansDerogation(
 // ou "A detruire" ne peut jamais etre conditionne tel quel. Une fiche
 // manuelle (pas de vrai Programme source) n'a pas de Fabrication a attendre.
 export async function messageSiConditionnementInvalide(ligneId: number, code: string): Promise<string | null> {
-  if (!code) return null;
+  return (await lireBlocagesConditionnement(ligneId, code))[0] ?? null;
+}
+
+// TOUTES les raisons qui bloquent le Conditionnement de ce code, la plus importante en premier : une demande d'autorisation les
+// montre toutes a l'admin (autoriser la premiere ne doit pas en faire passer une autre en silence).
+export async function lireBlocagesConditionnement(ligneId: number, code: string): Promise<string[]> {
+  if (!code) return [];
+  const blocages: string[] = [];
 
   // Les 3 requetes ne dependent que de (ligneId, code), jamais l'une du
   // resultat de l'autre - lancees en parallele au lieu d'enchainer 3
@@ -373,9 +382,9 @@ export async function messageSiConditionnementInvalide(ligneId: number, code: st
     if (choix.length > 0) {
       const bloques = await codesVracBloquesParQualite(choix.map((c) => c.codeVrac));
       if (bloques.length > 0) {
-        return `Le code vrac ${bloques.join(", ")} est marque "A detruire" au Test labo - il ne peut pas etre conditionne.`;
+        return [`Le code vrac ${bloques.join(", ")} est marque "A detruire" au Test labo - il ne peut pas etre conditionne.`];
       }
-      return null;
+      return [];
     }
     // Ligne d'un programme sans code vrac choisi : le choix vient avant la premiere saisie (une ligne deja commencee garde son code)
     if (vientDunProgramme) {
@@ -387,7 +396,7 @@ export async function messageSiConditionnementInvalide(ligneId: number, code: st
         .limit(1);
       if (cartonsErreur) throw new Error(cartonsErreur.message);
       if ((cartonsExistants ?? []).length === 0) {
-        return "Choisis d'abord le code vrac (colonne N Lot du Conditionnement, bouton Choisir le code vrac dans le Dashboard) avant de saisir le Conditionnement.";
+        blocages.push("Choisis d'abord le code vrac (colonne N Lot du Conditionnement, bouton Choisir le code vrac dans le Dashboard) avant de saisir le Conditionnement.");
       }
     }
   }
@@ -396,15 +405,15 @@ export async function messageSiConditionnementInvalide(ligneId: number, code: st
   const dispositionQualite = (rapportResult.data as { disposition_qualite: string | null } | null)
     ?.disposition_qualite;
   if (dispositionQualite === "a_detruire") {
-    return 'Ce vrac est marque "A detruire" au Test labo - il ne peut pas etre conditionne.';
+    blocages.push('Ce vrac est marque "A detruire" au Test labo - il ne peut pas etre conditionne.');
   }
 
-  if (!vientDunProgramme) return null;
+  if (!vientDunProgramme) return blocages;
   // Pas de Fabrication sur CETTE ligne, mais le vrac du code est au Depot B (fabrique sur une autre ligne...) : le Conditionnement ne s'arrete pas
   if (!fabricationFaite && !(await codeAVracAuDepotB(ligneId, code))) {
-    return "La Fabrication doit etre faite (vrac produit) avant de pouvoir saisir le Conditionnement pour ce code.";
+    blocages.push("La Fabrication doit etre faite (vrac produit) avant de pouvoir saisir le Conditionnement pour ce code.");
   }
-  return null;
+  return blocages;
 }
 
 // Le code a-t-il du vrac au Depot B (fabrique ou a recuperer) pour le produit de la ligne ? (lecture en erreur = non)
@@ -809,11 +818,14 @@ export async function saveConditionnementRapportAction(formData: FormData) {
     // Chef de zone / chef de ligne : seulement des noms de la liste (Production > Noms Conditionnement), quand elle n'est pas vide
     await verifierNomsConditionnement(formData);
 
-    const erreurConditionnement = await messageSiConditionnementInvalide(ligneId, code);
-    if (erreurConditionnement) {
-      redirect(
-        `/production/suivi-production/conditionnement/${ligneId}?code=${encodeURIComponent(code)}${suiteModifier}&erreur=${encodeURIComponent(erreurConditionnement)}`
-      );
+    // Blocages : refus comme avant ; un compte qui peut demander une autorisation passe si l'admin a dit oui (lib/autorisations.ts)
+    const urlSaisie = `/production/suivi-production/conditionnement/${ligneId}?code=${encodeURIComponent(code)}${suiteModifier}`;
+    const controle = controleSaisie(
+      { utilisateur: currentUser, etape: "conditionnement", code, ligneId, titre: "Conditionnement", unite: "cartons", url: urlSaisie },
+      (message) => redirect(`${urlSaisie}&erreur=${encodeURIComponent(message)}`)
+    );
+    for (const message of await lireBlocagesConditionnement(ligneId, code)) {
+      controle.bloquer(typeBlocageConditionnement(message), message);
     }
 
     // Un code deja saisi en "Entree par ligne" ne peut plus recevoir d'Entree simple : les cartons
@@ -822,11 +834,7 @@ export async function saveConditionnementRapportAction(formData: FormData) {
       fetchModesSaisieConditionnement(ligneId, code),
       fetchInfosArticleLigne(ligneId),
     ]);
-    if (modesSaisie.parLigne) {
-      redirect(
-        `/production/suivi-production/conditionnement/${ligneId}?code=${encodeURIComponent(code)}${suiteModifier}&erreur=${encodeURIComponent(MESSAGE_DEJA_PAR_LIGNE)}`
-      );
-    }
+    if (modesSaisie.parLigne) controle.bloquer("double_saisie", MESSAGE_DEJA_PAR_LIGNE);
 
     const qtFabriquer = parseOptionalNumber(formData, "qt_fabriquer");
   const dateFabricationConditionnement = parseOptionalText(formData, "date_fabrication_conditionnement");
@@ -846,8 +854,7 @@ export async function saveConditionnementRapportAction(formData: FormData) {
   // fournee du meme code (cas reel AA4238V, 3 fournees sur 3 chaines,
   // seule la derniere survivait).
   //
-  // upsertRapport et la verification anti-doublon (dernierEntreeQuantiteIdentique)
-  // ne dependent pas l'une de l'autre - lancees en parallele. NB: le
+  // NB: le
   // Conditionnement se saisit en realite comme un AJOUT (chaque fournee
   // produite depuis la derniere saisie), pas un total cumule - confirme par
   // le cas WA1219 (240 puis 42 etaient 2 vraies fournees distinctes, 282 au
@@ -863,12 +870,8 @@ export async function saveConditionnementRapportAction(formData: FormData) {
   // TOUTES les fournees deja saisies pour cette ligne des qu'on changeait la
   // chaine pour la fournee suivante (cas reel : chaine 7 -> 2 -> 3, les 3
   // fournees affichaient "chaine 3" a la fin).
-  const [{ data: ligneChaineData }, , dejaCompteIdentique, fourneeExistanteResult] = await Promise.all([
+  const [{ data: ligneChaineData }, dejaCompteIdentique, fourneeExistanteResult] = await Promise.all([
     supabaseServer.from("programme_lignes").select("chaine, zone").eq("id", ligneId).maybeSingle(),
-    upsertRapport(ligneId, code, {
-      date_fabrication_conditionnement: dateFabricationConditionnement,
-      date_peremption: datePeremption,
-    }),
     qtFabriquer && qtFabriquer > 0
       ? dernierEntreeQuantiteIdentique("production_carton_entries", ligneId, code, qtFabriquer)
       : Promise.resolve(false),
@@ -944,12 +947,14 @@ export async function saveConditionnementRapportAction(formData: FormData) {
   const controleVrac = modeModification ? cartonsEnPlus > 0 : !!qtFabriquer && qtFabriquer > 0 && !dejaCompteIdentique;
   if (!modeCorrection && controleVrac) {
     const erreurVrac = await messageSiVracInsuffisant(ligneId, code, cartonsEnPlus);
-    if (erreurVrac) {
-      redirect(
-        `/production/suivi-production/conditionnement/${ligneId}?code=${encodeURIComponent(code)}${suiteModifier}&erreur=${encodeURIComponent(erreurVrac)}`
-      );
-    }
+    if (erreurVrac) controle.bloquer("vrac", erreurVrac);
   }
+  // Rien n'est ecrit avant ce point : une saisie refusee ne laisse rien derriere elle
+  await controle.verifier(modeCorrection ? null : cartonsEnPlus);
+  await upsertRapport(ligneId, code, {
+    date_fabrication_conditionnement: dateFabricationConditionnement,
+    date_peremption: datePeremption,
+  });
 
   const cartonInsert =
     (modeCorrection || modeModification) && fourneeId
@@ -1010,6 +1015,7 @@ export async function saveConditionnementRapportAction(formData: FormData) {
       await rouvrirEmballageSiTermine(ligneId, code, currentUser);
     }
 
+    await controle.consommer();
     revalidateRapportPages();
     redirect("/production/suivi/dashboard");
   } catch (error) {
@@ -1048,9 +1054,12 @@ export async function saveConditionnementParLigneAction(formData: FormData) {
     // Chef de zone / chef de ligne : seulement des noms de la liste (Production > Noms Conditionnement), quand elle n'est pas vide
     await verifierNomsConditionnement(formData);
 
-    const erreurConditionnement = await messageSiConditionnementInvalide(ligneId, code);
-    if (erreurConditionnement) {
-      redirect(`${urlPage}&erreur=${encodeURIComponent(erreurConditionnement)}`);
+    const controle = controleSaisie(
+      { utilisateur: currentUser, etape: "conditionnement", code, ligneId, titre: "Conditionnement (entree par ligne)", unite: "cartons", url: urlPage },
+      (message) => redirect(`${urlPage}&erreur=${encodeURIComponent(message)}`)
+    );
+    for (const message of await lireBlocagesConditionnement(ligneId, code)) {
+      controle.bloquer(typeBlocageConditionnement(message), message);
     }
 
     const [modesSaisie, infosArticle] = await Promise.all([
@@ -1063,9 +1072,7 @@ export async function saveConditionnementParLigneAction(formData: FormData) {
         "Entree par ligne pas encore activee : le SQL add_conditionnement_par_ligne.sql doit d'abord etre execute dans Supabase."
       );
     }
-    if (modesSaisie.simple) {
-      throw new Error(MESSAGE_DEJA_SIMPLE);
-    }
+    if (modesSaisie.simple) controle.bloquer("double_saisie", MESSAGE_DEJA_SIMPLE);
     if (!piecesParCarton) {
       throw new Error(
         "Le nombre de pieces par carton de cet article est inconnu (fiche Article Produit Fini) - impossible de calculer les cartons."
@@ -1092,9 +1099,8 @@ export async function saveConditionnementParLigneAction(formData: FormData) {
 
     // Vrac des codes choisis : surplus limite a 15 cartons au-dela du vrac fabrique, sinon la saisie est refusee (voir l'Entree simple)
     const erreurVrac = await messageSiVracInsuffisant(ligneId, code, qtFabriquer);
-    if (erreurVrac) {
-      redirect(`${urlPage}&erreur=${encodeURIComponent(erreurVrac)}`);
-    }
+    if (erreurVrac) controle.bloquer("vrac", erreurVrac);
+    await controle.verifier(qtFabriquer);
 
     const dechetVrac = parseOptionalNumber(formData, "dechet_vrac");
     if (dechetVrac !== null && dechetVrac < 0) {
@@ -1174,6 +1180,7 @@ export async function saveConditionnementParLigneAction(formData: FormData) {
     await consommerCartonProportionnel(ligneId, code, qtFabriquer, currentUser);
     await rouvrirEmballageSiTermine(ligneId, code, currentUser);
 
+    await controle.consommer();
     revalidateRapportPages();
     redirect("/production/suivi/dashboard");
   } catch (error) {
@@ -1375,12 +1382,13 @@ export async function saveFabricationRapportAction(formData: FormData) {
       throw new Error("Ligne invalide.");
     }
 
+    const urlSaisie = `/production/suivi-production/fabrication/${ligneId}?code=${encodeURIComponent(code)}`;
+    const controle = controleSaisie(
+      { utilisateur: currentUser, etape: "fabrication", code, ligneId, titre: "Fabrication", unite: "kg", url: urlSaisie },
+      (message) => redirect(`${urlSaisie}&erreur=${encodeURIComponent(message)}`)
+    );
     const erreurTestLabo = await messageSiTestLaboInvalide(ligneId, code);
-    if (erreurTestLabo) {
-      redirect(
-        `/production/suivi-production/fabrication/${ligneId}?code=${encodeURIComponent(code)}&erreur=${encodeURIComponent(erreurTestLabo)}`
-      );
-    }
+    if (erreurTestLabo) controle.bloquer("test_labo", erreurTestLabo);
 
     const vracFabrique = parseOptionalNumber(formData, "vrac_fabrique");
     const dateFabricationConditionnement = parseOptionalText(formData, "date_fabrication_conditionnement");
@@ -1484,12 +1492,16 @@ export async function saveFabricationRapportAction(formData: FormData) {
       } else {
         const disponible = Math.round((lotSource.solde + dejaPris) * 1000) / 1000;
         if (demande.quantite > disponible + 1e-6) {
-          throw new Error(
+          controle.bloquer(
+            "stock_vrac_recupere",
             `Stock insuffisant pour le lot ${lotSource.numeroLot} : disponible ${disponible} kg, demande ${demande.quantite} kg.`
           );
         }
       }
     }
+
+    // Rien n'est ecrit avant ce point
+    await controle.verifier(arrondi3((vracFabrique ?? 0) + demandees.reduce((somme, demande) => somme + demande.quantite, 0)));
 
     // Article vrac de cette ligne + Depot B - necessaires des que du vrac
     // est mis de cote (qt_a_recuperer) ou recupere (qt_vrac_recupere), pour
@@ -1775,6 +1787,7 @@ export async function saveFabricationRapportAction(formData: FormData) {
       revalidatePath("/depots");
     }
 
+    await controle.consommer();
     revalidateRapportPages();
   } catch (error) {
     if (error && typeof error === "object" && "digest" in error && String(error.digest).startsWith("NEXT_REDIRECT")) {
@@ -1936,11 +1949,21 @@ export async function ajouterAjustementMpTestLaboAction(formData: FormData) {
   const messageStockNegatif = await trouverMessageStockNegatif([
     { articleType: "MP", articleId, numeroLot, quantite, depotId },
   ]);
-  if (messageStockNegatif) {
-    redirect(
-      `/production/suivi-production/fabrication/${ligneId}/test-labo?code=${encodeURIComponent(code)}&erreur=${encodeURIComponent(messageStockNegatif)}`
-    );
-  }
+  const urlTestLabo = `/production/suivi-production/fabrication/${ligneId}/test-labo?code=${encodeURIComponent(code)}`;
+  const controle = controleSaisie(
+    {
+      utilisateur: currentUser,
+      etape: "ajustement_mp",
+      code,
+      ligneId,
+      precision: `${articleId}|${numeroLot.toUpperCase()}`,
+      titre: `Ajustement matiere premiere (Test labo, lot ${numeroLot})`,
+      url: urlTestLabo,
+    },
+    (message) => redirect(`${urlTestLabo}&erreur=${encodeURIComponent(message)}`)
+  );
+  if (messageStockNegatif) controle.bloquer("stock_mp", messageStockNegatif);
+  await controle.verifier(quantite);
 
   const { error } = await supabaseServer.from("lots_stock_matiere_premiere").insert({
     article_id: articleId,
@@ -1958,6 +1981,7 @@ export async function ajouterAjustementMpTestLaboAction(formData: FormData) {
     throw new Error(error.message);
   }
 
+  await controle.consommer();
   revalidatePath(`/production/suivi-production/fabrication/${ligneId}/test-labo`);
   revalidatePath("/stock/matiere-premiere/stock-actuel");
   revalidatePath("/produit");
@@ -2008,10 +2032,25 @@ export async function saveEmballageRapportAction(formData: FormData) {
 
     // On n'emballe pas plus de cartons que le Conditionnement (le tirage) n'en a fabriques, a 5 cartons pres (lib/emballage-vs-conditionnement.ts) :
     // refus AVANT d'ecrire quoi que ce soit. Une simple correction (meme nombre de cartons) n'ajoute rien, donc pas de controle.
+    const controle = controleSaisie(
+      {
+        utilisateur: currentUser,
+        etape: "emballage",
+        code,
+        ligneId,
+        titre: "Emballage",
+        unite: "cartons",
+        url: `/production/suivi-production/emballage/${ligneId}?code=${encodeURIComponent(code)}`,
+      },
+      (message) => {
+        throw new Error(message);
+      }
+    );
     if (!modeCorrection && quantite && quantite > 0) {
       const refusEmballage = await messageSiEmballageDepasseConditionnement({ ligneId, code, articleId: null, cartonsAjoutes: quantite });
-      if (refusEmballage) throw new Error(refusEmballage);
+      if (refusEmballage) controle.bloquer("emballage", refusEmballage);
     }
+    await controle.verifier(quantite);
 
     // date_emballage/date_peremption restent sur production_rapports
     // (proprietes du lot/code) - tout le reste (chef/machine/operateur/
@@ -2123,6 +2162,7 @@ export async function saveEmballageRapportAction(formData: FormData) {
       }
     }
 
+    await controle.consommer();
     revalidateRapportPages();
     redirect("/production/suivi/dashboard");
   } catch (error) {
@@ -2370,15 +2410,22 @@ async function createManualEntryLigne(
 // normal de "Entrer"). Redirige vers la MEME page "nouveau" avec &erreur=,
 // lue et affichee par cette page.
 export async function createManualConditionnementEntryAction(formData: FormData) {
+  let controle: ControleSaisie | null = null;
   try {
     // Controles AVANT la creation de la ligne (sinon une ligne vide resterait apres le refus).
     // Le N de lot doit etre un lot qui a du stock de vrac au Depot B pour ce produit (pour tout le monde, admins compris).
-    const refusLot = await messageSiLotPasAuDepotB(
-      Number(formData.get("article_id") || "0") || null,
-      String(formData.get("numero_lot") || "")
-    );
-    if (refusLot) throw new Error(refusLot);
-    await verifierLimitesFichePlus(formData, "Conditionnement", "qt_fabriquer");
+    const articleId = Number(formData.get("article_id") || "0") || null;
+    const lot = String(formData.get("numero_lot") || "").trim();
+    controle = await controleFichePlus("Conditionnement", lot);
+    const refusLot = await messageSiLotPasAuDepotB(articleId, lot);
+    if (refusLot) {
+      // Produit ou lot pas rempli : c'est un oubli, pas un blocage a autoriser
+      if (!articleId || !lot) throw new Error(refusLot);
+      controle.bloquer("lot_depot_b", refusLot);
+    }
+    const refusLimite = await messageLimiteFichePlus(formData, "Conditionnement", "qt_fabriquer");
+    if (refusLimite) controle.bloquer("vrac", refusLimite);
+    await controle.verifier(nombreSaisi(formData, "qt_fabriquer"));
     await verifierNomsConditionnement(formData);
     const { id, numeroLot } = await createManualEntryLigne(
       formData,
@@ -2390,6 +2437,7 @@ export async function createManualConditionnementEntryAction(formData: FormData)
     return await saveConditionnementRapportAction(formData);
   } catch (error) {
     if (estRedirectionNext(error)) {
+      if (!error.digest.includes("erreur=")) await controle?.consommer();
       await noterFichePlus(formData, "Conditionnement", "qt_fabriquer", error);
       throw error;
     }
@@ -2399,9 +2447,12 @@ export async function createManualConditionnementEntryAction(formData: FormData)
 }
 
 export async function createManualEmballageEntryAction(formData: FormData) {
+  let controle: ControleSaisie | null = null;
   try {
     // Controle AVANT la creation de la ligne (sinon une ligne vide resterait apres le refus).
-    await verifierLimitesFichePlus(formData, "Emballage", "quantite");
+    controle = await controleFichePlus("Emballage", String(formData.get("numero_lot") || "").trim());
+    const refusLimite = await messageLimiteFichePlus(formData, "Emballage", "quantite");
+    if (refusLimite) controle.bloquer("limite_fiche", refusLimite);
     // Emballage <= Conditionnement + 5 cartons : controle ici aussi, AVANT la creation de la ligne (sinon une ligne vide resterait apres le refus)
     const refusEmballage = await messageSiEmballageDepasseConditionnement({
       ligneId: null,
@@ -2409,7 +2460,8 @@ export async function createManualEmballageEntryAction(formData: FormData) {
       articleId: Number(formData.get("article_id") || "0") || null,
       cartonsAjoutes: nombreSaisi(formData, "quantite"),
     });
-    if (refusEmballage) throw new Error(refusEmballage);
+    if (refusEmballage) controle.bloquer("emballage", refusEmballage);
+    await controle.verifier(nombreSaisi(formData, "quantite"));
     const { id, numeroLot } = await createManualEntryLigne(
       formData,
       "productionSuiviProductionEmballage",
@@ -2420,6 +2472,7 @@ export async function createManualEmballageEntryAction(formData: FormData) {
     return await saveEmballageRapportAction(formData);
   } catch (error) {
     if (estRedirectionNext(error)) {
+      if (!error.digest.includes("erreur=")) await controle?.consommer();
       await noterFichePlus(formData, "Emballage", "quantite", error);
       throw error;
     }
@@ -2443,36 +2496,47 @@ function nombreSaisi(formData: FormData, champ: string) {
   return Number(String(formData.get(champ) || "0").replace(",", "."));
 }
 
+async function controleFichePlus(etape: EtapeFichePlus, code: string) {
+  return controleSaisie(
+    {
+      utilisateur: await getCurrentStockUser(),
+      etape: etape.toLowerCase(),
+      code,
+      titre: `${etape} (fiche +)`,
+      unite: "cartons",
+      url: `/production/suivi-production/${etape.toLowerCase()}/nouveau`,
+    },
+    (message) => {
+      throw new Error(message);
+    }
+  );
+}
+
 // "+" Conditionnement / Emballage : au plus MAX_CARTONS_FICHE_PLUS cartons par fiche et MAX_FICHES_PLUS_PAR_CODE fiches "+" pour un
 // meme code (comptees dans le journal d'audit, module "Fiche + <etape>" - voir noterFichePlus). Seul un admin peut depasser.
-async function verifierLimitesFichePlus(formData: FormData, etape: EtapeFichePlus, champCartons: string) {
+async function messageLimiteFichePlus(formData: FormData, etape: EtapeFichePlus, champCartons: string): Promise<string | null> {
   const utilisateur = await getCurrentStockUser();
-  if (isAdminUser(utilisateur)) return;
+  if (isAdminUser(utilisateur)) return null;
 
   const cartons = nombreSaisi(formData, champCartons);
 
   // Utilisateur sans maximum (lib/limites-saisie-production.ts) : ni limite de cartons ni limite de fiches, mais au Conditionnement le vrac du
   // code doit pouvoir faire les cartons saisis, sinon la saisie est refusee.
   if (sansLimiteFichePlus(utilisateur)) {
-    if (etape === "Conditionnement") {
-      const message = await messageSiVracInsuffisantFichePlus(
-        Number(formData.get("article_id") || "0") || null,
-        String(formData.get("numero_lot") || "").trim(),
-        cartons
-      );
-      if (message) throw new Error(message);
-    }
-    return;
-  }
-
-  if (cartons > MAX_CARTONS_FICHE_PLUS) {
-    throw new Error(
-      `Maximum ${MAX_CARTONS_FICHE_PLUS} cartons par fiche ${etape} avec le bouton + (tu as saisi ${cartons}). Au-dela, seul Mayoub peut enregistrer.`
+    if (etape !== "Conditionnement") return null;
+    return messageSiVracInsuffisantFichePlus(
+      Number(formData.get("article_id") || "0") || null,
+      String(formData.get("numero_lot") || "").trim(),
+      cartons
     );
   }
 
+  if (cartons > MAX_CARTONS_FICHE_PLUS) {
+    return `Maximum ${MAX_CARTONS_FICHE_PLUS} cartons par fiche ${etape} avec le bouton + (tu as saisi ${cartons}). Au-dela, seul Mayoub peut enregistrer.`;
+  }
+
   const code = String(formData.get("numero_lot") || "").trim();
-  if (!code) return;
+  if (!code) return null;
   const { count } = await supabaseServer
     .from("audit_log")
     .select("id", { count: "exact", head: true })
@@ -2480,11 +2544,12 @@ async function verifierLimitesFichePlus(formData: FormData, etape: EtapeFichePlu
     .eq("action", "creation")
     .eq("cible", code);
   if ((count ?? 0) >= MAX_FICHES_PLUS_PAR_CODE) {
-    throw new Error(
+    return (
       `Le code ${code} a deja ${count} fiches ${etape} faites avec le bouton + : maximum ${MAX_FICHES_PLUS_PAR_CODE} fois pour un meme code. ` +
-        "Au-dela, seul Mayoub peut en ajouter."
+      "Au-dela, seul Mayoub peut en ajouter."
     );
   }
+  return null;
 }
 
 // Enregistre l'usage du "+" (pour le comptage par code) une fois la fiche reellement enregistree : la Server Action se termine

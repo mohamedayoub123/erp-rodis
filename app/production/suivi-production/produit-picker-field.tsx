@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useRestaurationBrouillon } from "@/app/_components/brouillon-formulaire";
 
 // Meme motif que ProduitCell (Programme par ligne) : texte libre qui se
 // filtre au fur et a mesure sur la liste complete des articles,
@@ -35,6 +36,22 @@ export function ProduitPickerField({
   const [dropdownRect, setDropdownRect] = useState<{ top: number; left: number; width: number } | null>(null);
   const [rawHighlightedIndex, setRawHighlightedIndex] = useState(-1);
   const inputRef = useRef<HTMLInputElement>(null);
+  const racine = useRef<HTMLDivElement>(null);
+
+  // Brouillon du formulaire (fiche "+" apres un refus) : le produit deja choisi est remis
+  useRestaurationBrouillon(racine, (nomChamp, valeurs) => {
+    if (nomChamp === hiddenName) {
+      const id = Number(valeurs[0]) || null;
+      setArticleId(id);
+      onSelect?.(id);
+      return true;
+    }
+    if (nomChamp === textName) {
+      setValue(valeurs[0] ?? "");
+      return true;
+    }
+    return false;
+  });
 
   // Liste vide tant que rien n'est tape - ne propose pas d'articles au
   // hasard juste en cliquant dans le champ, seulement une fois qu'on
@@ -111,8 +128,8 @@ export function ProduitPickerField({
   }, [showDropdown]);
 
   return (
-    <div className="relative">
-      <input type="hidden" name={hiddenName} value={articleId ?? ""} />
+    <div ref={racine} className="relative">
+      <input type="hidden" name={hiddenName} value={articleId ?? ""} data-brouillon="" />
       <input
         ref={inputRef}
         type="text"

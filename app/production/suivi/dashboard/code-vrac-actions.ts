@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { supabaseServer } from "@/lib/supabase-server";
 import { canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
 import { logAudit } from "@/lib/audit-log";
+import { chercherAutorisation, consommerAutorisations } from "@/lib/autorisations";
+import { AIDE_AUTORISATION, peutDemanderAutorisation } from "@/lib/autorisations-regles";
 import { planifierSynchroVrac } from "@/lib/vrac-stock-depot-b";
 import {
   QUANTITE_VRAC_IGNOREE,
@@ -16,6 +18,18 @@ import {
 type Reponse = { ok: true; message: string } | { ok: false; message: string };
 
 const PAGE_CONDITIONNEMENT = "productionSuiviProductionConditionnement";
+
+// Code autorise par l'admin alors qu'il n'est pas dans la liste : aucun vrac connu pour lui
+const CODE_HORS_LISTE: CodeVracDisponible = {
+  code: "",
+  disponible: 0,
+  fabrique: 0,
+  derniereDate: null,
+  clos: false,
+  perteLe: null,
+  testLaboFait: false,
+  recupereKg: 0,
+};
 
 export type ListeCodesVrac =
   | { ok: true; codes: CodeVracDisponible[]; vracNom: string | null; kgParCarton: number }
@@ -70,12 +84,29 @@ export async function ajouterCodeVracConditionnementAction(ligneId: number, code
     if (!prets.ok) return { ok: false, message: prets.message };
 
     // Le code doit EXISTER parmi les codes prets : un code tape a la main qui n'existe pas (ou pas encore pret) est refuse
-    const candidat = prets.codes.find((c) => c.code.toLowerCase() === codeSaisi.toLowerCase());
+    let candidat = prets.codes.find((c) => c.code.toLowerCase() === codeSaisi.toLowerCase());
+    // Code hors liste : refuse, sauf autorisation de l'admin (comptes qui peuvent la demander, lib/autorisations.ts)
+    let autorisationId: number | null = null;
     if (!candidat) {
-      return {
-        ok: false,
-        message: `Le code ${codeSaisi} n'est pas dans la liste des codes prets${prets.vracNom ? ` de ${prets.vracNom}` : ""} (du vrac encore disponible au Depot B, pas "A detruire"). Choisis un code de la liste.`,
-      };
+      const message = `Le code ${codeSaisi} n'est pas dans la liste des codes prets${prets.vracNom ? ` de ${prets.vracNom}` : ""} (du vrac encore disponible au Depot B, pas "A detruire"). Choisis un code de la liste.`;
+      if (!peutDemanderAutorisation(utilisateur)) return { ok: false, message };
+      const codeDemande = codeSaisi.toUpperCase();
+      const reponse = await chercherAutorisation(
+        {
+          utilisateur,
+          etape: "choix_code_vrac",
+          code: codeLigne,
+          ligneId,
+          precision: `${ligneId}|${codeDemande}`,
+          titre: `Choisir le code vrac ${codeDemande} (hors liste)`,
+          url: "/production/suivi/dashboard",
+        },
+        [{ type: "code_hors_liste", message }],
+        null
+      );
+      if (!reponse.autorise) return { ok: false, message: reponse.enregistre ? `${message}${AIDE_AUTORISATION}` : message };
+      autorisationId = reponse.id;
+      candidat = { ...CODE_HORS_LISTE, code: codeDemande };
     }
 
     const { data: existant, error: existantErreur } = await supabaseServer
@@ -96,6 +127,7 @@ export async function ajouterCodeVracConditionnementAction(ligneId: number, code
       created_by: utilisateur,
     });
     if (insertionErreur) return { ok: false, message: insertionErreur.message };
+    if (autorisationId) await consommerAutorisations([autorisationId]);
 
     await logAudit({
       utilisateur,

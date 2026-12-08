@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { ProduitPickerField } from "../../produit-picker-field";
+import { useRestaurationBrouillon } from "@/app/_components/brouillon-formulaire";
 import type { LotsVracDepotB } from "@/lib/lots-vrac-depot-b";
 
 type Etat =
@@ -17,12 +18,23 @@ const formater = (valeur: number) => valeur.toLocaleString("fr-FR", { maximumFra
 export function ProduitEtLotFields({
   articles,
   chargerLots,
+  lotHorsListe = false,
 }: {
   articles: { id: number; label: string }[];
   chargerLots: (articleId: number) => Promise<LotsVracDepotB>;
+  // Compte qui peut demander une autorisation : il peut taper un lot absent de la liste (le serveur refuse, puis propose la demande)
+  lotHorsListe?: boolean;
 }) {
   const [etat, setEtat] = useState<Etat>({ statut: "aucun" });
   const [lot, setLot] = useState("");
+  const [taper, setTaper] = useState(false);
+  const zoneLot = useRef<HTMLDivElement>(null);
+  useRestaurationBrouillon(zoneLot, (nomChamp, valeurs) => {
+    if (nomChamp === "lot_hors_liste") setTaper(valeurs[0] === "1");
+    else if (nomChamp === "numero_lot") setLot(valeurs[0] ?? "");
+    else return false;
+    return true;
+  });
   // une lecture plus ancienne qui finit apres un nouveau choix de produit est ignoree
   const numeroLecture = useRef(0);
 
@@ -67,8 +79,21 @@ export function ProduitEtLotFields({
         Produit
         <ProduitPickerField articles={articles} onSelect={(articleId) => surChoixProduit(articleId)} />
       </label>
-      <label className="grid gap-1 text-xs font-semibold text-slate-500">
-        N de lot (lots qui ont du stock au Depot B)
+      <div ref={zoneLot} className="grid content-start gap-1 text-xs font-semibold text-slate-500">
+        <span>{taper ? "N de lot (hors liste : il faudra une autorisation)" : "N de lot (lots qui ont du stock au Depot B)"}</span>
+        {/* garde par le brouillon (pas envoye au serveur) : le lot tape revient dans la bonne case */}
+        {lotHorsListe ? <input type="hidden" data-brouillon-nom="lot_hors_liste" value={taper ? "1" : ""} /> : null}
+        {taper ? (
+          <input
+            type="text"
+            name="numero_lot"
+            required
+            value={lot}
+            onChange={(event) => setLot(event.target.value.toUpperCase())}
+            autoComplete="off"
+            className="rounded-2xl border border-amber-300 bg-white px-4 py-3 text-sm font-normal text-slate-900 outline-none"
+          />
+        ) : (
         <select
           name="numero_lot"
           required
@@ -87,8 +112,21 @@ export function ProduitEtLotFields({
             </option>
           ))}
         </select>
+        )}
         <span className={`text-xs font-normal ${aideRouge ? "text-red-700" : "text-slate-500"}`}>{aide}</span>
-      </label>
+        {lotHorsListe ? (
+          <button
+            type="button"
+            onClick={() => {
+              setTaper((avant) => !avant);
+              setLot("");
+            }}
+            className="w-fit text-xs font-semibold text-amber-700 underline"
+          >
+            {taper ? "Revenir a la liste" : "Mon lot n'est pas dans la liste"}
+          </button>
+        ) : null}
+      </div>
     </>
   );
 }

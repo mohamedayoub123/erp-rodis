@@ -11,6 +11,8 @@ import { formatDateTime } from "@/lib/format-date";
 import { vracLabelFromName } from "@/lib/gamme-families";
 import { FabricationForm } from "./fabrication-form";
 import { messageSiTestLaboInvalide } from "../../actions";
+import { chercherAutorisation } from "@/lib/autorisations";
+import { peutDemanderAutorisation } from "@/lib/autorisations-regles";
 import { fetchVracDepotB } from "@/lib/vrac-depot-b";
 import { noteVracEnRecuperationFabrication } from "@/lib/vrac-a-recuperer";
 import { fetchMachinesByType } from "@/lib/machines-by-type";
@@ -127,7 +129,24 @@ export default async function RapportFabricationPage({
     notFound();
   }
 
-  const erreurTestLabo = await messageSiTestLaboInvalide(ligne.id, code);
+  let erreurTestLabo = await messageSiTestLaboInvalide(ligne.id, code);
+  // Compte qui peut demander une autorisation : la fiche s'ouvre sans Test labo quand l'admin a dit oui (lib/autorisations.ts)
+  const peutDemander = canWrite && peutDemanderAutorisation(currentStockUser);
+  if (peutDemander && erreurTestLabo) {
+    const reponse = await chercherAutorisation(
+      {
+        utilisateur: currentStockUser,
+        etape: "fabrication",
+        code,
+        ligneId: ligne.id,
+        titre: "Fabrication",
+        url: `/production/suivi-production/fabrication/${ligne.id}?code=${encodeURIComponent(code)}`,
+      },
+      [{ type: "test_labo", message: erreurTestLabo }],
+      null
+    );
+    if (reponse.autorise) erreurTestLabo = null;
+  }
 
   // Tous les lots de vrac deja au Depot B (credites via "Qt a recuperer" ou Test labo "A recuperer") : le "Code vrac recupere"
   // se choisit dans cette liste, un code qui n'existe pas n'est pas accepte.
@@ -228,6 +247,7 @@ export default async function RapportFabricationPage({
               ligneDateJour={ligne.date_jour}
               direct={direct}
               avisDirectInactif={!direct && isAdminUser(currentStockUser)}
+              brouillon={peutDemander ? { cle: `fabrication:${ligne.id}:${code}`, erreur } : null}
             />
           )}
         </section>

@@ -12,6 +12,8 @@ import { saveEmballageRapportAction } from "../../actions";
 import { DateJmaFormField } from "@/app/_components/date-jma-input";
 import { formatDateTime } from "@/lib/format-date";
 import { SubmitButton } from "@/app/_components/submit-button";
+import { BrouillonFormulaire } from "@/app/_components/brouillon-formulaire";
+import { peutDemanderAutorisation } from "@/lib/autorisations-regles";
 import { TimeTextInput } from "@/app/_components/time-text-input";
 import { MachineSelectField } from "../../machine-select-field";
 import { fetchMachinesByType } from "@/lib/machines-by-type";
@@ -164,6 +166,11 @@ export default async function RapportEmballagePage({
     currentStockUser
   );
 
+  // Brouillon seulement pour qui peut demander une autorisation
+  const cleBrouillon = peutDemanderAutorisation(currentStockUser)
+    ? `emballage:${ligne.id}:${code}:${derniereFournee?.id ?? "nouvelle"}`
+    : undefined;
+
   return (
     <main className="min-h-screen bg-[linear-gradient(180deg,#edf8ff_0%,#f8fcff_48%,#ffffff_100%)] px-4 py-6 text-slate-900 lg:px-8">
       <div className="mx-auto w-full space-y-6">
@@ -223,7 +230,9 @@ export default async function RapportEmballagePage({
             </p>
           ) : (
             <form action={saveEmballageRapportAction} className="grid gap-6">
-              {direct ? <FicheEnDirect {...direct} /> : null}
+              {/* Saisie refusee puis autorisee : ce qui etait rempli est remis */}
+              {cleBrouillon ? <BrouillonFormulaire cle={cleBrouillon} erreur={erreur} /> : null}
+              {direct ? <FicheEnDirect {...direct} cleBrouillon={cleBrouillon} /> : null}
               <FicheEnDirectInactif visible={!direct && isAdminUser(currentStockUser)} />
               <input type="hidden" name="ligne_id" value={ligne.id} />
               <input type="hidden" name="code" value={code} />

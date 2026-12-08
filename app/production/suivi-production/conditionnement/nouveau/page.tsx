@@ -13,6 +13,8 @@ import { ProduitEtLotFields } from "./produit-lot-fields";
 import { lireLotsDepotBAction } from "../lots-depot-b-action";
 import { SubmitButton } from "@/app/_components/submit-button";
 import { TimeTextInput } from "@/app/_components/time-text-input";
+import { BrouillonFormulaire } from "@/app/_components/brouillon-formulaire";
+import { peutDemanderAutorisation } from "@/lib/autorisations-regles";
 
 const ARRET_CAUSES = [
   { field: "arret_depot", label: "ARRET CAUSE DE DEPOT" },
@@ -118,6 +120,8 @@ export default async function NouvelleFicheConditionnementPage({
             </p>
           ) : (
             <form action={createManualConditionnementEntryAction} className="grid gap-6">
+              {/* Saisie refusee puis autorisee : ce qui etait rempli est remis */}
+              {peutDemanderAutorisation(currentStockUser) ? <BrouillonFormulaire cle="fiche-conditionnement" erreur={erreur} /> : null}
               <div>
                 <h2 className="mb-3 text-lg font-bold text-slate-900">Identification</h2>
                 <div className="grid gap-4 md:grid-cols-3">
@@ -142,6 +146,7 @@ export default async function NouvelleFicheConditionnementPage({
                   <ProduitEtLotFields
                     articles={articles.map((article) => ({ id: article.id, label: article.nom_article }))}
                     chargerLots={lireLotsDepotBAction}
+                    lotHorsListe={peutDemanderAutorisation(currentStockUser)}
                   />
                 </div>
               </div>

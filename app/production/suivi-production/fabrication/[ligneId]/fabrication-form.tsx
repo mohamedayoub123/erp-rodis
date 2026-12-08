@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 import { saveFabricationRapportAction } from "../../actions";
 import { DateJmaFormField, MOIS_OPTIONS } from "@/app/_components/date-jma-input";
-import { useRestaurationBrouillon } from "@/app/_components/brouillon-formulaire";
+import { BrouillonFormulaire, useRestaurationBrouillon } from "@/app/_components/brouillon-formulaire";
 import { FicheEnDirect } from "@/app/_components/fiche-en-direct";
 import { FicheEnDirectInactif } from "@/app/_components/fiche-en-direct-inactif";
 import { SubmitButton } from "@/app/_components/submit-button";
@@ -174,6 +174,7 @@ export function FabricationForm({
   ligneDateJour,
   direct = null,
   avisDirectInactif = false,
+  brouillon = null,
 }: {
   ligneId: number;
   code: string;
@@ -187,6 +188,8 @@ export function FabricationForm({
   direct?: { url: string; cle: string; salle: string; utilisateur: string } | null;
   // Vrai pour un admin quand le direct n'est pas actif : la fiche le dit en une phrase
   avisDirectInactif?: boolean;
+  // Compte qui peut demander une autorisation : la saisie refusee est remise
+  brouillon?: { cle: string; erreur?: string } | null;
 }) {
   const [cuvesPoids, setCuvesPoids] = useState({
     cuve_1_poids: rapport?.cuve_1_poids ?? "0",
@@ -212,7 +215,8 @@ export function FabricationForm({
 
   return (
     <form action={saveFabricationRapportAction} className="grid gap-6">
-      {direct ? <FicheEnDirect {...direct} /> : null}
+      {brouillon ? <BrouillonFormulaire cle={brouillon.cle} erreur={brouillon.erreur} /> : null}
+      {direct ? <FicheEnDirect {...direct} cleBrouillon={brouillon?.cle} /> : null}
       <FicheEnDirectInactif visible={avisDirectInactif} />
       <input type="hidden" name="ligne_id" value={ligneId} />
       <input type="hidden" name="code" value={code} />

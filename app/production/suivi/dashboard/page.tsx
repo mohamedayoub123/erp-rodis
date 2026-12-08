@@ -16,6 +16,7 @@ import {
   markVracTermineAction,
 } from "../actions";
 import { canDeletePageUser, canWritePageUser, getCurrentStockUser, getDashboardProductionUser, isAdminUser } from "@/lib/stock-auth";
+import { peutDemanderAutorisation } from "@/lib/autorisations-regles";
 import { cleChoix, lireTousLesChoix, type ChoixCodeVrac } from "@/lib/conditionnement-codes-vrac";
 import { planifierSynchroVrac } from "@/lib/vrac-stock-depot-b";
 import { LotCodeCell } from "./lot-code-cell";
@@ -219,6 +220,8 @@ export default async function PlanningDashboardPage({
   // utilisateurs voient le Dashboard exactement comme avant, ces 2 sections
   // en moins.
   const isAdmin = canEditLotCode;
+  // Compte qui peut demander une autorisation : les boutons bloques restent cliquables, le serveur refuse puis propose la demande
+  const peutDemander = peutDemanderAutorisation(currentUser);
   const canDeleteLigne = await canDeletePageUser(currentUser, "productionSuiviDashboard");
   // Ce que la personne voit du Dashboard (cases de l'ecran Admin > permissions de l'utilisateur) : colonnes, boutons, salles
   const dash = await getDashboardProductionUser(currentUser);
@@ -244,6 +247,7 @@ export default async function PlanningDashboardPage({
     if (choix.length === 0 && aDesCartons(ligne.id, code)) return renderLotCode(ligne.id, code);
     return (
       <CodeVracCell
+        peutDemander={peutDemander}
         ligneId={ligne.id}
         code={code}
         choix={choix.map((c) => ({ id: c.id, codeVrac: c.codeVrac, quantite: c.quantite }))}
@@ -1009,6 +1013,7 @@ export default async function PlanningDashboardPage({
                           {dash.finProgramme ? (
                             !isAdmin &&
                             !dash.finProgrammeSansLimite &&
+                            !peutDemander &&
                             !row.cartonPrevuIsNull &&
                             Math.abs(row.cartonRestant) > SEUIL_FIN_PROGRAMME_CARTONS ? (
                               <span

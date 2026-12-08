@@ -7,7 +7,9 @@ import { CLE_PAGE_NOMS_CONDITIONNEMENT, URL_PAGE_NOMS_CONDITIONNEMENT, lireNomsC
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { formatDate } from "@/app/production/suivi/data";
-import { saveConditionnementParLigneAction, messageSiConditionnementInvalide } from "../../../actions";
+import { saveConditionnementParLigneAction, lireBlocagesConditionnement } from "../../../actions";
+import { chercherAutorisation } from "@/lib/autorisations";
+import { peutDemanderAutorisation, typeBlocageConditionnement } from "@/lib/autorisations-regles";
 import { fetchConditionnementZoneChaineOptions } from "@/lib/machines-conditionnement";
 import { fetchInfosArticleLigne, fetchModesSaisieConditionnement } from "@/lib/conditionnement-modes";
 import { LigneZoneChaineEditor } from "../zone-chaine-editor";
@@ -128,13 +130,38 @@ export default async function ConditionnementParLignePage({
   }
   const equipe = equipeData as EquipeInfo | null;
 
-  const [erreurFabricationRequise, modesSaisie, infosArticle, avecVracEtCodePays] = await Promise.all([
-    messageSiConditionnementInvalide(ligne.id, code),
+  const [blocages, modesSaisie, infosArticle, avecVracEtCodePays] = await Promise.all([
+    lireBlocagesConditionnement(ligne.id, code),
     fetchModesSaisieConditionnement(ligne.id, code, ligne.numero_lot),
     fetchInfosArticleLigne(ligne.id),
     colonnesVracEtCodePaysPresentes(),
   ]);
   const { piecesParCarton } = infosArticle;
+  let erreurFabricationRequise: string | null = blocages[0] ?? null;
+  let dejaSimple = modesSaisie.simple;
+  // Compte qui peut demander une autorisation : la fiche bloquee s'ouvre quand l'admin a dit oui (lib/autorisations.ts)
+  const peutDemander = canWrite && peutDemanderAutorisation(currentStockUser);
+  if (peutDemander && !modesSaisie.colonneAbsente && (dejaSimple || erreurFabricationRequise)) {
+    const reponse = await chercherAutorisation(
+      {
+        utilisateur: currentStockUser,
+        etape: "conditionnement",
+        code,
+        ligneId: ligne.id,
+        titre: "Conditionnement (entree par ligne)",
+        url: `/production/suivi-production/conditionnement/${ligne.id}/par-ligne?code=${encodeURIComponent(code)}`,
+      },
+      [
+        ...blocages.map((message) => ({ type: typeBlocageConditionnement(message), message })),
+        ...(dejaSimple ? [{ type: "double_saisie", message: "Ce code est deja saisi en Entree simple." }] : []),
+      ],
+      null
+    );
+    if (reponse.autorise) {
+      erreurFabricationRequise = null;
+      dejaSimple = false;
+    }
+  }
   // Chaque Enregistrer est une NOUVELLE fournee : date de fabrication = aujourd'hui (jour, mois, annee
   // remplis automatiquement, modifiables).
 
@@ -177,7 +204,7 @@ export default async function ConditionnementParLignePage({
               </div>
               {canWrite ? (
                 <div className="mt-3">
-                  <ModeSaisieSwitch ligneId={ligne.id} code={code} actuel="par_ligne" modes={modesSaisie} />
+                  <ModeSaisieSwitch ligneId={ligne.id} code={code} actuel="par_ligne" modes={modesSaisie} peutDemander={peutDemander} />
                 </div>
               ) : null}
             </div>
@@ -206,7 +233,7 @@ export default async function ConditionnementParLignePage({
               scripts/sql/add_conditionnement_par_ligne.sql doit d&apos;abord etre execute dans Supabase (SQL
               Editor).
             </Message>
-          ) : modesSaisie.simple ? (
+          ) : dejaSimple ? (
             <Message>
               Ce code est deja saisi en Entree simple - l&apos;Entree par ligne n&apos;est plus possible pour ce
               code. Utilise &laquo; Entree simple &raquo; pour ajouter une fournee.

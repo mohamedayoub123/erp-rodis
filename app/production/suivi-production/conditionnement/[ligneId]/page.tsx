@@ -7,7 +7,10 @@ import { CLE_PAGE_NOMS_CONDITIONNEMENT, URL_PAGE_NOMS_CONDITIONNEMENT, lireNomsC
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { formatDate } from "../../../suivi/data";
-import { saveConditionnementRapportAction, messageSiConditionnementInvalide } from "../../actions";
+import { saveConditionnementRapportAction, lireBlocagesConditionnement } from "../../actions";
+import { chercherAutorisation } from "@/lib/autorisations";
+import { peutDemanderAutorisation, typeBlocageConditionnement } from "@/lib/autorisations-regles";
+import { BrouillonFormulaire } from "@/app/_components/brouillon-formulaire";
 import { fetchConditionnementZoneChaineOptions } from "@/lib/machines-conditionnement";
 import { fetchInfosArticleLigne, fetchModesSaisieConditionnement } from "@/lib/conditionnement-modes";
 import { AlerteSurplusVrac } from "../alerte-surplus-vrac";
@@ -185,11 +188,36 @@ export default async function RapportConditionnementPage({
     notFound();
   }
 
-  const [erreurFabricationRequise, modesSaisie, infosArticle] = await Promise.all([
-    messageSiConditionnementInvalide(ligne.id, code),
+  const [blocages, modesSaisie, infosArticle] = await Promise.all([
+    lireBlocagesConditionnement(ligne.id, code),
     fetchModesSaisieConditionnement(ligne.id, code, ligne.numero_lot),
     fetchInfosArticleLigne(ligne.id),
   ]);
+  let erreurFabricationRequise: string | null = blocages[0] ?? null;
+  let dejaParLigne = modesSaisie.parLigne;
+  // Compte qui peut demander une autorisation : la fiche bloquee s'ouvre quand l'admin a dit oui (lib/autorisations.ts)
+  const peutDemander = canWrite && peutDemanderAutorisation(currentStockUser);
+  if (peutDemander && (dejaParLigne || erreurFabricationRequise)) {
+    const reponse = await chercherAutorisation(
+      {
+        utilisateur: currentStockUser,
+        etape: "conditionnement",
+        code,
+        ligneId: ligne.id,
+        titre: "Conditionnement",
+        url: `/production/suivi-production/conditionnement/${ligne.id}?code=${encodeURIComponent(code)}`,
+      },
+      [
+        ...blocages.map((message) => ({ type: typeBlocageConditionnement(message), message })),
+        ...(dejaParLigne ? [{ type: "double_saisie", message: "Ce code est deja saisi en Entree par ligne." }] : []),
+      ],
+      null
+    );
+    if (reponse.autorise) {
+      erreurFabricationRequise = null;
+      dejaParLigne = false;
+    }
+  }
 
   // Date de fabrication : nouvelle fournee = aujourd'hui (jour, mois et annee remplis automatiquement,
   // modifiables) ; correction d'une fournee deja saisie = la date de CETTE fournee, pour ne jamais la
@@ -208,6 +236,8 @@ export default async function RapportConditionnementPage({
     `${code}|${modeNouvelle || !derniereFournee ? "nouvelle" : `fournee:${derniereFournee.id}`}|${cleZoneChaine(ligne.zone, ligne.chaine)}`,
     currentStockUser
   );
+
+  const cleBrouillon = `conditionnement-simple:${ligne.id}:${code}:${derniereFournee?.id ?? "nouvelle"}`;
 
   return (
     <main className="min-h-screen bg-[linear-gradient(180deg,#edf8ff_0%,#f8fcff_48%,#ffffff_100%)] px-4 py-6 text-slate-900 lg:px-8">
@@ -264,7 +294,7 @@ export default async function RapportConditionnementPage({
               ) : null}
               {canWrite ? (
                 <div className="mt-3">
-                  <ModeSaisieSwitch ligneId={ligne.id} code={code} actuel="simple" modes={modesSaisie} />
+                  <ModeSaisieSwitch ligneId={ligne.id} code={code} actuel="simple" modes={modesSaisie} peutDemander={peutDemander} />
                 </div>
               ) : null}
             </div>
@@ -287,7 +317,7 @@ export default async function RapportConditionnementPage({
             <p className="rounded-2xl bg-slate-100 px-4 py-3 text-sm font-medium text-slate-600">
               Lecture seule : saisie de rapport cachee pour cet utilisateur.
             </p>
-          ) : modesSaisie.parLigne ? (
+          ) : dejaParLigne ? (
             <p className="rounded-2xl bg-amber-50 px-4 py-4 text-sm font-medium text-amber-800">
               Ce code est deja saisi en Entree par ligne - l&apos;Entree simple n&apos;est plus possible pour ce
               code. Utilise &laquo; Entree par ligne &raquo; pour ajouter une fournee.
@@ -298,7 +328,9 @@ export default async function RapportConditionnementPage({
             </p>
           ) : (
             <form action={saveConditionnementRapportAction} className="grid gap-6">
-              {direct ? <FicheEnDirect {...direct} /> : null}
+              {/* Saisie refusee puis autorisee : ce qui etait rempli est remis */}
+              {peutDemander ? <BrouillonFormulaire cle={cleBrouillon} erreur={erreur} /> : null}
+              {direct ? <FicheEnDirect {...direct} cleBrouillon={peutDemander ? cleBrouillon : undefined} /> : null}
               <FicheEnDirectInactif visible={!direct && isAdminUser(currentStockUser)} />
               <input type="hidden" name="ligne_id" value={ligne.id} />
               <input type="hidden" name="code" value={code} />

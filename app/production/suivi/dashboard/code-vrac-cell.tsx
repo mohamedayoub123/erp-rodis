@@ -8,6 +8,7 @@ import {
   retirerCodeVracConditionnementAction,
 } from "./code-vrac-actions";
 import type { CodeVracDisponible } from "@/lib/conditionnement-codes-vrac";
+import { EVENEMENT_AUTORISATIONS } from "@/app/_components/panneau-autorisations";
 
 type Choix = { id: number; codeVrac: string; quantite: number };
 
@@ -31,11 +32,14 @@ export function CodeVracCell({
   code,
   choix,
   peutModifier,
+  peutDemander = false,
 }: {
   ligneId: number;
   code: string;
   choix: Choix[];
   peutModifier: boolean;
+  // Compte qui peut demander une autorisation : un code hors liste part quand meme au serveur, qui refuse ou laisse passer
+  peutDemander?: boolean;
 }) {
   const router = useRouter();
   const [ouvert, setOuvert] = useState(false);
@@ -80,13 +84,14 @@ export function CodeVracCell({
     if (!liste) return;
     const trouve = liste.find((c) => c.code.toLowerCase() === codeSaisi.toLowerCase());
     if (!codeSaisi) return setMessage("Choisis un code vrac.");
-    if (!trouve) return setMessage(`Le code ${codeSaisi} n'existe pas dans la liste. Choisis un code propose.`);
+    if (!trouve && !peutDemander) return setMessage(`Le code ${codeSaisi} n'existe pas dans la liste. Choisis un code propose.`);
     setMessage(null);
     demarrer(async () => {
       try {
-        const reponse = await ajouterCodeVracConditionnementAction(ligneId, code, trouve.code);
+        const reponse = await ajouterCodeVracConditionnementAction(ligneId, code, trouve?.code ?? codeSaisi);
         if (!reponse.ok) {
           setMessage(reponse.message);
+          if (peutDemander) window.dispatchEvent(new Event(EVENEMENT_AUTORISATIONS));
           return;
         }
         fermer();

@@ -10,6 +10,8 @@ import { createManualEmballageEntryAction } from "../../actions";
 import { ProduitPickerField } from "../../produit-picker-field";
 import { SubmitButton } from "@/app/_components/submit-button";
 import { TimeTextInput } from "@/app/_components/time-text-input";
+import { BrouillonFormulaire } from "@/app/_components/brouillon-formulaire";
+import { peutDemanderAutorisation } from "@/lib/autorisations-regles";
 import { MachineSelectField } from "../../machine-select-field";
 import { fetchMachinesByType } from "@/lib/machines-by-type";
 
@@ -104,6 +106,8 @@ export default async function NouvelleFicheEmballagePage({
             </p>
           ) : (
             <form action={createManualEmballageEntryAction} className="grid gap-6">
+              {/* Saisie refusee puis autorisee : ce qui etait rempli est remis */}
+              {peutDemanderAutorisation(currentStockUser) ? <BrouillonFormulaire cle="fiche-emballage" erreur={erreur} /> : null}
               <div>
                 <h2 className="mb-3 text-lg font-bold text-slate-900">Identification</h2>
                 <div className="grid gap-4 md:grid-cols-3">
