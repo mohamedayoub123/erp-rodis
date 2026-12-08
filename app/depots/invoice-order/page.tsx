@@ -57,10 +57,11 @@ type SearchParams = Promise<{
   numeroTo?: string;
   numeroTi?: string;
   remarque?: string;
+  creePar?: string;
   tout?: string;
 }>;
 
-// Meme filtres que la liste des Transfer Orders : De, Vers, Numero TO, Numero TI, Remarque.
+// Meme filtres que la liste des Transfer Orders : De, Vers, Numero TO, Numero TI, Remarque, Cree par.
 export default async function InvoiceOrderListPage({ searchParams }: { searchParams: SearchParams }) {
   noStore();
   const params = await searchParams;
@@ -69,6 +70,7 @@ export default async function InvoiceOrderListPage({ searchParams }: { searchPar
   const numeroToFilter = (params.numeroTo || "").trim().toLowerCase();
   const numeroTiFilter = (params.numeroTi || "").trim().toLowerCase();
   const remarqueFilter = (params.remarque || "").trim().toLowerCase();
+  const creeParFilter = params.creePar || "";
   const toutAfficher = params.tout === "1";
 
   const currentUser = await getCurrentStockUser();
@@ -96,10 +98,15 @@ export default async function InvoiceOrderListPage({ searchParams }: { searchPar
       if (numeroToFilter && !(toCodeById.get(row.transfer_order_id) || "").toLowerCase().includes(numeroToFilter)) return false;
       if (numeroTiFilter && !(codeById.get(row.id) || "").toLowerCase().includes(numeroTiFilter)) return false;
       if (remarqueFilter && !(row.remarque || "").toLowerCase().includes(remarqueFilter)) return false;
+      if (creeParFilter && row.cree_par !== creeParFilter) return false;
       return true;
     });
   const hasActiveFilter = Boolean(
-    depotSourceFilter || depotDestinationFilter || numeroToFilter || numeroTiFilter || remarqueFilter
+    depotSourceFilter || depotDestinationFilter || numeroToFilter || numeroTiFilter || remarqueFilter || creeParFilter
+  );
+  // Choix du filtre "Cree par" : les utilisateurs presents dans la liste
+  const utilisateurs = [...new Set(invoiceOrders.map((row) => row.cree_par).filter((nom): nom is string => Boolean(nom)))].sort((a, b) =>
+    a.localeCompare(b, "fr", { sensitivity: "base" })
   );
 
   const lignesAffichees = toutAfficher ? sorted : sorted.slice(0, LIMITE_LIGNES);
@@ -111,6 +118,7 @@ export default async function InvoiceOrderListPage({ searchParams }: { searchPar
     if (params.numeroTo) query.set("numeroTo", params.numeroTo);
     if (params.numeroTi) query.set("numeroTi", params.numeroTi);
     if (params.remarque) query.set("remarque", params.remarque);
+    if (params.creePar) query.set("creePar", params.creePar);
     query.set("tout", "1");
     return `/depots/invoice-order?${query.toString()}`;
   })();
@@ -139,7 +147,7 @@ export default async function InvoiceOrderListPage({ searchParams }: { searchPar
         </section>
 
         <section className="rounded-[1.75rem] border border-black/5 bg-white p-5 shadow-[0_18px_40px_rgba(15,23,42,0.06)]">
-          <form className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          <form className="grid gap-3 sm:grid-cols-3 [&_input]:min-w-0 [&_label]:min-w-0 [&_select]:min-w-0">
             <label className="grid gap-1 text-xs font-semibold text-slate-500">
               De
               <select
@@ -200,7 +208,22 @@ export default async function InvoiceOrderListPage({ searchParams }: { searchPar
                 className="rounded-2xl border border-slate-200 px-4 py-3 text-sm font-normal text-slate-900 outline-none"
               />
             </label>
-            <div className="flex items-end gap-3 sm:col-span-3 lg:col-span-5">
+            <label className="grid gap-1 text-xs font-semibold text-slate-500">
+              Cree par
+              <select
+                name="creePar"
+                defaultValue={creeParFilter}
+                className="rounded-2xl border border-slate-200 px-4 py-3 text-sm font-normal text-slate-900 outline-none"
+              >
+                <option value="">Tous</option>
+                {utilisateurs.map((nom) => (
+                  <option key={nom} value={nom}>
+                    {nom}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="flex items-end gap-3 sm:col-span-3">
               <button type="submit" className="rounded-2xl bg-slate-950 px-5 py-3 text-sm font-semibold text-white">
                 Filtrer
               </button>
