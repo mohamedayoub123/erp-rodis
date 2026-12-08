@@ -5,6 +5,7 @@ import { FiltrePd } from "../filtre-pd";
 import { enCoursSelonPd, type EnCoursParPd, type PdDuType } from "@/lib/programme-en-cours-par-pd";
 import { formaterNombre } from "@/lib/formats";
 import { arrondi2 } from "@/lib/arrondi";
+import { Carte } from "../carte-chiffre";
 
 // Tableau de la page Commandes par type : cartes de totaux + tableau (un article par ligne, un client par colonne). Une croix sur chaque client le
 // retire du tableau (utile pour ne garder que les commandes qui interessent) : les totaux, le stock apres commande en cours et le reste a fabriquer
@@ -33,16 +34,6 @@ const STATUTS: { cle: StatutCommande; libelle: string; classes: string }[] = [
   { cle: "BL_TRANSFORME", libelle: "BL transforme", classes: "bg-[#16a34a] text-white" },
   { cle: "STAND", libelle: "Stand", classes: "bg-[#f59e0b] text-slate-950" },
 ];
-
-function Carte({ titre, valeur, detail, classes }: { titre: string; valeur: string; detail?: string; classes: string }) {
-  return (
-    <div className={`rounded-2xl border-l-4 px-4 py-3 shadow-sm ${classes}`}>
-      <p className="text-[11px] font-semibold uppercase tracking-wide opacity-70">{titre}</p>
-      <p className="mt-1 text-2xl font-black">{valeur}</p>
-      {detail ? <p className="mt-0.5 text-xs font-medium opacity-70">{detail}</p> : null}
-    </div>
-  );
-}
 
 function quantiteClient(ligne: LigneTableau, client: string): number {
   const parStatut = ligne.parClient[client];

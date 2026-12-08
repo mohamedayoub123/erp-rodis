@@ -2,14 +2,13 @@ import { supabaseServer } from "@/lib/supabase-server";
 import { FAMILY_ORDER, fetchDynamicFamilies, resolveFamilyForGamme } from "./family-lib";
 import {
   buildCommandeKey,
-  fetchArticleStocksFromStockPage,
-  fetchQtEnCoursConditionnementByArticle,
   getStatusLabel,
   getWhiteSecretArticleRank,
   getWhiteSecretContenance,
-  normalizeArticle,
   type CommandColumn,
 } from "./family-data";
+import { fetchArticleStocksFromStockPage, normalizeArticle } from "./stock-articles";
+import { fetchQtEnCoursConditionnementByArticle } from "./qt-en-cours";
 import type { ExportCommandColumn, ExportDataRow } from "./tableau-export-button";
 import { remarqueTableauDisponible } from "@/lib/remarque-tableau-commande";
 

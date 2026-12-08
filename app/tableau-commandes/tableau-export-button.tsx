@@ -9,7 +9,7 @@ import { TYPES_COMPOSANTS, type ComposantArticle } from "@/lib/composants-types"
 // par gamme ET pour "Article manquant", qui partagent la meme forme
 // (Article, une colonne par commande, Total/Stock/Reste/Qt en cours).
 //
-// Les COULEURS reprennent celles de l'ecran (page.tsx) cellule par cellule :
+// Les COULEURS reprennent celles de l'ecran (vue-famille / vue-article-manquant) cellule par cellule :
 // turquoise des en-tetes, couleur de chaque commande selon son statut
 // (EN COURS jaune, STAND orange, BL TRANSFORME vert), bandeaux de sous-gamme
 // avec leur couleur, article en manque en jaune clair, "Reste apres
@@ -78,7 +78,7 @@ const TEXT_MANQUE_RED = "FFB91C1C";
 const RESTE_NEGATIF_RED = "FFDC2626";
 const RESTE_POSITIF_GREEN = "FF059669";
 
-// Couleur d'une commande selon son statut - memes valeurs que getStatusCellClass (page.tsx).
+// Couleur d'une commande selon son statut - memes valeurs que getStatusCellClass (cellules.tsx).
 function statutFill(statutCode: string): string {
   const status = String(statutCode || "").toUpperCase();
   if (status === "STAND") return "FFF59E0B";

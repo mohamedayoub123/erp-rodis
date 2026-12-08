@@ -1,4 +1,4 @@
-import type { QtEnCoursDetail } from "@/app/tableau-commandes/family-data";
+import type { QtEnCoursDetail } from "@/app/tableau-commandes/qt-en-cours";
 
 // Filtre par PD du "programme en cours" (pages Commandes par type et Stock restant par type) : le programme en cours d'un article (emballe pas encore
 // en stock + reste a conditionner / emballer, voir fetchQtEnCoursConditionnementByArticle) est reparti entre les PD ou il se trouve - chaque code de lot

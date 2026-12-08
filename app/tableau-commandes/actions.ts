@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { supabaseServer } from "@/lib/supabase-server";
 import { canViewPageUser, canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
 import { remarqueTableauDisponible, SQL_REMARQUE_TABLEAU } from "@/lib/remarque-tableau-commande";
-import { buildAllFamiliesSheets, type FamilySheet } from "./family-data";
+import { buildAllFamiliesSheets, type FamilySheet } from "./family-view";
 import { buildManquantSheet } from "./manquant-data";
 
 // "tableauCommandes" est une page en lecture seule (hasWrite: false dans

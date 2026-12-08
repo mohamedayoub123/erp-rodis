@@ -2,11 +2,10 @@ import { supabaseServer } from "@/lib/supabase-server";
 import { lireStockMpDepotE } from "@/lib/lot-balances-mp";
 import {
   additionnerQtEnCours,
-  fetchArticleStocksFromStockPage,
   fetchQtEmballeEnAttenteDetaille,
   fetchQtEnCoursConditionnementDetaille,
-  normalizeArticle,
-} from "@/app/tableau-commandes/family-data";
+} from "@/app/tableau-commandes/qt-en-cours";
+import { fetchArticleStocksFromStockPage, normalizeArticle } from "@/app/tableau-commandes/stock-articles";
 import { buildPdLabelByCode } from "@/app/production/suivi/data";
 import { repartirEnCoursParPd, type EnCoursParPd } from "@/lib/programme-en-cours-par-pd";
 import { lireLignes, lireParIds } from "@/lib/besoin-conditionnement-proforma";

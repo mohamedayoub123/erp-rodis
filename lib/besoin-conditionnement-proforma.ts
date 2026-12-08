@@ -1,12 +1,8 @@
 import { supabaseServer } from "@/lib/supabase-server";
 import { lireStockMpDepotE } from "@/lib/lot-balances-mp";
-import {
-  additionnerQtEnCours,
-  buildCommandeKey,
-  fetchArticleStocksFromStockPage,
-  fetchQtEnCoursConditionnementDetaille,
-  normalizeArticle,
-} from "@/app/tableau-commandes/family-data";
+import { additionnerQtEnCours, fetchQtEnCoursConditionnementDetaille } from "@/app/tableau-commandes/qt-en-cours";
+import { buildCommandeKey } from "@/app/tableau-commandes/family-data";
+import { fetchArticleStocksFromStockPage, normalizeArticle } from "@/app/tableau-commandes/stock-articles";
 import { getBaseProforma } from "@/lib/commandes";
 import { computeStatutBc } from "@/app/stock/matiere-premiere/bc/constants";
 import { calculerDeductionTiProgrammes, type DeductionTiMp } from "@/lib/ti-programmes";

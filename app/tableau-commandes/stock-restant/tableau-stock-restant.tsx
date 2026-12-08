@@ -4,6 +4,7 @@ import { useState } from "react";
 import { FiltrePd } from "../filtre-pd";
 import { enCoursSelonPd, type EnCoursParPd, type PdDuType } from "@/lib/programme-en-cours-par-pd";
 import { formaterNombre } from "@/lib/formats";
+import { Carte } from "../carte-chiffre";
 
 // Tableau de la page Stock restant par type : un article par ligne, DEUX colonnes seulement - Stock (stock PF) et Stock restant (ce qui restera apres les
 // commandes ET apres les programmes en cours : stock + programme en cours - commande, comme la colonne "Stock apres commande en cours" de Commandes par
@@ -24,16 +25,6 @@ export type LigneStockRestant = {
 
 type Colonne = "nom" | "stock" | "apres";
 type Tri = { colonne: Colonne; sens: 1 | -1 };
-
-function Carte({ titre, valeur, detail, classes }: { titre: string; valeur: string; detail?: string; classes: string }) {
-  return (
-    <div className={`rounded-2xl border-l-4 px-4 py-3 shadow-sm ${classes}`}>
-      <p className="text-[11px] font-semibold uppercase tracking-wide opacity-70">{titre}</p>
-      <p className="mt-1 text-2xl font-black">{valeur}</p>
-      {detail ? <p className="mt-0.5 text-xs font-medium opacity-70">{detail}</p> : null}
-    </div>
-  );
-}
 
 // Les lignes avec le programme en cours des PD choisis seulement (null = tous les PD : les lignes d'origine, rien ne change)
 export function appliquerPd(lignes: LigneStockRestant[], pdChoisis: Set<string> | null): LigneStockRestant[] {
