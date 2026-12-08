@@ -836,12 +836,6 @@ export async function canViewPathForUser(username: string | null | undefined, pa
   return canViewPageUser(username, page.key);
 }
 
-export async function canWritePathForUser(username: string | null | undefined, pathname: string): Promise<boolean> {
-  const page = findPageForPath(pathname);
-  if (!page) return false;
-  return canWritePageUser(username, page.key);
-}
-
 // Carte {pageKey: peutVoir} pour tout le PAGE_REGISTRY - consommee par
 // GlobalNav (visibilite des liens) et RouteAccessGate (blocage d'acces).
 export async function getPageViewMap(username: string | null | undefined): Promise<Record<string, boolean>> {

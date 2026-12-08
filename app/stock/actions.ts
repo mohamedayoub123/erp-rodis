@@ -5,31 +5,11 @@ import { supabaseServer } from "@/lib/supabase-server";
 import {
   canDeletePageUser,
   canEditStockUser,
-  clearStockSession,
-  createStockSession,
   getCurrentStockUser,
-  verifyStockPassword,
 } from "@/lib/stock-auth";
 import { deleteLotStockCore } from "@/lib/lot-stock-delete";
 import { logAudit } from "@/lib/audit-log";
 import { trouverMessageStockNegatif } from "@/lib/controle-stock-negatif";
-
-export async function loginStockEditAction(formData: FormData) {
-  const username = String(formData.get("username") || "").trim().toLowerCase();
-  const password = String(formData.get("password") || "").trim();
-
-  if (!(await verifyStockPassword(username, password))) {
-    throw new Error("Utilisateur ou mot de passe incorrect.");
-  }
-
-  await createStockSession(username as "mayob" | "david");
-  revalidatePath("/stock");
-}
-
-export async function logoutStockEditAction() {
-  await clearStockSession();
-  revalidatePath("/stock");
-}
 
 export async function updateLotStockAction(formData: FormData) {
   const currentUser = await getCurrentStockUser();

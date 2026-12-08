@@ -10,7 +10,7 @@ import {
   type RecettePlastiqueLigne,
 } from "./shared";
 import { createTransferOrder, deleteTransferOrder } from "@/app/depots/transfer-order/actions";
-import { fetchLotsInDepot, allocateFefo, totalAvailable } from "@/app/depots/transfer-order/stock-lots";
+import { fetchLotsInDepot, allocateFefo } from "@/app/depots/transfer-order/stock-lots";
 
 // Chaque sous-page de Production Plastique a son propre droit "Modifier" (Admin > permissions).
 type PagePlastique =

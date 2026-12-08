@@ -1,5 +1,4 @@
 ﻿import Link from "next/link";
-import { supabaseServer } from "@/lib/supabase-server";
 import { unstable_noStore as noStore } from "next/cache";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
@@ -46,29 +45,6 @@ type SearchParams = Promise<{
 
 const WHITE_SECRET_TURQUOISE = "bg-[#1f9da5]";
 
-const WHITE_SECRET_CLIENT_COLUMNS = [
-  { client: "RODIS MALI", color: "bg-[#14989d] text-slate-950", stand: false },
-  { client: "BAJEN SHEA BUTTER", color: "bg-[#ffe01b] text-slate-950", stand: false },
-  { client: "HOME TECHNOLOGIE", color: "bg-[#ffe01b] text-slate-950", stand: false },
-  { client: "AZA GLOBAL IMPEX", color: "bg-[#ffe01b] text-slate-950", stand: false },
-  { client: "KONE GABON", color: "bg-[#12b44b] text-slate-950", stand: false },
-  { client: "CAPTIN CAMEROUN", color: "bg-[#f6c32e] text-slate-950", stand: true },
-  { client: "BAJEN SHEA BUTTER", color: "bg-[#ffe01b] text-slate-950", stand: false },
-  { client: "NASS MAMEK ABA", color: "bg-[#12b44b] text-slate-950", stand: false },
-  { client: "IPP SARL", color: "bg-[#12b44b] text-slate-950", stand: false },
-  { client: "TAIF PARFUMERIE", color: "bg-[#12b44b] text-slate-950", stand: false },
-  { client: "WABRO S", color: "bg-[#ffe01b] text-slate-950", stand: false },
-  { client: "AL RACHID GENERAL BUSINESS", color: "bg-[#f6c32e] text-slate-950", stand: true },
-  { client: "STRICKER JUBA", color: "bg-[#f6c32e] text-slate-950", stand: true },
-  { client: "HOME TECHNOLOGIE", color: "bg-[#f6c32e] text-slate-950", stand: true },
-  { client: "AMA TCHAD", color: "bg-[#f6c32e] text-slate-950", stand: false },
-  { client: "SOCIETE PARAPHARM", color: "bg-[#ffe01b] text-slate-950", stand: false },
-  { client: "MOHAMED SIMPARA MALI", color: "bg-[#ffe01b] text-slate-950", stand: false },
-  { client: "RABS BURKINA", color: "bg-[#12b44b] text-slate-950", stand: false },
-];
-
-const WHITE_SECRET_EXTRA_EMPTY_COLUMNS = 12;
-
 function formatDateCell(date: Date) {
   const day = String(date.getDate()).padStart(2, "0");
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -80,90 +56,6 @@ function formatQuantity(value: number) {
   return new Intl.NumberFormat("fr-FR", {
     maximumFractionDigits: 0,
   }).format(Number(value || 0));
-}
-
-type StockArticleSourceRow = {
-  id?: number | null;
-  article_id?: number | null;
-  date_jour?: string | null;
-  qte_entree: number | null;
-  qte_sortie: number | null;
-  articles?:
-    | { nom_article: string | null; gamme?: string | null }
-    | { nom_article: string | null; gamme?: string | null }[]
-    | null;
-};
-
-function buildCurrentStockByArticle(
-  rows: StockArticleSourceRow[],
-  allowedArticleKeys?: Set<string>,
-  articleNameById?: Map<number, string>
-) {
-  const currentByArticle = new Map<string, number>();
-
-  for (const row of rows) {
-    const articleId = Number(row.article_id ?? 0);
-    const relation = row.articles;
-    const article = Array.isArray(relation) ? relation[0] : relation;
-    const articleName =
-      (articleId && articleNameById?.get(articleId)) || String(article?.nom_article || "");
-    const articleKey = normalizeArticle(articleName);
-
-    if (!articleKey) continue;
-    if (allowedArticleKeys && !allowedArticleKeys.has(articleKey)) continue;
-
-    const mouvement = Number(row.qte_entree ?? 0) - Number(row.qte_sortie ?? 0);
-    currentByArticle.set(
-      articleKey,
-      Number(currentByArticle.get(articleKey) ?? 0) + mouvement
-    );
-  }
-
-  return currentByArticle;
-}
-
-async function fetchAllLotsStockForArticleIds(articleIds: number[]) {
-  const validIds = [...new Set(articleIds.filter((value) => value > 0))];
-
-  if (validIds.length === 0) {
-    return [] as {
-      article_id: number | null;
-      qte_entree: number | null;
-      qte_sortie: number | null;
-    }[];
-  }
-
-  const rows: {
-    article_id: number | null;
-    qte_entree: number | null;
-    qte_sortie: number | null;
-  }[] = [];
-
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("lots_stock")
-      .select("article_id, qte_entree, qte_sortie")
-      .in("article_id", validIds)
-      .range(from, from + pageSize - 1);
-
-    if (error) {
-      throw new Error(error.message);
-    }
-
-    const chunk = data ?? [];
-    rows.push(...chunk);
-
-    if (chunk.length < pageSize) {
-      break;
-    }
-
-    from += pageSize;
-  }
-
-  return rows;
 }
 
 function formatTruckCount(value: number | null) {

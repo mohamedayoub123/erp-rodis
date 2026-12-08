@@ -41,11 +41,6 @@ export function ajouterCadres(xmlDiapo: string, cadres: string[], premierId: num
   return xmlDiapo.replace("</p:spTree>", `${numerotes.join("")}</p:spTree>`);
 }
 
-export function remplacerExactement(xml: string, ancien: string, nouveau: string): string {
-  if (!xml.includes(ancien)) throw new Error(`Texte "${ancien}" introuvable dans le modele PowerPoint.`);
-  return xml.replace(ancien, nouveau);
-}
-
 export function retirerRelation(rels: string, id: string): { rels: string; cible: string } {
   let cible = "";
   const resultat = rels.replace(new RegExp(`<Relationship Id="${id}"[^>]*/>`), (bloc) => {

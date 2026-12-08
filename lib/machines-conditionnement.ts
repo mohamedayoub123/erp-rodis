@@ -1,13 +1,12 @@
 import { supabaseServer } from "@/lib/supabase-server";
 
 // Vraies machines Conditionnement (table machines, type = "Conditionnement")
-// - remplace partout lib/zone-chaine-list.ts (ancienne liste fixe copiee
-// d'un Excel, zone/chaine non modifiables) pour que toute liste zone/chaine
+// - et non une liste fixe copiee d'un Excel (zone/chaine non modifiables),
+// pour que toute liste zone/chaine
 // reste TOUJOURS a jour avec ce qui existe reellement sur /production/
 // machines, comme la grille Programme par ligne (deja migree). Une machine
 // ajoutee/supprimee la-bas apparait/disparait donc automatiquement ici,
-// sans toucher au code. lib/zone-chaine-list.ts reste utilise tel quel par
-// /ravitailleur-par-ligne (hors de ce lot).
+// sans toucher au code.
 export type MachineConditionnement = {
   id: number;
   nom: string;

@@ -55,48 +55,6 @@ function revalidateMovementPages() {
   revalidatePath("/dashboard");
 }
 
-export async function createEntreeStockAction(formData: FormData) {
-  const formPayload = new FormData();
-  formPayload.set(
-    "payload",
-    JSON.stringify([
-      {
-        article_id: Number(String(formData.get("article_id") || "0")),
-        numero_lot: String(formData.get("numero_lot") || "").trim(),
-        date_fabrication: String(formData.get("date_fabrication") || "").trim(),
-        date_peremption: String(formData.get("date_peremption") || "").trim(),
-        quantite: Number(String(formData.get("quantite") || "0").replace(",", ".")),
-        chambre: String(formData.get("chambre") || "").trim(),
-        code_pays: String(formData.get("code_pays") || "").trim(),
-        note: String(formData.get("note") || "").trim(),
-      },
-    ])
-  );
-
-  await createEntreeStockBatchAction(formPayload);
-}
-
-export async function createSortieStockAction(formData: FormData) {
-  const formPayload = new FormData();
-  formPayload.set(
-    "payload",
-    JSON.stringify([
-      {
-        lot_id: Number(String(formData.get("lot_id") || "0")),
-        quantite: Number(String(formData.get("quantite") || "0").replace(",", ".")),
-        code: String(formData.get("code") || "").trim(),
-        livre_pour: String(formData.get("livre_pour") || "").trim(),
-        numero_bl: String(formData.get("numero_bl") || "").trim(),
-        preparateur: String(formData.get("preparateur") || "").trim(),
-        remarque: String(formData.get("remarque") || "").trim(),
-        numero_proforma: String(formData.get("numero_proforma") || "").trim(),
-      },
-    ])
-  );
-
-  await createSortieStockBatchAction(formPayload);
-}
-
 export async function createEntreeStockBatchAction(formData: FormData) {
   const currentUser = await requireMouvementsEntreeWriteAccess();
 

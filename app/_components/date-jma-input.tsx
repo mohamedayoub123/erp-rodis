@@ -42,11 +42,6 @@ export const ANNEE_OPTIONS = [
   "2040",
 ];
 
-// smartEntryDateDefault a demenage dans lib/smart-entry-date-default.ts -
-// un export de fichier "use client" ne peut pas etre appele depuis du code
-// serveur (bug reel confirme : Conditionnement/Emballage l'appelaient
-// directement dans leur rendu, page cassee - voir ce nouveau fichier).
-
 function splitIso(value: string) {
   const [year = "", month = "", day = ""] = (value || "").slice(0, 10).split("-");
   return { year, month, day };

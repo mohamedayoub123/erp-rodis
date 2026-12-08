@@ -45,12 +45,6 @@ export function memesValeurs(a: readonly string[] | undefined, b: readonly strin
   return true;
 }
 
-// Les champs dont la valeur n'est pas la meme dans les deux photos (un champ qui a disparu = liste vide : ex. un casier decoche)
-export function champsChanges(avant: Champs, apres: Champs): string[] {
-  const noms = new Set([...Object.keys(avant), ...Object.keys(apres)]);
-  return [...noms].filter((nom) => !memesValeurs(avant[nom], apres[nom]));
-}
-
 // Quand deux ouvrent la fiche en meme temps, UN SEUL repond a l'autre : le plus ancien (heure d'ouverture, puis identifiant). Les deux comparent
 // les memes deux nombres, donc ils arrivent toujours a la meme reponse, meme si l'horloge d'un appareil est decalee.
 export function estPlusAncien(moi: { ts: number; id: string }, autre: { ts: number; id: string }): boolean {

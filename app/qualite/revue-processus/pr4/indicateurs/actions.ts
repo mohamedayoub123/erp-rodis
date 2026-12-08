@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { supabaseServer } from "@/lib/supabase-server";
-import { canDeletePageUser, canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
+import { canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
 import { CHAMPS_EN_HEURES, MANUEL_FIELDS } from "./fields";
 import { toNumberOrNull } from "@/lib/lire-formulaire";
 
@@ -36,23 +36,3 @@ export async function savePr4ManuelAction(formData: FormData) {
   revalidatePath("/qualite/revue-processus/pr4/indicateurs");
 }
 
-export async function deletePr4ManuelAction(formData: FormData) {
-  const currentUser = await getCurrentStockUser();
-
-  if (!(await canDeletePageUser(currentUser, "qualiteRevueProcessus"))) {
-    throw new Error("Cet utilisateur ne peut pas supprimer une ligne PR4.");
-  }
-
-  const id = Number(String(formData.get("id") || "0"));
-  if (!id) {
-    throw new Error("Ligne invalide.");
-  }
-
-  const { error } = await supabaseServer.from("pr4_indicateurs_manuel").delete().eq("id", id);
-
-  if (error) {
-    throw new Error(error.message);
-  }
-
-  revalidatePath("/qualite/revue-processus/pr4/indicateurs");
-}

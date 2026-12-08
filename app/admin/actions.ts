@@ -23,7 +23,7 @@ import {
   type PagePermissions,
 } from "@/lib/stock-auth";
 import { PAGE_REGISTRY } from "@/lib/page-registry";
-import { resolveWorkbookPath, saveUploadedWorkbook } from "@/lib/workbook-path";
+import { saveUploadedWorkbook } from "@/lib/workbook-path";
 
 // "Gerer utilisateurs" (case cochee par mayoub sur un autre compte) doit
 // donner acces aux memes actions que mayoub sur la gestion des comptes -
@@ -261,60 +261,6 @@ export async function updateUserPermissionsAction(formData: FormData) {
   revalidatePath("/mouvements/produit-fini");
   revalidatePath("/historique-mouvements");
   redirect("/admin?user=perm-ok");
-}
-
-export async function refreshArticlesAction() {
-  if (!isAdminUser(await getCurrentStockUser())) {
-    throw new Error("Cet utilisateur ne peut pas lancer une mise a jour.");
-  }
-
-  const result = refreshArticlesImport(resolveWorkbookPath());
-  revalidatePath("/");
-  revalidatePath("/articles/produit-fini");
-  revalidatePath("/data");
-  revalidatePath("/commandes");
-  revalidatePath("/mouvements/produit-fini");
-  return result;
-}
-
-export async function refreshStockAction() {
-  if (!isAdminUser(await getCurrentStockUser())) {
-    throw new Error("Cet utilisateur ne peut pas lancer une mise a jour.");
-  }
-
-  const result = refreshLotsImport(resolveWorkbookPath());
-  revalidatePath("/");
-  revalidatePath("/stock");
-  revalidatePath("/stock-dormant");
-  revalidatePath("/historique-mouvements");
-  revalidatePath("/mouvements/produit-fini");
-  revalidatePath("/dashboard");
-  return result;
-}
-
-export async function refreshAllExcelAction() {
-  if (!isAdminUser(await getCurrentStockUser())) {
-    throw new Error("Cet utilisateur ne peut pas lancer une mise a jour.");
-  }
-
-  const workbookPath = resolveWorkbookPath();
-
-  refreshArticlesImport(workbookPath);
-  refreshLotsImport(workbookPath);
-
-  revalidateAdminImports();
-
-  return "Mise a jour Excel terminee.";
-}
-
-export async function refreshCommandesListAction() {
-  if (!isAdminUser(await getCurrentStockUser())) {
-    throw new Error("Cet utilisateur ne peut pas lancer une mise a jour.");
-  }
-
-  const result = refreshCommandesListImport();
-  revalidateAdminImports();
-  return result;
 }
 
 export async function uploadWorkbookAction(formData: FormData) {

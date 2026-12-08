@@ -334,14 +334,6 @@ async function messageSiHorsSpecSansDerogation(
   return null;
 }
 
-// Statut qualite decide au Test labo - s'applique a TOUT code (y compris une
-// fiche manuelle), meme principe que testLaboEstFait : un vrac "A recuperer"
-// ou "A detruire" ne peut jamais etre conditionne tel quel. Une fiche
-// manuelle (pas de vrai Programme source) n'a pas de Fabrication a attendre.
-export async function messageSiConditionnementInvalide(ligneId: number, code: string): Promise<string | null> {
-  return (await lireBlocagesConditionnement(ligneId, code))[0] ?? null;
-}
-
 // TOUTES les raisons qui bloquent le Conditionnement de ce code, la plus importante en premier : une demande d'autorisation les
 // montre toutes a l'admin (autoriser la premiere ne doit pas en faire passer une autre en silence).
 export async function lireBlocagesConditionnement(ligneId: number, code: string): Promise<string[]> {

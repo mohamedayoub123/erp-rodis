@@ -49,9 +49,8 @@ export function combineTempsJourMois(day: string, month: string, time: string) {
 
 // Jour/mois par defaut "intelligent" pour un TempsField sur une NOUVELLE
 // saisie (pas de temps deja enregistre) : jour = jour du programme
-// (date_jour de la ligne), mois = mois d'aujourd'hui - meme principe que
-// smartEntryDateDefault (date-jma-input.tsx) pour le champ Date, applique
-// ici sans annee (ce format n'en a pas). L'heure reste vide (jamais
+// (date_jour de la ligne), mois = mois d'aujourd'hui,
+// sans annee (ce format n'en a pas). L'heure reste vide (jamais
 // devinee) - seuls jour/mois sont pre-remplis.
 export function smartTempsDayMonthDefault(ligneDateJour: string | null | undefined): {
   day: string;

@@ -26,15 +26,6 @@ export function volumeColisLitres(
   return (longueur * largeur * hauteur) / 1000;
 }
 
-export function volumeColisM3(
-  longueur: number | null | undefined,
-  largeur: number | null | undefined,
-  hauteur: number | null | undefined
-): number | null {
-  const litres = volumeColisLitres(longueur, largeur, hauteur);
-  return litres === null ? null : litres / 1000;
-}
-
 // Nombre de colis (peut etre decimal : 1000 pieces en cartons de 300 = 3,33) ; null sans contenance ou sans quantite
 export function nombreColis(quantite: number | null | undefined, contenance: number | null | undefined): number | null {
   if (typeof quantite !== "number" || !Number.isFinite(quantite) || quantite < 0) return null;

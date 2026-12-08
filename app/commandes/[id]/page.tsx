@@ -21,7 +21,6 @@ import { formatDate } from "@/lib/format-date";
 import { LignesCommandeField } from "./lignes-commande-field";
 import { DeleteIconButton } from "@/app/_components/delete-icon-button";
 import { SubmitButton } from "@/app/_components/submit-button";
-import type { CodeOption } from "./fifo-code-picker";
 import { FifoResultsTable, type FifoResultRowData } from "./fifo-results-table";
 import { FifoAddLigneForm } from "./fifo-add-ligne-form";
 import { familyRank, articleTypeRank, articleContenanceFromName } from "@/lib/gamme-families";

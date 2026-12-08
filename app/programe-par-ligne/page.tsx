@@ -16,13 +16,12 @@ import { fetchCapacitesMachines } from "@/lib/machine-capacite-server";
 import { lireVracDOrigine } from "@/lib/regroupement-lecture";
 import type { LigneProgramme } from "@/lib/regroupement-shared";
 
-// Remplace l'ancienne liste fixe (lib/zone-chaine-list.ts, copiee d'un
-// Excel) par les vraies machines Conditionnement - chaque ligne de la
-// grille correspond desormais a une machine reelle (zone reelle, plus de
+// Les vraies machines Conditionnement (et non une liste fixe copiee d'un
+// Excel) : chaque ligne de la
+// grille correspond a une machine reelle (zone reelle, plus de
 // nom duplique entre zones comme avant avec "CHAINE 4" existant dans 3
 // zones), avec son type_produit accepte porte pour interdire un article
-// incompatible. lib/zone-chaine-list.ts reste utilise tel quel par
-// /ravitailleur-par-ligne (hors de ce lot).
+// incompatible.
 async function fetchConditionnementZoneGroups(): Promise<LigneRow[][]> {
   const machines = await fetchMachinesConditionnement();
 
