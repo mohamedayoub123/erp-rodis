@@ -4,12 +4,25 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { ExportExcelButton } from "@/app/_components/export-excel-button";
 import { lireValeurUnitaire } from "@/lib/conditionnement-poids-prix";
-import type { PosteAuKg, PrixBaseMp, TotalFamille, TotauxVrac } from "@/lib/resume-couts";
+import type { ChargesPeriode } from "@/lib/charges-periode";
+import {
+  groupesDuResume,
+  lignesDuResume,
+  manquesDuResume,
+  notesDuResume,
+  totalDuResume,
+  type LigneResume,
+  type PosteAuKg,
+  type PrixBaseMp,
+  type TotalFamille,
+  type TotauxVrac,
+} from "@/lib/resume-couts";
 import { enregistrerPrixBaseMpAction } from "./actions";
 import type { PrixEau } from "./prix-eau";
 
-// Resume en haut du rapport : eau, base, MP et conditionnement, les totaux seulement. Le prix de l'eau vient de la fiche cout eau,
-// les prix de la base et de la MP se tapent ici, ceux du conditionnement viennent du tableau du bas.
+// Resume en haut du rapport, les totaux seulement : eau, base, MP et conditionnement, puis l'energie, les salaires et les depenses de
+// "Charges mensuelles". Le prix de l'eau vient de la fiche cout eau, les prix de la base et de la MP se tapent ici, ceux du
+// conditionnement viennent du tableau du bas.
 
 function formater(valeur: number, decimales = 0): string {
   return valeur.toLocaleString("fr-FR", { maximumFractionDigits: decimales });
@@ -21,23 +34,13 @@ const ENTETE = "px-4 py-3 font-semibold";
 const CASE = "border-t border-slate-100 px-4 py-3";
 const CASE_CHIFFRE = `${CASE} text-right text-base tabular-nums`;
 
-type Ligne = {
-  cle: string;
-  poste: string;
-  quantite: number | null;
-  unite: string;
-  // Precision sous la consommation (poids de matiere du plastique)
-  detail?: string;
-  prix: number | null;
-  cout: number | null;
-};
-
 export function ResumeCouts({
   vrac,
   eau,
   prixEnregistres,
   conditionnement,
   cartonsSansFormule,
+  charges,
   erreurPrix,
   voirPrix,
   peutModifier,
@@ -50,6 +53,8 @@ export function ResumeCouts({
   // null si les articles de conditionnement n'ont pas pu etre calcules
   conditionnement: { plastique: TotalFamille; cosmetique: TotalFamille } | null;
   cartonsSansFormule: number;
+  // null sans le droit de voir les charges de l'usine
+  charges: ChargesPeriode | null;
   // Les prix enregistres n'ont pas pu etre lus
   erreurPrix: string | null;
   voirPrix: boolean;
@@ -70,53 +75,13 @@ export function ResumeCouts({
   const base = auKg("base");
   const mp = auKg("mp");
 
-  const fois = (quantite: number, prix: number | null) => (prix === null ? null : quantite * prix);
   const prixLitre = eau?.prixLitre ?? null;
-  const plastique = conditionnement?.plastique ?? null;
-  const cosmetique = conditionnement?.cosmetique ?? null;
-  // Aucune piece sur la periode : le cout est 0, pas "inconnu"
-  const coutFamille = (famille: TotalFamille | null) => (famille === null ? null : famille.pieces === 0 ? 0 : famille.cout);
-
-  const lignes: Ligne[] = [
-    { cle: "eau", poste: "Eau", quantite: vrac.eauKg, unite: "litres", prix: prixLitre, cout: fois(vrac.eauKg, prixLitre) },
-    { cle: "base", poste: "Base", quantite: vrac.baseKg, unite: "kg", prix: base.prix, cout: fois(vrac.baseKg, base.prix) },
-    { cle: "mp", poste: "MP", quantite: vrac.mpKg, unite: "kg", prix: mp.prix, cout: fois(vrac.mpKg, mp.prix) },
-    {
-      cle: "plastique",
-      poste: "Articles de conditionnement plastique",
-      quantite: plastique?.pieces ?? null,
-      unite: "pièces",
-      detail: plastique && plastique.kg > 0 ? `${formater(plastique.kg)} kg de matière` : undefined,
-      prix: null,
-      cout: coutFamille(plastique),
-    },
-    {
-      cle: "cosmetique",
-      poste: "Articles de conditionnement cosmétique",
-      quantite: cosmetique?.pieces ?? null,
-      unite: "pièces",
-      prix: null,
-      cout: coutFamille(cosmetique),
-    },
-  ];
-  const total = lignes.some((l) => l.cout !== null) ? lignes.reduce((somme, l) => somme + (l.cout ?? 0), 0) : null;
-
-  // Tout ce qui manque au total, en clair
-  const manques: string[] = [];
-  if (vrac.sansPctKg > 0) manques.push(`${formater(vrac.sansPctKg)} kg de vrac sans pourcentage : ni dans l'eau, ni dans la base, ni dans la MP`);
-  if (voirPrix) {
-    if (prixLitre === null && vrac.eauKg > 0) manques.push("le prix de l'eau");
-    if (base.prix === null && vrac.baseKg > 0) manques.push("le prix d'1 kg de base");
-    if (mp.prix === null && vrac.mpKg > 0) manques.push("le prix d'1 kg de MP");
-    if (plastique && plastique.piecesSansCout > 0) {
-      manques.push(`${formater(plastique.piecesSansCout)} pièces plastique sans poids ou sans prix du kg (tableau du bas)`);
-    }
-    if (cosmetique && cosmetique.piecesSansCout > 0) {
-      manques.push(`${formater(cosmetique.piecesSansCout)} pièces cosmétique sans prix (tableau du bas)`);
-    }
-  }
-  if (cartonsSansFormule > 0) manques.push(`${formater(cartonsSansFormule)} cartons sans Recette Conditionnement : leurs articles ne sont pas comptés`);
-  if (!conditionnement) manques.push("les articles de conditionnement (calcul impossible, recharge la page)");
+  const donnees = { vrac, prixLitre, prixBase: base.prix, prixMp: mp.prix, conditionnement, cartonsSansFormule, charges, voirPrix };
+  const lignes = lignesDuResume(donnees);
+  const groupes = groupesDuResume(lignes);
+  const total = totalDuResume(lignes);
+  const manques = manquesDuResume(donnees);
+  const notes = notesDuResume(donnees);
 
   function enregistrer(evenement: React.FormEvent) {
     evenement.preventDefault();
@@ -136,6 +101,7 @@ export function ResumeCouts({
   }
 
   const colonnesExport = [
+    { label: "Groupe", key: "groupe" },
     { label: "Poste", key: "poste" },
     { label: "Consommation", key: "quantite" },
     { label: "Unite", key: "unite" },
@@ -146,17 +112,27 @@ export function ResumeCouts({
         ]
       : []),
   ];
+  const ligneDeTotal = (groupe: string, poste: string, cout: number | null) => ({
+    groupe,
+    poste,
+    quantite: "",
+    unite: "",
+    prix: "",
+    cout: cout === null ? "" : Math.round(cout),
+  });
   const exportRows = [
-    ...lignes.map((l) => ({
-      poste: l.poste,
-      quantite: l.quantite === null ? "" : Math.round(l.quantite),
-      unite: l.unite,
-      prix: voirPrix && l.prix !== null ? Math.round(l.prix * 1000) / 1000 : "",
-      cout: voirPrix && l.cout !== null ? Math.round(l.cout) : "",
-    })),
-    ...(voirPrix
-      ? [{ poste: manques.length > 0 ? "TOTAL (incomplet)" : "TOTAL", quantite: "", unite: "", prix: "", cout: total === null ? "" : Math.round(total) }]
-      : []),
+    ...groupes.flatMap((groupe) => [
+      ...groupe.lignes.map((l) => ({
+        groupe: groupe.titre,
+        poste: l.poste,
+        quantite: l.quantite === null ? "" : Math.round(l.quantite),
+        unite: l.quantite === null ? "" : l.unite,
+        prix: voirPrix && l.prix !== null ? Math.round(l.prix * 1000) / 1000 : "",
+        cout: voirPrix && l.cout !== null ? Math.round(l.cout) : "",
+      })),
+      ...(voirPrix ? [ligneDeTotal(groupe.titre, "Sous-total", groupe.total)] : []),
+    ]),
+    ...(voirPrix ? [ligneDeTotal("", manques.length > 0 ? "TOTAL (incomplet)" : "TOTAL", total)] : []),
   ];
 
   const casePrix = (poste: PosteAuKg, etat: ReturnType<typeof auKg>, nom: string) => (
@@ -181,16 +157,29 @@ export function ResumeCouts({
     </span>
   );
 
-  function celluleDuPrix(ligne: Ligne) {
+
+  const auLitre = (prix: number | null, decimales: number) => (
+    <span className="inline-flex items-center gap-2">
+      <span className="w-28 pr-3 text-base font-semibold tabular-nums">{prix === null ? "—" : formater(prix, decimales)}</span>
+      <span className="w-14 text-left text-xs text-slate-500">le litre</span>
+    </span>
+  );
+
+  function celluleDuPrix(ligne: LigneResume) {
     if (ligne.cle === "base") return casePrix("base", base, "base");
     if (ligne.cle === "mp") return casePrix("mp", mp, "MP");
-    if (ligne.cle !== "eau") return <span className="text-xs text-slate-400">prix par article (en bas)</span>;
+    if (ligne.cle === "plastique" || ligne.cle === "cosmetique") return <span className="text-xs text-slate-400">prix par article (en bas)</span>;
+    if (ligne.cle === "gasoil" || ligne.cle === "gaz" || ligne.cle === "essence") return auLitre(ligne.prix, 0);
+    if (ligne.cle !== "eau") {
+      return (
+        <Link href="/charges" className="text-xs text-slate-400 underline">
+          montant saisi dans Charges mensuelles
+        </Link>
+      );
+    }
     return (
       <>
-        <span className="inline-flex items-center gap-2">
-          <span className="w-28 pr-3 text-base font-semibold tabular-nums">{prixLitre === null ? "—" : formater(prixLitre, 2)}</span>
-          <span className="w-14 text-left text-xs text-slate-500">le litre</span>
-        </span>
+        {auLitre(prixLitre, 2)}
         {eau && eau.mois.length > 0 ? (
           <p className="text-xs text-slate-500">
             fiche coût eau :{" "}
@@ -258,23 +247,35 @@ export function ResumeCouts({
               ) : null}
             </tr>
           </thead>
-          <tbody>
-            {lignes.map((ligne) => (
-              <tr key={ligne.cle}>
-                <td className={`${CASE} font-semibold`}>{ligne.poste}</td>
-                <td className={CASE_CHIFFRE}>
-                  {ligne.quantite === null ? "—" : `${formater(ligne.quantite)} ${ligne.unite}`}
-                  {ligne.detail ? <p className="text-xs text-slate-500">{ligne.detail}</p> : null}
-                </td>
+          {groupes.map((groupe) => (
+            <tbody key={groupe.cle}>
+              <tr className="bg-sky-100 text-sky-900">
+                <th colSpan={voirPrix ? 3 : 2} className="border-t border-slate-200 px-4 py-2 text-left text-xs font-black uppercase tracking-[0.1em]">
+                  {groupe.titre}
+                </th>
                 {voirPrix ? (
-                  <>
-                    <td className={`${CASE} text-right`}>{celluleDuPrix(ligne)}</td>
-                    <td className={`${CASE_CHIFFRE} font-bold`}>{ligne.cout === null ? <span className="text-slate-300">—</span> : formater(ligne.cout)}</td>
-                  </>
+                  <th className="border-t border-slate-200 px-4 py-2 text-right text-base font-black tabular-nums">
+                    {groupe.total === null ? "—" : formater(groupe.total)}
+                  </th>
                 ) : null}
               </tr>
-            ))}
-          </tbody>
+              {groupe.lignes.map((ligne) => (
+                <tr key={ligne.cle}>
+                  <td className={`${CASE} font-semibold`}>{ligne.poste}</td>
+                  <td className={CASE_CHIFFRE}>
+                    {ligne.quantite === null ? <span className="text-slate-300">—</span> : `${formater(ligne.quantite)} ${ligne.unite}`}
+                    {ligne.detail ? <p className="text-xs text-slate-500">{ligne.detail}</p> : null}
+                  </td>
+                  {voirPrix ? (
+                    <>
+                      <td className={`${CASE} text-right`}>{celluleDuPrix(ligne)}</td>
+                      <td className={`${CASE_CHIFFRE} font-bold`}>{ligne.cout === null ? <span className="text-slate-300">—</span> : formater(ligne.cout)}</td>
+                    </>
+                  ) : null}
+                </tr>
+              ))}
+            </tbody>
+          ))}
         </table>
       </div>
 
@@ -283,6 +284,14 @@ export function ResumeCouts({
           <span className="font-black">TOTAL{manques.length > 0 ? " (incomplet)" : ""}</span>
           <span className="text-2xl font-black tabular-nums">{total === null ? "—" : `${formater(total)} FCFA`}</span>
         </div>
+      ) : null}
+
+      {notes.length > 0 ? (
+        <ul className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">
+          {notes.map((note) => (
+            <li key={note}>{note}</li>
+          ))}
+        </ul>
       ) : null}
 
       {manques.length > 0 || (eau?.alertes.length ?? 0) > 0 ? (

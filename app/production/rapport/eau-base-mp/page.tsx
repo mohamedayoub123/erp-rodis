@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { unstable_noStore as noStore } from "next/cache";
 import { BackButton } from "@/app/_components/back-button";
+import { BoutonExportPdf } from "@/app/_components/bouton-export-pdf";
 import { RefreshButton } from "@/app/_components/refresh-button";
-import { canVoirPrixUser, canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
+import { canViewPageUser, canVoirPrixUser, canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
 import { lireRapportCompositionVrac, lireReglages } from "@/lib/composition-vrac-donnees";
 import { poidsPrixDesReglages, type PoidsPrix } from "@/lib/conditionnement-poids-prix";
 import { lireConditionnementUtilise } from "@/lib/conditionnement-utilise";
@@ -10,10 +11,13 @@ import { DEBUT_HISTORIQUE, FIN_HISTORIQUE, lireHistoriqueProduction } from "@/li
 import { CompositionTable } from "./composition-table";
 import { SectionConditionnementUtilise } from "./conditionnement-utilise";
 import { lirePrixEau } from "./prix-eau";
+import { lireChargesPeriode } from "./charges";
 import { ResumeCouts } from "./resume-couts";
+import { RapportPdf } from "./rapport-pdf";
 import { prixBaseMpDesReglages, totauxConditionnement, totauxVrac, type PrixBaseMp } from "@/lib/resume-couts";
 
-// En haut : un resume (totaux seulement) avec les prix - eau de la fiche cout eau, base et MP tapes sur la page, conditionnement.
+// En haut : un resume (totaux seulement) avec les prix - eau de la fiche cout eau, base et MP tapes sur la page, conditionnement,
+// puis energie, salaires et depenses de "Charges mensuelles" (avec le droit de cette page seulement).
 // Rapport Eau / Base / MP par type : pour chaque type de produit (lait hydratant, lait clarifiant, serum, huile...), on saisit le % d'eau
 // et le % de base ; le reste est la MP. Le rapport applique ces pourcentages au vrac saisi dans la Fabrication sur la periode choisie.
 // En dessous : les articles de conditionnement utilises (cartons fabriques sur la periode x Recette Conditionnement), un total par type,
@@ -52,7 +56,7 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
   const currentUser = await getCurrentStockUser();
   const lectureHistorique = lireHistoriqueProduction(dateDebut, dateFin);
   const lectureVoirPrix = canVoirPrixUser(currentUser);
-  const [historique, rapport, droitModifier, conditionnement, voirPrix, reglages, prixEau] = await Promise.all([
+  const [historique, rapport, droitModifier, conditionnement, voirPrix, reglages, prixEau, charges] = await Promise.all([
     lectureHistorique,
     lectureHistorique.then((h) => lireRapportCompositionVrac(dateDebut, dateFin, h)),
     canWritePageUser(currentUser, "productionRapportCompositionVrac"),
@@ -73,15 +77,30 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
       })
     ),
     lectureVoirPrix.then((voir) => (voir ? lirePrixEau(dateDebut, dateFin) : null)),
+    // Les charges contiennent les salaires : il faut aussi le droit de voir la page "Charges Usine"
+    Promise.all([lectureVoirPrix, canViewPageUser(currentUser, "chargesHub")]).then(([voir, voirCharges]) =>
+      voir && voirCharges ? lireChargesPeriode(dateDebut, dateFin) : null
+    ),
   ]);
 
   // Sans le droit "voir les prix", les prix enregistres ne sont pas envoyes au navigateur
   const poidsPrix: PoidsPrix = voirPrix ? reglages.poidsPrix : { poids: reglages.poidsPrix.poids, prixKg: {}, prix: {} };
   const toutDansExcel = dateDebut >= DEBUT_HISTORIQUE && dateFin <= FIN_HISTORIQUE;
   const donneesConditionnement = conditionnement.donnees;
+  const totauxDuVrac = totauxVrac(rapport.lignes);
+  const familles = donneesConditionnement ? totauxConditionnement(donneesConditionnement.lignes, poidsPrix) : null;
+  const cartonsSansFormule = donneesConditionnement?.sansFormule.reduce((somme, p) => somme + p.cartons, 0) ?? 0;
+  const prixBaseMp: PrixBaseMp = voirPrix ? reglages.prixBaseMp : { base: null, mp: null };
+  const sourceVrac = !historique.remplaceErp
+    ? "saisi dans la Fabrication"
+    : toutDansExcel
+      ? "fichier Excel Suivi Production"
+      : "fichier Excel (jusqu'à fin août) et Fabrication";
 
   return (
-    <main className="min-h-screen bg-[linear-gradient(180deg,#edf8ff_0%,#f8fcff_48%,#ffffff_100%)] px-4 py-6 text-slate-900 lg:px-8">
+    <>
+    {/* A l'impression (bouton PDF), l'ecran est cache : seul le rapport mis en page sort (RapportPdf, plus bas) */}
+    <main className="no-print min-h-screen bg-[linear-gradient(180deg,#edf8ff_0%,#f8fcff_48%,#ffffff_100%)] px-4 py-6 text-slate-900 lg:px-8">
       <div className="mx-auto w-full space-y-6">
         <section className="rounded-[1.75rem] border border-black/5 bg-white p-5 shadow-[0_18px_40px_rgba(15,23,42,0.06)]">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -100,9 +119,15 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
               </a>
             </div>
 
-            <div className="flex items-center gap-3">
-              <BackButton href="/production/rapport" label="Retour rapports" />
-              <RefreshButton />
+            <div className="flex flex-col gap-2 sm:items-end">
+              <div className="flex flex-wrap items-center gap-3">
+                <BoutonExportPdf nomFichier={`Cout de production - ${dateDebut} au ${dateFin}`} label="Télécharger en PDF" modeImpression={false} />
+                <BackButton href="/production/rapport" label="Retour rapports" />
+                <RefreshButton />
+              </div>
+              <p className="max-w-md text-xs text-slate-500 sm:text-right">
+                Dans la fenêtre qui s&apos;ouvre, choisir « Enregistrer au format PDF ». Le PDF reprend les chiffres enregistrés.
+              </p>
             </div>
           </div>
         </section>
@@ -167,11 +192,12 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
         ) : null}
 
         <ResumeCouts
-          vrac={totauxVrac(rapport.lignes)}
+          vrac={totauxDuVrac}
           eau={prixEau}
-          prixEnregistres={voirPrix ? reglages.prixBaseMp : { base: null, mp: null }}
-          conditionnement={donneesConditionnement ? totauxConditionnement(donneesConditionnement.lignes, poidsPrix) : null}
-          cartonsSansFormule={donneesConditionnement?.sansFormule.reduce((somme, p) => somme + p.cartons, 0) ?? 0}
+          prixEnregistres={prixBaseMp}
+          conditionnement={familles}
+          cartonsSansFormule={cartonsSansFormule}
+          charges={charges}
           erreurPrix={reglages.erreur}
           voirPrix={voirPrix}
           peutModifier={droitModifier && !reglages.erreur}
@@ -181,9 +207,7 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
         <CompositionTable
           lignes={rapport.lignes}
           peutModifier={droitModifier && !rapport.erreurPourcentages}
-          sourceVrac={
-            !historique.remplaceErp ? "saisi dans la Fabrication" : toutDansExcel ? "fichier Excel Suivi Production" : "fichier Excel (jusqu'a fin aout) et Fabrication"
-          }
+          sourceVrac={sourceVrac}
           nomFichier={`eau-base-mp-${dateDebut}-au-${dateFin}.xlsx`}
         />
 
@@ -198,5 +222,26 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
         />
       </div>
     </main>
+
+    <RapportPdf
+      periode={`Du ${formaterJour(dateDebut)} au ${formaterJour(dateFin)}`}
+      editeLe={formaterJour(aujourdhui)}
+      donnees={{
+        vrac: totauxDuVrac,
+        prixLitre: prixEau?.prixLitre ?? null,
+        prixBase: prixBaseMp.base,
+        prixMp: prixBaseMp.mp,
+        conditionnement: familles,
+        cartonsSansFormule,
+        charges,
+        voirPrix,
+      }}
+      eau={prixEau}
+      types={rapport.lignes}
+      conditionnement={donneesConditionnement}
+      poidsPrix={poidsPrix}
+      sourceVrac={sourceVrac}
+    />
+    </>
   );
 }

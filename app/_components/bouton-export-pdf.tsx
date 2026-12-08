@@ -3,11 +3,20 @@
 // "Exporter en PDF" : ouvre la fenetre d'impression du navigateur, ou il suffit de choisir "Enregistrer au format PDF"
 // comme imprimante (aucun PDF n'est fabrique sur le serveur : le PDF reprend la page telle qu'elle est a l'ecran, texte
 // selectionnable, en couleurs). Le titre de la page devient le nom de fichier propose par le navigateur.
-export function BoutonExportPdf({ nomFichier, label = "Exporter en PDF" }: { nomFichier: string; label?: string }) {
+export function BoutonExportPdf({
+  nomFichier,
+  label = "Exporter en PDF",
+  // false : la page a sa propre mise en page PDF, sans les reglages d'impression des tableaux de l'ERP (globals.css)
+  modeImpression = true,
+}: {
+  nomFichier: string;
+  label?: string;
+  modeImpression?: boolean;
+}) {
   function exporter() {
     const titreAvant = document.title;
     document.title = nomFichier;
-    document.documentElement.setAttribute("data-print-mode", "pdf");
+    if (modeImpression) document.documentElement.setAttribute("data-print-mode", "pdf");
 
     function nettoyer() {
       document.documentElement.removeAttribute("data-print-mode");

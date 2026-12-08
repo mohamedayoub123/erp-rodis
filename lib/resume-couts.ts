@@ -3,6 +3,7 @@
 
 import { repartir, type Pourcentages } from "@/lib/composition-vrac";
 import { estPlastique, type PoidsPrix } from "@/lib/conditionnement-poids-prix";
+import type { Carburant, ChargesPeriode } from "@/lib/charges-periode";
 
 // Prix d'1 kg de base et d'1 kg de MP (FCFA), saisis sur le resume. Gardes dans la meme table de reglages que les pourcentages.
 export const CLE_PRIX_BASE_MP = "resume_prix_kg";
@@ -60,4 +61,171 @@ export function totauxConditionnement(lignes: { cle: string; quantite: number }[
     else famille.cout = (famille.cout ?? 0) + cout;
   }
   return { plastique, cosmetique };
+}
+
+export type GroupeResume = "matieres" | "energie" | "salaires";
+
+export const GROUPES_RESUME: { cle: GroupeResume; titre: string }[] = [
+  { cle: "matieres", titre: "Matières et conditionnement" },
+  { cle: "energie", titre: "Énergie" },
+  { cle: "salaires", titre: "Salaires et dépenses" },
+];
+
+export type LigneResume = {
+  cle: string;
+  groupe: GroupeResume;
+  poste: string;
+  // null : pas de quantite (montant saisi en FCFA) ou calcul impossible
+  quantite: number | null;
+  unite: string;
+  // Precision sous la consommation (poids de matiere, parts plastique / cosmetique)
+  detail?: string;
+  prix: number | null;
+  cout: number | null;
+};
+
+export type DonneesResume = {
+  vrac: TotauxVrac;
+  prixLitre: number | null;
+  prixBase: number | null;
+  prixMp: number | null;
+  // null si les articles de conditionnement n'ont pas pu etre calcules
+  conditionnement: { plastique: TotalFamille; cosmetique: TotalFamille } | null;
+  cartonsSansFormule: number;
+  // null sans le droit de voir les charges de l'usine : les lignes energie et salaires ne sont pas affichees
+  charges: ChargesPeriode | null;
+  voirPrix: boolean;
+};
+
+const entier = (valeur: number) => valeur.toLocaleString("fr-FR", { maximumFractionDigits: 0 });
+
+// Les lignes du resume : les memes a l'ecran et dans le PDF
+export function lignesDuResume({ vrac, prixLitre, prixBase, prixMp, conditionnement, charges }: DonneesResume): LigneResume[] {
+  const fois = (quantite: number, prix: number | null) => (prix === null ? null : quantite * prix);
+  const plastique = conditionnement?.plastique ?? null;
+  const cosmetique = conditionnement?.cosmetique ?? null;
+  // Aucune piece sur la periode : le cout est 0, pas "inconnu"
+  const coutFamille = (famille: TotalFamille | null) => (famille === null ? null : famille.pieces === 0 ? 0 : famille.cout);
+
+  const lignes: LigneResume[] = [
+    { cle: "eau", groupe: "matieres", poste: "Eau", quantite: vrac.eauKg, unite: "litres", prix: prixLitre, cout: fois(vrac.eauKg, prixLitre) },
+    { cle: "base", groupe: "matieres", poste: "Base", quantite: vrac.baseKg, unite: "kg", prix: prixBase, cout: fois(vrac.baseKg, prixBase) },
+    { cle: "mp", groupe: "matieres", poste: "MP", quantite: vrac.mpKg, unite: "kg", prix: prixMp, cout: fois(vrac.mpKg, prixMp) },
+    {
+      cle: "plastique",
+      groupe: "matieres",
+      poste: "Articles de conditionnement plastique",
+      quantite: plastique?.pieces ?? null,
+      unite: "pièces",
+      detail: plastique && plastique.kg > 0 ? `${entier(plastique.kg)} kg de matière` : undefined,
+      prix: null,
+      cout: coutFamille(plastique),
+    },
+    {
+      cle: "cosmetique",
+      groupe: "matieres",
+      poste: "Articles de conditionnement cosmétique",
+      quantite: cosmetique?.pieces ?? null,
+      unite: "pièces",
+      prix: null,
+      cout: coutFamille(cosmetique),
+    },
+  ];
+  if (!charges) return lignes;
+
+  // Aucun mois saisi : le cout est inconnu, pas 0
+  const saisi = charges.moisSaisis.length > 0;
+  const carburant = (cle: string, poste: string, c: Carburant, detail?: string): LigneResume => ({
+    cle,
+    groupe: "energie",
+    poste,
+    quantite: saisi ? c.litres : null,
+    unite: "litres",
+    detail: saisi ? detail : undefined,
+    // Prix moyen quand la periode a plusieurs tarifs
+    prix: saisi && c.litres - c.litresSansPrix > 0 ? c.cout / (c.litres - c.litresSansPrix) : null,
+    cout: saisi && (c.litres === 0 || c.litres > c.litresSansPrix) ? c.cout : null,
+  });
+  const montant = (cle: string, groupe: GroupeResume, poste: string, valeur: number, detail?: string): LigneResume => ({
+    cle,
+    groupe,
+    poste,
+    quantite: null,
+    unite: "",
+    detail: saisi ? detail : undefined,
+    prix: null,
+    cout: saisi ? valeur : null,
+  });
+
+  const { gasoil, electricite, journaliers } = charges;
+  return [
+    ...lignes,
+    montant(
+      "electricite",
+      "energie",
+      "Électricité",
+      electricite.plastique + electricite.cosmetique,
+      `plastique ${entier(electricite.plastique)} · cosmétique ${entier(electricite.cosmetique)} FCFA`
+    ),
+    carburant("gasoil", "Gasoil", gasoil, `plastique ${entier(gasoil.litresPlastique)} · cosmétique ${entier(gasoil.litresCosmetique)} litres`),
+    carburant("gaz", "Gaz", charges.gaz),
+    carburant("essence", "Essence", charges.essence),
+    montant("embauches", "salaires", "Salaires embauchés", charges.embauches),
+    montant("journaliers", "salaires", "Salaires journaliers", journaliers.total, `dont cosmétique ${entier(journaliers.cosmetique)} FCFA`),
+    montant("cadres", "salaires", "Salaires cadres", charges.cadres),
+    montant("depenses", "salaires", "Dépenses usine", charges.depenses),
+  ];
+}
+
+export function totalDuResume(lignes: LigneResume[]): number | null {
+  return lignes.some((l) => l.cout !== null) ? lignes.reduce((somme, l) => somme + (l.cout ?? 0), 0) : null;
+}
+
+// Les lignes rangees par groupe, avec le sous-total de chacun
+export function groupesDuResume(lignes: LigneResume[]) {
+  return GROUPES_RESUME.map((groupe) => {
+    const liste = lignes.filter((l) => l.groupe === groupe.cle);
+    return { ...groupe, lignes: liste, total: totalDuResume(liste) };
+  }).filter((groupe) => groupe.lignes.length > 0);
+}
+
+// Tout ce qui manque au total, en clair
+export function manquesDuResume({ vrac, prixLitre, prixBase, prixMp, conditionnement, cartonsSansFormule, charges, voirPrix }: DonneesResume): string[] {
+  const manques: string[] = [];
+  if (vrac.sansPctKg > 0) manques.push(`${entier(vrac.sansPctKg)} kg de vrac sans pourcentage : ni dans l'eau, ni dans la base, ni dans la MP`);
+  if (voirPrix) {
+    if (prixLitre === null && vrac.eauKg > 0) manques.push("le prix de l'eau");
+    if (prixBase === null && vrac.baseKg > 0) manques.push("le prix d'1 kg de base");
+    if (prixMp === null && vrac.mpKg > 0) manques.push("le prix d'1 kg de MP");
+    if (conditionnement && conditionnement.plastique.piecesSansCout > 0) {
+      manques.push(`${entier(conditionnement.plastique.piecesSansCout)} pièces plastique sans poids ou sans prix du kg (tableau du conditionnement)`);
+    }
+    if (conditionnement && conditionnement.cosmetique.piecesSansCout > 0) {
+      manques.push(`${entier(conditionnement.cosmetique.piecesSansCout)} pièces cosmétique sans prix (tableau du conditionnement)`);
+    }
+  }
+  if (cartonsSansFormule > 0) manques.push(`${entier(cartonsSansFormule)} cartons sans Recette Conditionnement : leurs articles ne sont pas comptés`);
+  if (!conditionnement) manques.push("les articles de conditionnement (calcul impossible, recharge la page)");
+  if (charges) {
+    if (charges.erreur) manques.push(`les charges de l'usine (lecture impossible : ${charges.erreur})`);
+    if (charges.moisNonSaisis.length > 0) {
+      manques.push(`énergie, salaires et dépenses de ${charges.moisNonSaisis.join(", ")} : pas encore saisis dans Charges mensuelles`);
+    }
+    for (const [nom, c] of [["gaz", charges.gaz], ["gasoil", charges.gasoil], ["essence", charges.essence]] as const) {
+      if (c.litresSansPrix > 0) manques.push(`${entier(c.litresSansPrix)} litres de ${nom} sans prix du litre (page Tarifs)`);
+    }
+    for (const vide of charges.casesVides) manques.push(`case vide dans Charges mensuelles - ${vide}`);
+  }
+  return manques;
+}
+
+// Ce qu'il faut savoir pour bien lire les chiffres (rien ne manque)
+export function notesDuResume({ charges }: DonneesResume): string[] {
+  if (!charges || charges.moisSaisis.length === 0) return [];
+  const notes: string[] = [];
+  if (charges.moisPartiels.length > 0) {
+    notes.push(`Charges au prorata des jours pour un mois couvert en partie (${charges.moisPartiels.join(" ; ")}).`);
+  }
+  notes.push("L'électricité de l'osmose, comptée dans le prix du litre d'eau, est aussi dans la facture d'électricité.");
+  return notes;
 }
