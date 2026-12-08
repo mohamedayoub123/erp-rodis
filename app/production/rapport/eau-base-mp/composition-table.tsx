@@ -32,10 +32,13 @@ export function CompositionTable({
   lignes,
   peutModifier,
   nomFichier,
+  sourceVrac,
 }: {
   lignes: LigneTypeVrac[];
   peutModifier: boolean;
   nomFichier: string;
+  // D'ou vient le vrac de la periode (ERP seul, ou aussi le fichier Excel des mois d'avant)
+  sourceVrac: string;
 }) {
   // Seulement les types tapes ici : les autres affichent toujours ce qui est enregistre. Un enregistrement n'envoie que les types
   // modifies depuis le dernier envoi (jamais une vieille valeur d'un autre type par-dessus celle d'un collegue).
@@ -113,7 +116,7 @@ export function CompositionTable({
   }
 
   const cartes = [
-    { titre: "Vrac total", kg: total.vrac, detail: "saisi dans la Fabrication", style: "bg-white text-slate-900" },
+    { titre: "Vrac total", kg: total.vrac, detail: sourceVrac, style: "bg-white text-slate-900" },
     { titre: "Eau", kg: total.eau, detail: partDuReparti(total.eau), style: "bg-sky-50 text-sky-900" },
     { titre: "Base", kg: total.base, detail: partDuReparti(total.base), style: "bg-amber-50 text-amber-900" },
     { titre: "MP", kg: total.mp, detail: partDuReparti(total.mp), style: "bg-emerald-50 text-emerald-900" },

@@ -4,10 +4,15 @@ import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
 import { lireRapportCompositionVrac } from "@/lib/composition-vrac-donnees";
+import { lireConditionnementUtilise } from "@/lib/conditionnement-utilise";
+import { DEBUT_HISTORIQUE, FIN_HISTORIQUE, lireHistoriqueProduction } from "@/lib/historique-production";
 import { CompositionTable } from "./composition-table";
+import { SectionConditionnementUtilise } from "./conditionnement-utilise";
 
 // Rapport Eau / Base / MP par type : pour chaque type de produit (lait hydratant, lait clarifiant, serum, huile...), on saisit le % d'eau
 // et le % de base ; le reste est la MP. Le rapport applique ces pourcentages au vrac saisi dans la Fabrication sur la periode choisie.
+// En dessous : les articles de conditionnement utilises (cartons fabriques sur la periode x Recette Conditionnement), un total par type.
+// Du 1er janvier au 31 juillet 2026 (avant l'ERP), le vrac et les cartons viennent du fichier Excel de suivi de production.
 
 type SearchParams = Promise<{ date_debut?: string; date_fin?: string }>;
 
@@ -39,9 +44,18 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
   ];
 
   const currentUser = await getCurrentStockUser();
-  const [rapport, droitModifier] = await Promise.all([
-    lireRapportCompositionVrac(dateDebut, dateFin),
+  const lectureHistorique = lireHistoriqueProduction(dateDebut, dateFin);
+  const [historique, rapport, droitModifier, conditionnement] = await Promise.all([
+    lectureHistorique,
+    lectureHistorique.then((h) => lireRapportCompositionVrac(dateDebut, dateFin, h.lignes)),
     canWritePageUser(currentUser, "productionRapportCompositionVrac"),
+    // Une panne de cette partie n'empeche pas d'afficher le vrac
+    lectureHistorique
+      .then((h) => lireConditionnementUtilise(dateDebut, dateFin, h.lignes))
+      .then(
+        (donnees) => ({ donnees, erreur: null as string | null }),
+        (e: Error) => ({ donnees: null, erreur: e.message })
+      ),
   ]);
 
   return (
@@ -53,12 +67,15 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
               <p className="text-sm font-semibold uppercase tracking-[0.16em] text-sky-700">ERP Rodis</p>
               <h1 className="mt-2 text-3xl font-black tracking-tight text-slate-900">Eau / Base / MP par type</h1>
               <p className="mt-2 text-sm text-slate-600">
-                Vrac saisi dans la Fabrication du {formaterJour(dateDebut)} au {formaterJour(dateFin)}, reparti par type de produit avec tes
-                pourcentages.
+                Vrac {historique.lignes.length > 0 ? "" : "saisi dans la Fabrication "}du {formaterJour(dateDebut)} au {formaterJour(dateFin)},
+                reparti par type de produit avec tes pourcentages.
               </p>
               <p className="mt-1 text-xs text-slate-400">
                 Le % eau de chaque type sert aussi au calcul de l&apos;eau et du cout d&apos;un litre (module Cout, Eau).
               </p>
+              <a href="#conditionnement" className="mt-2 inline-block text-sm font-semibold text-sky-700 underline">
+                Voir les articles de conditionnement utilisés (flacons, pots, capsules, sleeves, cartons...)
+              </a>
             </div>
 
             <div className="flex items-center gap-3">
@@ -105,6 +122,21 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
           </form>
         </section>
 
+        {historique.erreur ? (
+          <div className="rounded-[1.75rem] border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-800">
+            Les mois de janvier a juillet 2026 (fichier Excel) n&apos;ont pas pu etre lus ({historique.erreur}) : les totaux ci-dessous ne les
+            contiennent pas. Recharge la page.
+          </div>
+        ) : historique.lignes.length > 0 ? (
+          <div className="rounded-[1.75rem] border border-sky-200 bg-sky-50 px-5 py-4 text-sm text-sky-900">
+            <span className="font-semibold">
+              Du {formaterJour(DEBUT_HISTORIQUE)} au {formaterJour(FIN_HISTORIQUE)} : chiffres du fichier Excel « Suivi Production »
+            </span>{" "}
+            (avant l&apos;ERP). Vrac = colonne QUANTITÉ VRAC, comptee une seule fois par code, a la date de son premier remplissage. Cartons =
+            colonne PRODUCTION. A partir du 1er aout : l&apos;ERP.
+          </div>
+        ) : null}
+
         {rapport.erreurPourcentages ? (
           <div className="rounded-[1.75rem] border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-800">
             Les pourcentages enregistres n&apos;ont pas pu etre lus ({rapport.erreurPourcentages}). Recharge la page avant de les modifier.
@@ -114,7 +146,14 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
         <CompositionTable
           lignes={rapport.lignes}
           peutModifier={droitModifier && !rapport.erreurPourcentages}
+          sourceVrac={historique.lignes.length > 0 ? "fichier Excel (avant aout) et Fabrication" : "saisi dans la Fabrication"}
           nomFichier={`eau-base-mp-${dateDebut}-au-${dateFin}.xlsx`}
+        />
+
+        <SectionConditionnementUtilise
+          donnees={conditionnement.donnees}
+          erreur={conditionnement.erreur}
+          nomFichier={`conditionnement-utilise-${dateDebut}-au-${dateFin}.xlsx`}
         />
       </div>
     </main>

@@ -82,7 +82,7 @@ const TILES = [
     pageKey: "productionRapportCompositionVrac",
     icon: "\u{1F9EA}",
     description:
-      "Par type de produit (lait, creme, serum, huile...) : % eau et % base a remplir, puis kg d'eau, de base et de MP du vrac fabrique.",
+      "Par type de produit (lait, creme, serum, huile...) : % eau et % base a remplir, puis kg d'eau, de base et de MP du vrac fabrique ; et le total des flacons, pots, capsules, sleeves, cartons... utilises.",
   },
   {
     label: "Cout Reel (piece/gramme)",

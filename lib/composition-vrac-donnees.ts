@@ -1,9 +1,11 @@
 import { supabaseServer } from "@/lib/supabase-server";
 import { fetchAllRowsFirstPageCount } from "@/lib/fetch-all-rows-parallel";
 import { comparerTypes, lirePourcentage, typeDuProduit, type Pourcentages, type TypeVrac } from "@/lib/composition-vrac";
+import type { LigneHistorique } from "@/lib/historique-production";
 
 // Lecture du rapport "Eau / Base / MP par type" : le vrac saisi dans la Fabrication (production_vrac_entries) sur la periode, range
-// par type de produit, et les pourcentages saisis par l'utilisateur.
+// par type de produit, et les pourcentages saisis par l'utilisateur. Les mois d'avant l'ERP sont ajoutes depuis l'historique Excel
+// (voir lib/historique-production.ts).
 
 // Les pourcentages sont gardes dans la table de reglages cout_eau_config (une seule ligne JSON), sous la cle "composition_vrac" :
 // table deja creee en base et libre, donc aucun script SQL a lancer. Ne pas supprimer cette table.
@@ -63,7 +65,11 @@ export function pourcentagesDesReglages(donnees: Record<string, unknown>): Map<s
   return resultat;
 }
 
-export async function lireRapportCompositionVrac(dateDebut: string, dateFin: string): Promise<RapportCompositionVrac> {
+export async function lireRapportCompositionVrac(
+  dateDebut: string,
+  dateFin: string,
+  historique: LigneHistorique[] = []
+): Promise<RapportCompositionVrac> {
   const [entrees, articles, reglages] = await Promise.all([
     lirePages<{ id: number; programme_ligne_id: number; quantite: number | null }>((debut, fin, compte) =>
       supabaseServer
@@ -116,18 +122,28 @@ export async function lireRapportCompositionVrac(dateDebut: string, dateFin: str
   }
 
   let kgTotal = 0;
+  // Du vrac saisi n'est jamais laisse de cote : sans type reconnu, il va dans "Autre"
+  const ajouter = (kg: number, nom: string, t: TypeVrac | null) => {
+    const cumul = typeDe(t ?? { cle: "autre", libelle: "Autre" });
+    cumul.kg += kg;
+    cumul.produits.set(nom, (cumul.produits.get(nom) ?? 0) + kg);
+    kgTotal += kg;
+  };
+
   for (const entree of entrees) {
     const kg = Number(entree.quantite ?? 0);
     if (!Number.isFinite(kg) || kg === 0) continue;
     const ligne = lignesProgramme.get(entree.programme_ligne_id);
     const article = ligne?.article_id ? articleParId.get(ligne.article_id) : undefined;
     const nom = (article?.nom_article ?? ligne?.produit ?? "").replace(/\s+/g, " ").trim() || "Produit inconnu";
-    // Du vrac saisi n'est jamais laisse de cote : sans type reconnu, il va dans "Autre"
-    const t = typeDuProduit(nom, article?.type_article) ?? { cle: "autre", libelle: "Autre" };
-    const cumul = typeDe(t);
-    cumul.kg += kg;
-    cumul.produits.set(nom, (cumul.produits.get(nom) ?? 0) + kg);
-    kgTotal += kg;
+    ajouter(kg, nom, typeDuProduit(nom, article?.type_article));
+  }
+
+  for (const ligne of historique) {
+    if (!(ligne.vracKg > 0)) continue;
+    const article = ligne.articleId ? articleParId.get(ligne.articleId) : undefined;
+    // Le type vient de la fiche ERP quand l'article est reconnu (meme classement que les mois de l'ERP)
+    ajouter(ligne.vracKg, ligne.nom, typeDuProduit(article?.nom_article ?? ligne.nom, article?.type_article ?? ligne.categorie));
   }
 
   const lignes = [...parType.values()]
