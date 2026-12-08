@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { supabaseServer } from "@/lib/supabase-server";
 import { canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
-import { fetchPlastiqueRows } from "@/app/_components/statistique-article-plastique";
+import { fetchPlastiqueRows } from "@/app/_components/statistique-plastique-donnees";
 import { lireTypeMachine } from "@/lib/type-machine-plastique";
 import { fetchEquipementsPlastique } from "@/lib/equipements-plastique";
 import { prochainNumero } from "@/lib/document-numbers";
