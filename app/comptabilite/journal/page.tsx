@@ -1,76 +1,9 @@
 import { unstable_noStore as noStore } from "next/cache";
-import { supabaseServer } from "@/lib/supabase-server";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
-
-type EcritureRow = {
-  id: number;
-  date_ecriture: string;
-  piece_reference: string | null;
-  libelle: string;
-  source_type: string;
-  created_by: string | null;
-};
-
-type LigneRow = {
-  ecriture_id: number;
-  debit: number;
-  credit: number;
-  comptes_comptables: { code: string; libelle: string } | { code: string; libelle: string }[] | null;
-};
+import { lireEcrituresDuJournal, lireLignesDuJournal, type LigneDuJournal as LigneRow } from "../lectures";
 
 type SearchParams = Promise<{ date_from?: string; date_to?: string; source_type?: string }>;
-
-async function fetchAllEcritures(dateFrom: string, dateTo: string, sourceType: string) {
-  const rows: EcritureRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    let query = supabaseServer
-      .from("ecritures_comptables")
-      .select("id, date_ecriture, piece_reference, libelle, source_type, created_by")
-      .order("id", { ascending: false })
-      .range(from, from + pageSize - 1);
-
-    if (dateFrom) query = query.gte("date_ecriture", dateFrom);
-    if (dateTo) query = query.lte("date_ecriture", dateTo);
-    if (sourceType) query = query.eq("source_type", sourceType);
-
-    const { data, error } = await query;
-    if (error) return { rows, error };
-
-    const chunk = (data ?? []) as EcritureRow[];
-    rows.push(...chunk);
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return { rows, error: null };
-}
-
-async function fetchLignesForEcritures(ecritureIds: number[]) {
-  const rows: LigneRow[] = [];
-  if (ecritureIds.length === 0) return rows;
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("ecriture_lignes")
-      .select("ecriture_id, debit, credit, comptes_comptables(code, libelle)")
-      .in("ecriture_id", ecritureIds)
-      .range(from, from + pageSize - 1);
-
-    if (error) break;
-    const chunk = (data ?? []) as unknown as LigneRow[];
-    rows.push(...chunk);
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return rows;
-}
 
 const SOURCE_TYPE_LABELS: Record<string, string> = {
   mp_achat: "Achat MP",
@@ -86,8 +19,8 @@ export default async function JournalComptablePage({ searchParams }: { searchPar
   const dateTo = (params.date_to || "").trim();
   const sourceType = (params.source_type || "").trim();
 
-  const { rows: ecritures, error } = await fetchAllEcritures(dateFrom, dateTo, sourceType);
-  const lignes = await fetchLignesForEcritures(ecritures.map((e) => e.id));
+  const { rows: ecritures, error } = await lireEcrituresDuJournal(dateFrom, dateTo, sourceType);
+  const lignes = await lireLignesDuJournal(ecritures.map((e) => e.id));
 
   const lignesByEcriture = new Map<number, LigneRow[]>();
   for (const ligne of lignes) {

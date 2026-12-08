@@ -263,13 +263,13 @@ export async function fetchSoldesParCompte(periode?: PeriodeComptable): Promise<
   return soldeByCode;
 }
 
-function normalizeFournisseur(value: string) {
+// Cle de comparaison des noms de fournisseurs (sans les espaces, en majuscules).
+export function normalizeFournisseur(value: string) {
   return value.replace(/ /g, "").trim().toUpperCase();
 }
 
-// Meme normalisation que app/clients/actions.ts (normalizeClient) - dupliquee
-// ici plutot qu'importee car ce fichier-la est "use server" cote page/UI,
-// celui-ci est un module partage sans directive.
+// Cle de comparaison des noms de clients. ATTENTION : celle de app/clients/actions.ts n'est PAS la meme
+// (elle n'enleve que les espaces insecables) - ecart connu, a corriger a part avec les donnees.
 function normalizeClient(value: string) {
   return value.replace(/ /g, "").trim().toUpperCase();
 }

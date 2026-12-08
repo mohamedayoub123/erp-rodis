@@ -1,66 +1,10 @@
 import { unstable_noStore as noStore } from "next/cache";
-import { supabaseServer } from "@/lib/supabase-server";
 import { canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { EcritureManuelleForm } from "./ecriture-form";
-import { RecentEcrituresList, type EcritureManuelleRow } from "./recent-list";
-import type { CompteOption } from "./compte-search";
-
-async function fetchAllComptes(): Promise<CompteOption[]> {
-  const rows: CompteOption[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("comptes_comptables")
-      .select("code, libelle, classe")
-      .order("code", { ascending: true })
-      .range(from, from + pageSize - 1);
-
-    if (error) break;
-    const chunk = (data ?? []) as CompteOption[];
-    rows.push(...chunk);
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return rows;
-}
-
-async function fetchEcrituresManuellesRecentes(): Promise<EcritureManuelleRow[]> {
-  const { data: ecritures } = await supabaseServer
-    .from("ecritures_comptables")
-    .select("id, date_ecriture, libelle, piece_reference, created_by")
-    .eq("source_type", "ecriture_manuelle")
-    .order("id", { ascending: false })
-    .limit(50);
-
-  const rows = (ecritures ?? []) as {
-    id: number;
-    date_ecriture: string;
-    libelle: string;
-    piece_reference: string | null;
-    created_by: string | null;
-  }[];
-  if (rows.length === 0) return [];
-
-  const { data: lignes } = await supabaseServer
-    .from("ecriture_lignes")
-    .select("ecriture_id, debit")
-    .in(
-      "ecriture_id",
-      rows.map((r) => r.id)
-    );
-
-  const totalByEcritureId = new Map<number, number>();
-  for (const ligne of (lignes ?? []) as { ecriture_id: number; debit: number }[]) {
-    totalByEcritureId.set(ligne.ecriture_id, (totalByEcritureId.get(ligne.ecriture_id) ?? 0) + Number(ligne.debit ?? 0));
-  }
-
-  return rows.map((row) => ({ ...row, total: totalByEcritureId.get(row.id) ?? 0 }));
-}
+import { RecentEcrituresList } from "./recent-list";
+import { lireComptesPourSaisie, lireEcrituresManuellesRecentes } from "../lectures";
 
 export default async function EcritureManuellePage() {
   noStore();
@@ -68,7 +12,7 @@ export default async function EcritureManuellePage() {
   const currentUser = await getCurrentStockUser();
   const canWrite = await canWritePageUser(currentUser, "comptabilite");
 
-  const [comptes, ecrituresRecentes] = await Promise.all([fetchAllComptes(), fetchEcrituresManuellesRecentes()]);
+  const [comptes, ecrituresRecentes] = await Promise.all([lireComptesPourSaisie(), lireEcrituresManuellesRecentes()]);
 
   return (
     <main className="min-h-screen bg-[linear-gradient(180deg,#f4efe5_0%,#fbf8f2_45%,#ffffff_100%)] px-4 py-6 text-slate-900 lg:px-8">

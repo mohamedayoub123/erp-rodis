@@ -1,26 +1,10 @@
 import Link from "next/link";
-import { supabaseServer } from "@/lib/supabase-server";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { formatDate } from "@/lib/format-date";
-import { fetchMontantFactureCommande, formatStatus } from "@/app/commandes/[id]/page";
+import { formatStatus } from "@/app/commandes/[id]/page";
 import { formaterFcfa } from "@/lib/formats";
-
-type ClientRow = {
-  id: number;
-  nom_client: string;
-  pays: string | null;
-  mode_transport: string | null;
-};
-
-type CommandeRow = {
-  id: number;
-  numero_proforma: string;
-  statut: string;
-  created_at: string | null;
-};
-
-type CommandePaiementRow = { commande_id: number; montant: number };
+import { lireClient, lireCommandesDuClient, lireFacturesEtPaiements } from "../lectures";
 
 export default async function ClientDetailPage({
   params,
@@ -30,13 +14,7 @@ export default async function ClientDetailPage({
   const { id } = await params;
   const clientId = Number(id);
 
-  const { data: clientData } = await supabaseServer
-    .from("clients")
-    .select("id, nom_client, pays, mode_transport")
-    .eq("id", clientId)
-    .maybeSingle();
-
-  const client = (clientData as ClientRow | null) ?? null;
+  const client = await lireClient(clientId);
 
   if (!client) {
     return (
@@ -53,55 +31,16 @@ export default async function ClientDetailPage({
     );
   }
 
-  // commandes.client est un texte libre (pas une FK) - meme convention que
-  // fetchFinancesParClient dans app/clients/page.tsx : match exact contre
-  // client.nom_client, sans normalisation.
-  const { data: commandesData } = await supabaseServer
-    .from("commandes")
-    .select("id, numero_proforma, statut, created_at")
-    .eq("client", client.nom_client)
-    .order("created_at", { ascending: false });
+  const commandes = await lireCommandesDuClient(client.nom_client);
+  const { factureByCommandeId, payeByCommandeId } = await lireFacturesEtPaiements(commandes.map((commande) => commande.id));
 
-  const commandes = (commandesData as CommandeRow[] | null) ?? [];
-  const commandeIds = commandes.map((commande) => commande.id);
-
-  // Montant facture = meme requete par-commande que la page de detail
-  // commande (411000 debit, source commande_vente) - importee de la plutot
-  // que re-derivee pour ne pas dupliquer cette logique comptable.
-  const factureByCommandeId = new Map<number, number>();
-  await Promise.all(
-    commandeIds.map(async (commandeId) => {
-      const montant = await fetchMontantFactureCommande(commandeId);
-      if (montant !== null) {
-        factureByCommandeId.set(commandeId, montant);
-      }
-    })
-  );
-
-  const payeByCommandeId = new Map<number, number>();
-  if (commandeIds.length > 0) {
-    const { data: paiementsData } = await supabaseServer
-      .from("commande_paiements")
-      .select("commande_id, montant")
-      .in("commande_id", commandeIds);
-
-    for (const paiement of (paiementsData as CommandePaiementRow[] | null) ?? []) {
-      payeByCommandeId.set(
-        paiement.commande_id,
-        (payeByCommandeId.get(paiement.commande_id) ?? 0) + Number(paiement.montant ?? 0)
-      );
-    }
-  }
-
-  let totalFacture = 0;
-  let totalPaye = 0;
   const commandeRows = commandes.map((commande) => {
     const facture = factureByCommandeId.get(commande.id) ?? 0;
     const paye = payeByCommandeId.get(commande.id) ?? 0;
-    totalFacture += facture;
-    totalPaye += paye;
     return { ...commande, facture, paye, reste: facture - paye };
   });
+  const totalFacture = commandeRows.reduce((somme, commande) => somme + commande.facture, 0);
+  const totalPaye = commandeRows.reduce((somme, commande) => somme + commande.paye, 0);
   const totalReste = totalFacture - totalPaye;
 
   return (

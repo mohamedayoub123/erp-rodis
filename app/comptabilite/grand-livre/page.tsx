@@ -1,73 +1,23 @@
 import { unstable_noStore as noStore } from "next/cache";
-import { supabaseServer } from "@/lib/supabase-server";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
+import { lireComptes, lireLignesDuCompte, type LigneDuCompte as LigneRow } from "../lectures";
 
 type CompteRow = { id: number; code: string; libelle: string };
 
-type LigneRow = {
-  debit: number;
-  credit: number;
-  ecritures_comptables: { date_ecriture: string; libelle: string; piece_reference: string | null } | { date_ecriture: string; libelle: string; piece_reference: string | null }[] | null;
-};
-
 type SearchParams = Promise<{ compte_id?: string }>;
-
-async function fetchAllComptes() {
-  const rows: CompteRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("comptes_comptables")
-      .select("id, code, libelle")
-      .order("code", { ascending: true })
-      .range(from, from + pageSize - 1);
-
-    if (error) return { rows, error };
-    const chunk = (data ?? []) as CompteRow[];
-    rows.push(...chunk);
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return { rows, error: null };
-}
-
-async function fetchLignesForCompte(compteId: number) {
-  const rows: LigneRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("ecriture_lignes")
-      .select("debit, credit, ecritures_comptables(date_ecriture, libelle, piece_reference)")
-      .eq("compte_id", compteId)
-      .range(from, from + pageSize - 1);
-
-    if (error) return { rows, error };
-    const chunk = (data ?? []) as unknown as LigneRow[];
-    rows.push(...chunk);
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return { rows, error: null };
-}
 
 export default async function GrandLivrePage({ searchParams }: { searchParams: SearchParams }) {
   noStore();
   const params = await searchParams;
   const compteId = Number(params.compte_id || "0") || null;
 
-  const { rows: comptes, error: comptesError } = await fetchAllComptes();
+  const { rows: comptes, error: comptesError } = await lireComptes<CompteRow>("id, code, libelle");
 
   let lignes: LigneRow[] = [];
   let lignesError: { message: string } | null = null;
   if (compteId) {
-    const result = await fetchLignesForCompte(compteId);
+    const result = await lireLignesDuCompte(compteId);
     lignes = result.rows;
     lignesError = result.error;
   }

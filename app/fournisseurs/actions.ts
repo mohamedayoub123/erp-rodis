@@ -12,12 +12,9 @@ import {
   COMPTE_CAISSE,
   COMPTE_FOURNISSEURS,
   creerEcriture,
+  normalizeFournisseur,
   supprimerEcriturePourSource,
 } from "@/lib/comptabilite";
-
-function normalizeFournisseur(value: string) {
-  return value.replace(/ /g, "").trim().toUpperCase();
-}
 
 async function requireFournisseursWriteAccess() {
   const currentUser = await getCurrentStockUser();

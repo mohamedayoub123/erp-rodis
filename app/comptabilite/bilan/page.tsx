@@ -4,32 +4,7 @@ import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { fetchSoldesParCompte } from "@/lib/comptabilite";
 import { computeBilan, computeCompteResultat, type LigneEtat } from "@/lib/syscohada";
-
-function formatMontant(value: number | null) {
-  if (value === null) return "-";
-  return value.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
-}
-
-function LigneRow({ ligne }: { ligne: LigneEtat }) {
-  return (
-    <tr className={ligne.isTotal || ligne.isSousTotal ? "border-t border-slate-200 bg-slate-50" : "border-t border-slate-100"}>
-      <td
-        className={`px-6 py-3 ${ligne.indent ? "pl-10 text-slate-600" : ""} ${
-          ligne.isTotal || ligne.isSousTotal ? "font-bold text-slate-900" : "text-slate-700"
-        }`}
-      >
-        {ligne.libelle}
-      </td>
-      <td
-        className={`px-6 py-3 text-right tabular-nums ${
-          ligne.isTotal || ligne.isSousTotal ? "font-bold text-slate-900" : "text-slate-700"
-        } ${ligne.montant !== null && ligne.montant < 0 ? "text-red-700" : ""}`}
-      >
-        {formatMontant(ligne.montant)}
-      </td>
-    </tr>
-  );
-}
+import { formatMontant, LigneRow } from "../ligne-etat";
 
 function RubriqueSection({ titre, lignes, total, totalLabel }: { titre: string; lignes: LigneEtat[]; total: number; totalLabel: string }) {
   return (

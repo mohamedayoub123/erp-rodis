@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { formatDate } from "@/lib/format-date";
 import { deletePaiementFournisseurAction, enregistrerPaiementFournisseurAction } from "./actions";
 import { todayIso } from "@/lib/dates";
+import { compteLabel } from "@/lib/compte-paiement";
 
 type Paiement = {
   id: number;
@@ -12,12 +13,6 @@ type Paiement = {
   datePaiement: string;
   reference: string | null;
 };
-
-function compteLabel(compteCode: string) {
-  if (compteCode === "521000") return "Banque";
-  if (compteCode === "571000") return "Caisse";
-  return compteCode;
-}
 
 // Paiements faits A un fournisseur - fait redescendre le compte 401000
 // (Fournisseurs) via enregistrerPaiementFournisseurAction (./actions.ts).

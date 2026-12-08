@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { supabaseServer } from "@/lib/supabase-server";
 import { createFournisseurAction, deleteFournisseurAction, updateFournisseurAction } from "./actions";
 import { canDeletePageUser, canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
 import { BackButton } from "@/app/_components/back-button";
@@ -9,223 +8,13 @@ import { SubmitButton } from "@/app/_components/submit-button";
 import { SearchableFilterInput } from "@/app/_components/searchable-filter-input";
 import { PaiementsFournisseur } from "./paiements-fournisseur";
 import { formaterFcfa } from "@/lib/formats";
-
-type FournisseurRow = {
-  id: number;
-  nom_fournisseur: string;
-  pays: string | null;
-};
+import { lireValeursDistinctes } from "@/lib/lire-valeurs-distinctes";
+import { lireAcheteParFournisseur, lireFournisseurs, lirePaiementsParFournisseur } from "./lectures";
 
 type SearchParams = Promise<{
   q?: string;
   pays?: string;
 }>;
-
-type FournisseurPaiementRow = {
-  id: number;
-  montant: number;
-  compteCode: string;
-  datePaiement: string;
-  reference: string | null;
-};
-
-type SourceEcritureRow = { id: number; source_id: string };
-
-export async function fetchEcrituresParSourceType(sourceType: string) {
-  const rows: SourceEcritureRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("ecritures_comptables")
-      .select("id, source_id")
-      .eq("source_type", sourceType)
-      .range(from, from + pageSize - 1);
-
-    if (error) break;
-    const chunk = (data ?? []) as SourceEcritureRow[];
-    rows.push(...chunk);
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return rows;
-}
-
-type LigneCompteRow = {
-  ecriture_id: number;
-  debit: number;
-  credit: number;
-  comptes_comptables: { code: string } | { code: string }[] | null;
-};
-
-// Montant (debit ou credit selon `champ`) par ecriture, uniquement pour les
-// lignes rattachees au compte `compteCode` - meme jointure ecriture_lignes ->
-// comptes_comptables que fetchLignesForEcritures dans
-// app/comptabilite/journal/page.tsx (comptes_comptables revient en objet ou
-// en tableau d'un element selon la relation, gere comme la-bas).
-export async function fetchMontantParEcriture(ecritureIds: number[], compteCode: string, champ: "debit" | "credit") {
-  const montantByEcriture = new Map<number, number>();
-  if (ecritureIds.length === 0) return montantByEcriture;
-
-  const idChunkSize = 500;
-  const pageSize = 1000;
-
-  for (let i = 0; i < ecritureIds.length; i += idChunkSize) {
-    const idsChunk = ecritureIds.slice(i, i + idChunkSize);
-    let from = 0;
-
-    while (true) {
-      const { data, error } = await supabaseServer
-        .from("ecriture_lignes")
-        .select("ecriture_id, debit, credit, comptes_comptables(code)")
-        .in("ecriture_id", idsChunk)
-        .range(from, from + pageSize - 1);
-
-      if (error) break;
-      const chunk = (data ?? []) as unknown as LigneCompteRow[];
-      for (const ligne of chunk) {
-        const compte = Array.isArray(ligne.comptes_comptables) ? ligne.comptes_comptables[0] : ligne.comptes_comptables;
-        if (compte?.code !== compteCode) continue;
-        const montant = champ === "debit" ? Number(ligne.debit ?? 0) : Number(ligne.credit ?? 0);
-        montantByEcriture.set(ligne.ecriture_id, (montantByEcriture.get(ligne.ecriture_id) ?? 0) + montant);
-      }
-
-      if (chunk.length < pageSize) break;
-      from += pageSize;
-    }
-  }
-
-  return montantByEcriture;
-}
-
-// lots_stock_matiere_premiere.fournisseur est un texte libre (pas une FK) -
-// meme caveat que commandes.client cote app/clients/page.tsx : on resout id
-// de lot -> nom de fournisseur tel qu'ecrit, sans normalisation.
-async function fetchLotFournisseurMap(lotIds: number[]) {
-  const map = new Map<number, string>();
-  if (lotIds.length === 0) return map;
-
-  const idChunkSize = 500;
-  const pageSize = 1000;
-
-  for (let i = 0; i < lotIds.length; i += idChunkSize) {
-    const idsChunk = lotIds.slice(i, i + idChunkSize);
-    let from = 0;
-
-    while (true) {
-      const { data, error } = await supabaseServer
-        .from("lots_stock_matiere_premiere")
-        .select("id, fournisseur")
-        .in("id", idsChunk)
-        .range(from, from + pageSize - 1);
-
-      if (error) break;
-      const chunk = (data ?? []) as { id: number; fournisseur: string | null }[];
-      for (const row of chunk) {
-        if (row.fournisseur) map.set(row.id, row.fournisseur);
-      }
-
-      if (chunk.length < pageSize) break;
-      from += pageSize;
-    }
-  }
-
-  return map;
-}
-
-// Achete (401000 credit, source mp_achat) agrege par nom de fournisseur tel
-// qu'ecrit dans lots_stock_matiere_premiere.fournisseur - match exact/case-
-// sensible contre fournisseurs.nom_fournisseur (pas de FK reelle ici).
-async function fetchAcheteParFournisseur(): Promise<Map<string, number>> {
-  const ecritures = await fetchEcrituresParSourceType("mp_achat");
-  const creditByEcriture = await fetchMontantParEcriture(
-    ecritures.map((e) => e.id),
-    "401000",
-    "credit"
-  );
-
-  const acheteByLotId = new Map<number, number>();
-  for (const ecriture of ecritures) {
-    const montant = creditByEcriture.get(ecriture.id);
-    if (!montant) continue;
-    const lotId = Number(ecriture.source_id);
-    if (!Number.isFinite(lotId)) continue;
-    acheteByLotId.set(lotId, (acheteByLotId.get(lotId) ?? 0) + montant);
-  }
-
-  const lotFournisseurMap = await fetchLotFournisseurMap([...acheteByLotId.keys()]);
-
-  const acheteByFournisseur = new Map<string, number>();
-  for (const [lotId, montant] of acheteByLotId) {
-    const fournisseurName = lotFournisseurMap.get(lotId);
-    if (!fournisseurName) continue;
-    acheteByFournisseur.set(fournisseurName, (acheteByFournisseur.get(fournisseurName) ?? 0) + montant);
-  }
-
-  return acheteByFournisseur;
-}
-
-type RawFournisseurPaiementRow = {
-  id: number;
-  fournisseur_id: number;
-  montant: number;
-  compte_code: string;
-  date_paiement: string;
-  reference: string | null;
-};
-
-// fournisseur_paiements.fournisseur_id EST une vraie FK (contrairement a
-// commandes.client) - regroupement direct par id, pas besoin de passer par
-// un nom.
-async function fetchAllFournisseurPaiements() {
-  const rows: RawFournisseurPaiementRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("fournisseur_paiements")
-      .select("id, fournisseur_id, montant, compte_code, date_paiement, reference")
-      .order("date_paiement", { ascending: false })
-      .range(from, from + pageSize - 1);
-
-    if (error) break;
-    const chunk = (data ?? []) as RawFournisseurPaiementRow[];
-    rows.push(...chunk);
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return rows;
-}
-
-async function fetchAllDistinctFournisseurValues(column: "nom_fournisseur" | "pays") {
-  const values = new Set<string>();
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("fournisseurs")
-      .select(column)
-      .range(from, from + pageSize - 1);
-
-    if (error) return { values: [...values], error };
-
-    const chunk = (data ?? []) as Record<string, string | null>[];
-    for (const row of chunk) {
-      const value = row[column];
-      if (value) values.add(value);
-    }
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return { values: [...values], error: null };
-}
 
 export default async function FournisseursPage({
   searchParams,
@@ -240,67 +29,21 @@ export default async function FournisseursPage({
   const q = (params.q || "").trim();
   const pays = (params.pays || "").trim();
 
-  const fournisseurs: FournisseurRow[] = [];
-  let error: { message: string } | null = null;
-  let from = 0;
-  const pageSize = 1000;
+  const { rows: fournisseurs, error } = await lireFournisseurs(q, pays);
 
-  while (true) {
-    let fournisseursQuery = supabaseServer
-      .from("fournisseurs")
-      .select("id, nom_fournisseur, pays")
-      .order("nom_fournisseur", { ascending: true })
-      .range(from, from + pageSize - 1);
-
-    if (q) {
-      fournisseursQuery = fournisseursQuery.ilike("nom_fournisseur", `%${q}%`);
-    }
-
-    if (pays) {
-      fournisseursQuery = fournisseursQuery.ilike("pays", `%${pays}%`);
-    }
-
-    const { data, error: pageError } = await fournisseursQuery;
-
-    if (pageError) {
-      error = pageError;
-      break;
-    }
-
-    const chunk = (data as FournisseurRow[] | null) ?? [];
-    fournisseurs.push(...chunk);
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  const [{ values: allFournisseurNames }, { values: allPaysValues }, acheteByFournisseur, allPaiements] =
-    await Promise.all([
-      fetchAllDistinctFournisseurValues("nom_fournisseur"),
-      fetchAllDistinctFournisseurValues("pays"),
-      fetchAcheteParFournisseur(),
-      fetchAllFournisseurPaiements(),
-    ]);
+  const [
+    { values: allFournisseurNames },
+    { values: allPaysValues },
+    acheteByFournisseur,
+    { paiementsByFournisseurId, payeByFournisseurId },
+  ] = await Promise.all([
+    lireValeursDistinctes("fournisseurs", "nom_fournisseur"),
+    lireValeursDistinctes("fournisseurs", "pays"),
+    lireAcheteParFournisseur(),
+    lirePaiementsParFournisseur(),
+  ]);
   const fournisseurNameOptions = allFournisseurNames.map((label, index) => ({ id: index, label }));
   const paysOptions = allPaysValues.map((label, index) => ({ id: index, label }));
-
-  const paiementsByFournisseurId = new Map<number, FournisseurPaiementRow[]>();
-  const payeByFournisseurId = new Map<number, number>();
-  for (const paiement of allPaiements) {
-    const list = paiementsByFournisseurId.get(paiement.fournisseur_id) ?? [];
-    list.push({
-      id: paiement.id,
-      montant: Number(paiement.montant ?? 0),
-      compteCode: paiement.compte_code,
-      datePaiement: paiement.date_paiement,
-      reference: paiement.reference,
-    });
-    paiementsByFournisseurId.set(paiement.fournisseur_id, list);
-    payeByFournisseurId.set(
-      paiement.fournisseur_id,
-      (payeByFournisseurId.get(paiement.fournisseur_id) ?? 0) + Number(paiement.montant ?? 0)
-    );
-  }
 
   return (
     <main className="min-h-screen bg-[linear-gradient(180deg,#f4efe5_0%,#fbf8f2_45%,#ffffff_100%)] px-6 py-8 text-slate-900 lg:px-10">

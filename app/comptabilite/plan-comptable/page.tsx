@@ -1,41 +1,19 @@
 import { unstable_noStore as noStore } from "next/cache";
-import { supabaseServer } from "@/lib/supabase-server";
 import { canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { SubmitButton } from "@/app/_components/submit-button";
 import { createCompteAction, updateCompteAction } from "./actions";
+import { lireComptes } from "../lectures";
 
 type CompteRow = { id: number; code: string; libelle: string; classe: number };
-
-async function fetchAllComptes() {
-  const rows: CompteRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("comptes_comptables")
-      .select("id, code, libelle, classe")
-      .order("code", { ascending: true })
-      .range(from, from + pageSize - 1);
-
-    if (error) return { rows, error };
-    const chunk = (data ?? []) as CompteRow[];
-    rows.push(...chunk);
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return { rows, error: null };
-}
 
 export default async function PlanComptablePage() {
   noStore();
   const currentUser = await getCurrentStockUser();
   const canWrite = await canWritePageUser(currentUser, "comptabilite");
 
-  const { rows: comptes, error } = await fetchAllComptes();
+  const { rows: comptes, error } = await lireComptes<CompteRow>("id, code, libelle, classe");
 
   return (
     <main className="min-h-screen bg-[linear-gradient(180deg,#f4efe5_0%,#fbf8f2_45%,#ffffff_100%)] px-4 py-6 text-slate-900 lg:px-8">

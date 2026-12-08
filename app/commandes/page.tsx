@@ -19,6 +19,7 @@ import {
   getCurrentStockUser,
 } from "@/lib/stock-auth";
 import { formatDate } from "@/lib/format-date";
+import { lireValeursDistinctes } from "@/lib/lire-valeurs-distinctes";
 import { SearchableFilterInput } from "@/app/_components/searchable-filter-input";
 import { PretStockToggle } from "./pret-stock-toggle";
 import { fetchDimensionsProduitsFinis, volumeCartonM3 } from "@/lib/dimensions-produit";
@@ -122,36 +123,6 @@ function getBaseProforma(numeroProforma: string) {
   return numeroProforma.replace(/-\d+$/, "");
 }
 
-// Liste complete (non filtree, non paginee) des valeurs distinctes de
-// numero_proforma / client - separee de la requete principale (limit 300,
-// filtree par q/statut) pour alimenter le menu de recherche avec toutes les
-// commandes existantes.
-async function fetchAllDistinctCommandeValues(column: "numero_proforma" | "client") {
-  const values = new Set<string>();
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("commandes")
-      .select(column)
-      .range(from, from + pageSize - 1);
-
-    if (error) return { values: [...values], error };
-
-    const chunk = (data ?? []) as Record<string, string | null>[];
-    for (const row of chunk) {
-      const value = row[column];
-      if (value) values.add(value);
-    }
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return { values: [...values], error: null };
-}
-
 // Pour savoir sur quelles commandes montrer "Annuler dispatch" directement
 // depuis la liste (sans devoir ouvrir chaque commande) - une commande est
 // "dispatchee" des qu'elle a au moins une ligne fifo_resultats.
@@ -253,8 +224,8 @@ export default async function CommandesPage({
 
   const [{ data, error }, { values: proformaValues }, { values: clientValues }] = await Promise.all([
     commandesQuery.limit(300),
-    fetchAllDistinctCommandeValues("numero_proforma"),
-    fetchAllDistinctCommandeValues("client"),
+    lireValeursDistinctes("commandes", "numero_proforma"),
+    lireValeursDistinctes("commandes", "client"),
   ]);
   const searchOptions = [...new Set([...proformaValues, ...clientValues])].map((label, index) => ({
     id: index,

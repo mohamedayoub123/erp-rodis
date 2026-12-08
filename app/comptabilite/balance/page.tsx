@@ -1,56 +1,12 @@
 import Link from "next/link";
 import { unstable_noStore as noStore } from "next/cache";
-import { supabaseServer } from "@/lib/supabase-server";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { COMPTE_STOCK_MP, COMPTE_STOCK_PRODUIT_FINI, COMPTE_EN_COURS_PRODUCTION } from "@/lib/comptabilite";
 import { formaterNombre } from "@/lib/formats";
+import { lireComptes, lireMouvementsDesComptes } from "../lectures";
 
 type CompteRow = { id: number; code: string; libelle: string; classe: number };
-type LigneRow = { compte_id: number; debit: number; credit: number };
-
-async function fetchAllComptes(): Promise<CompteRow[]> {
-  const rows: CompteRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("comptes_comptables")
-      .select("id, code, libelle, classe")
-      .order("code", { ascending: true })
-      .range(from, from + pageSize - 1);
-
-    if (error) break;
-    const chunk = (data as CompteRow[] | null) ?? [];
-    rows.push(...chunk);
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return rows;
-}
-
-async function fetchAllLignes(): Promise<LigneRow[]> {
-  const rows: LigneRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("ecriture_lignes")
-      .select("compte_id, debit, credit")
-      .range(from, from + pageSize - 1);
-
-    if (error) break;
-    const chunk = (data as LigneRow[] | null) ?? [];
-    rows.push(...chunk);
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return rows;
-}
 
 // Classes du plan comptable OHADA (comptes_comptables.classe, 1 chiffre) -
 // meme decoupage que le plan importe (voir plan-comptable). "Capitaux"
@@ -84,7 +40,10 @@ export default async function BalancePage({ searchParams }: { searchParams: Sear
   const qFilter = (params.q || "").trim().toLowerCase();
   const hasFilters = Boolean(classeFilter || qFilter);
 
-  const [comptes, lignes] = await Promise.all([fetchAllComptes(), fetchAllLignes()]);
+  const [comptes, lignes] = await Promise.all([
+    lireComptes<CompteRow>("id, code, libelle, classe").then((lecture) => lecture.rows),
+    lireMouvementsDesComptes(),
+  ]);
 
   const totauxParCompte = new Map<number, { debit: number; credit: number }>();
   for (const ligne of lignes) {

@@ -499,7 +499,7 @@ type CommandePaiementRow = {
 // Montant facture pour cette commande = le debit du compte 411000 (Clients)
 // sur l'ecriture de vente creee a la livraison (voir creerEcritureVente dans
 // ../actions.ts, source_type "commande_vente") - meme jointure que
-// fetchLignesForEcritures dans app/comptabilite/journal/page.tsx. null tant
+// lireLignesDuJournal dans app/comptabilite/lectures.ts. null tant
 // que la commande n'a pas encore ete livree/facturee (aucune ecriture
 // trouvee), jamais une erreur.
 export async function fetchMontantFactureCommande(commandeId: number): Promise<number | null> {

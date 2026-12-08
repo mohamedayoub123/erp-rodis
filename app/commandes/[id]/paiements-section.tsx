@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { formatDate } from "@/lib/format-date";
 import { deletePaiementCommandeAction, enregistrerPaiementCommandeAction } from "../actions";
 import { todayIso } from "@/lib/dates";
+import { compteLabel } from "@/lib/compte-paiement";
 
 type Paiement = {
   id: number;
@@ -12,12 +13,6 @@ type Paiement = {
   datePaiement: string;
   reference: string | null;
 };
-
-function compteLabel(compteCode: string) {
-  if (compteCode === "521000") return "Banque";
-  if (compteCode === "571000") return "Caisse";
-  return compteCode;
-}
 
 // Paiements clients sur une commande - seul moyen de faire redescendre le
 // compte 411000 (Clients) apres la facturation (voir enregistrerPaiementCommandeAction
