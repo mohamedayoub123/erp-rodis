@@ -15,6 +15,7 @@ import { lireChargesPeriode } from "./charges";
 import { ResumeCouts } from "./resume-couts";
 import { RapportPdf } from "./rapport-pdf";
 import { DetailCharges } from "./detail-charges";
+import { BoutonExcelRapport } from "./bouton-excel";
 import { prixBaseMpDesReglages, totauxConditionnement, totauxVrac, type PrixBaseMp } from "@/lib/resume-couts";
 
 // En haut : un resume (totaux seulement) avec les prix - eau de la fiche cout eau, base et MP tapes sur la page, conditionnement,
@@ -98,6 +99,19 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
       ? "fichier Excel Suivi Production"
       : "fichier Excel (jusqu'à fin août) et Fabrication";
 
+  // Les memes chiffres pour le PDF et pour l'Excel
+  const periode = `Du ${formaterJour(dateDebut)} au ${formaterJour(dateFin)}`;
+  const donneesResume = {
+    vrac: totauxDuVrac,
+    prixLitre: prixEau?.prixLitre ?? null,
+    prixBase: prixBaseMp.base,
+    prixMp: prixBaseMp.mp,
+    conditionnement: familles,
+    cartonsSansFormule,
+    charges,
+    voirPrix,
+  };
+
   return (
     <>
     {/* A l'impression (bouton PDF), l'ecran est cache : seul le rapport mis en page sort (RapportPdf, plus bas) */}
@@ -132,11 +146,21 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
                   label="Télécharger en PDF"
                   miseEnPage={{ bloc: ".rapport-pdf", page: ".rp-page" }}
                 />
+                <BoutonExcelRapport
+                  nomFichier={`Cout de production - ${dateDebut} au ${dateFin}`}
+                  rapport={{
+                    periode,
+                    donnees: donneesResume,
+                    types: rapport.lignes.map(({ libelle, kg, pourcentages }) => ({ libelle, kg, pourcentages })),
+                    conditionnement: donneesConditionnement?.lignes ?? null,
+                    poidsPrix,
+                  }}
+                />
                 <BackButton href="/production/rapport" label="Retour rapports" />
                 <RefreshButton />
               </div>
               <p className="max-w-md text-xs text-slate-500 sm:text-right">
-                Le fichier se télécharge directement, en A4 vertical. Il reprend les chiffres enregistrés.
+                PDF en A4 vertical, ou Excel avec un onglet par tableau. Les deux reprennent les chiffres enregistrés.
               </p>
             </div>
           </div>
@@ -236,18 +260,9 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
     </main>
 
     <RapportPdf
-      periode={`Du ${formaterJour(dateDebut)} au ${formaterJour(dateFin)}`}
+      periode={periode}
       editeLe={formaterJour(aujourdhui)}
-      donnees={{
-        vrac: totauxDuVrac,
-        prixLitre: prixEau?.prixLitre ?? null,
-        prixBase: prixBaseMp.base,
-        prixMp: prixBaseMp.mp,
-        conditionnement: familles,
-        cartonsSansFormule,
-        charges,
-        voirPrix,
-      }}
+      donnees={donneesResume}
       types={rapport.lignes}
       conditionnement={donneesConditionnement}
       poidsPrix={poidsPrix}
