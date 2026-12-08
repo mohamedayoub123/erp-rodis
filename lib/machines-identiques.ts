@@ -117,3 +117,31 @@ export function produitsAEcrire(produits: ProduitMachine[], groupe: number[], so
   }
   return aEcrire;
 }
+
+// Un meme produit peut avoir deux fiches ("CREME X 150 ML" et "Creme X 150ML") : meme nom a l'accent, la casse et les
+// espaces pres. Une chaine ne doit le porter qu'une fois.
+export function cleNomProduit(nom: string | null | undefined): string {
+  return String(nom ?? "")
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toUpperCase()
+    .replace(/\s+/g, "");
+}
+
+// Fiches en trop dans un groupe de machines identiques : pour un meme nom on garde la fiche de la machine source, sinon la
+// plus recente.
+export function fichesEnDouble(produits: ProduitMachine[], sourceId: number, noms: Map<number, string>): Set<number> {
+  const parNom = new Map<string, Set<number>>();
+  for (const produit of produits) {
+    const cle = cleNomProduit(noms.get(produit.article_id));
+    if (cle) parNom.set(cle, (parNom.get(cle) ?? new Set()).add(produit.article_id));
+  }
+  const surSource = new Set(produits.filter((p) => p.machine_id === sourceId).map((p) => p.article_id));
+  const enTrop = new Set<number>();
+  for (const fiches of parNom.values()) {
+    if (fiches.size < 2) continue;
+    const triees = [...fiches].sort((a, b) => Number(surSource.has(b)) - Number(surSource.has(a)) || b - a);
+    for (const id of triees.slice(1)) enTrop.add(id);
+  }
+  return enTrop;
+}

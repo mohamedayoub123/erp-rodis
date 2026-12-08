@@ -657,6 +657,15 @@ export const PAGE_REGISTRY: PageDefinition[] = [
     pathPrefixes: ["/programe-par-ligne"],
     adminGroup: "Programme par ligne",
   },
+  // Planification automatique : propose les PL, rien n'est cree sans un clic. Module NOUVEAU, ferme par defaut sauf pour les
+  // admins (absent de PAGES_EXISTANTES).
+  {
+    key: "planificationAuto",
+    module: "Production",
+    label: "Planification automatique (proposer et creer les PL)",
+    pathPrefixes: ["/production/planification"],
+    adminGroup: "Planification automatique",
+  },
   {
     key: "historiqueProgramme",
     module: "Production",

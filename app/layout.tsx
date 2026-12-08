@@ -17,6 +17,7 @@ import {
 import { peutDemanderAutorisation } from "@/lib/autorisations-regles";
 import { GlobalNav } from "./_components/global-nav";
 import { PanneauAutorisations } from "./_components/panneau-autorisations";
+import { AlertePlanification } from "./_components/alerte-planification";
 import { RouteAccessGate } from "./_components/route-access-gate";
 import { ServiceWorkerRegister } from "./_components/service-worker-register";
 import { SessionWatcher } from "./_components/session-watcher";
@@ -167,6 +168,8 @@ export default async function RootLayout({
             <PanneauAutorisations role={roleAutorisation} />
           </Suspense>
         ) : null}
+        {/* Manque d'articles de conditionnement / articles arrives : pour ceux qui ont la Planification */}
+        {pageViewMap.planificationAuto ? <AlertePlanification /> : null}
         <div className="min-h-full">
           {/* La barre utilisateur est dans l'en-tete, sur la meme ligne que le logo et "ERP Rodis" (a droite) */}
           <GlobalNav

@@ -158,7 +158,7 @@ export async function dispatchExistingProgrammeLigneGroupAction(
     const { data, error } = await supabaseServer
       .from("programme_lignes")
       .select(
-        "id, zone, chaine, article_id, produit, type_article, qt_carton, vrac_a_fabriquer, plateforme, date_jour, machine_fabrication_id"
+        "id, zone, chaine, article_id, produit, type_article, qt_carton, vrac_a_fabriquer, plateforme, date_jour, machine_fabrication_id, remarque"
       )
       .or(`groupe_id.eq.${groupeId},and(groupe_id.is.null,id.eq.${groupeId})`)
       .order("id", { ascending: true });
@@ -179,6 +179,7 @@ export async function dispatchExistingProgrammeLigneGroupAction(
       plateforme: string | null;
       date_jour: string;
       machine_fabrication_id: number | null;
+      remarque: string | null;
     }[];
 
     if (lignes.length === 0) {
@@ -199,6 +200,7 @@ export async function dispatchExistingProgrammeLigneGroupAction(
       programe: "",
       // le decoupage en lots suit la machine Fabrication choisie sur la ligne
       machine_fabrication_id: ligne.machine_fabrication_id,
+      remarque: ligne.remarque,
     }));
 
     if (filledRows.length === 0) {

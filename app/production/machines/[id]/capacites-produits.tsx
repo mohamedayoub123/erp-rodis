@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useRef, useState } from "react";
+import { useActionState, useState, useTransition } from "react";
 import { DeleteIconButton } from "@/app/_components/delete-icon-button";
 import { HEURES_PAR_JOUR, lireCapacite } from "@/lib/machine-capacite";
 import { deleteMachineProduitAction, updateCapacitesProduitsAction } from "../actions";
@@ -28,7 +28,9 @@ export function CapacitesProduits({
   canEdit,
   canDelete,
   produits,
+  avecCadence,
 }: {
+  avecCadence: boolean; // chaine de conditionnement : la capacite ecrite est aussi la cadence de l'article
   machineId: number;
   machineNom: string;
   identiques: string[];
@@ -42,12 +44,23 @@ export function CapacitesProduits({
   const [parContenance, setParContenance] = useState<Record<string, string>>({});
   const [recherche, setRecherche] = useState("");
   const [seulementVides, setSeulementVides] = useState(false);
-  const formulaire = useRef<HTMLFormElement>(null);
+  const [, demarrer] = useTransition();
+
+  // "OK" d'une ligne : enregistre seulement ce produit
+  function enregistrer(produit: ProduitCapacite) {
+    const formData = new FormData();
+    formData.set("machine_id", String(machineId));
+    formData.set("changements", JSON.stringify([{ id: produit.id, capacite: valeur(produit) }]));
+    demarrer(() => action(formData));
+  }
 
   const valeur = (produit: ProduitCapacite) => saisies[produit.id] ?? texte(produit.capacite);
   const modifie = (produit: ProduitCapacite) =>
     saisies[produit.id] !== undefined && !Object.is(lireCapacite(saisies[produit.id]), produit.capacite);
   const changements = produits.filter(modifie).map((produit) => ({ id: produit.id, capacite: saisies[produit.id] }));
+  // OK aussi quand la capacite enregistree n'est pas encore la cadence de l'article
+  const aValider = (produit: ProduitCapacite) =>
+    modifie(produit) || (avecCadence && produit.capacite !== null && Number(produit.cadence) !== produit.capacite);
 
   const contenances = [...new Set(produits.map((produit) => produit.contenance).filter((c): c is number => !!c && c > 0))].sort(
     (a, b) => a - b
@@ -81,7 +94,7 @@ export function CapacitesProduits({
           Capacite des produits ({produits.length} produit{produits.length > 1 ? "s" : ""}, {sansCapacite} sans capacite)
         </p>
         <p className="text-sm text-slate-600">
-          Capacite en <strong>pieces par minute</strong> (au depart : la cadence ecrite sur l&apos;article). {canEdit ? "Ecris les valeurs puis clique sur « Valider les capacites »." : null}
+          Capacite en <strong>pieces par minute</strong>{avecCadence ? " : c'est la cadence de l'article" : ""}. {canEdit ? "Ecris la valeur puis clique sur « OK » (ou « Valider les capacites » pour plusieurs)." : null}
           {identiques.length > 0 ? ` Les memes valeurs vont aussi sur : ${identiques.join(", ")}.` : null}
         </p>
 
@@ -164,6 +177,7 @@ export function CapacitesProduits({
                 <td className="px-3 py-2 text-slate-600">{produit.cadence ? format(produit.cadence) : "-"}</td>
                 <td className="px-3 py-2 text-slate-600">
                   {canEdit ? (
+                    <span className="flex items-center gap-2">
                     <input
                       type="text"
                       inputMode="decimal"
@@ -175,13 +189,25 @@ export function CapacitesProduits({
                       onKeyDown={(event) => {
                         if (event.key !== "Enter") return;
                         event.preventDefault();
-                        formulaire.current?.requestSubmit();
+                        if (aValider(produit)) enregistrer(produit);
                       }}
                       aria-label={`Capacite de ${produit.nom} sur ${machineNom}`}
                       className={`w-24 rounded border px-2 py-1 text-sm text-slate-800 focus:border-sky-400 focus:outline-none ${
                         modifie(produit) ? "border-amber-400 bg-amber-50" : "border-slate-200"
                       }`}
                     />
+                    {aValider(produit) ? (
+                      <button
+                        type="button"
+                        disabled={enCours}
+                        onClick={() => enregistrer(produit)}
+                        title={avecCadence ? "Enregistrer, aussi dans la cadence de l'article" : "Enregistrer"}
+                        className="rounded bg-sky-700 px-3 py-1 text-xs font-semibold text-white disabled:opacity-50"
+                      >
+                        OK
+                      </button>
+                    ) : null}
+                    </span>
                   ) : (
                     texte(produit.capacite) || "-"
                   )}
@@ -218,7 +244,7 @@ export function CapacitesProduits({
 
       {canEdit ? (
         <div className="sticky bottom-0 rounded-b-[1.75rem] border-t border-slate-100 bg-white px-5 py-3">
-          <form ref={formulaire} action={action} className="flex flex-wrap items-center gap-3">
+          <form action={action} className="flex flex-wrap items-center gap-3">
             <input type="hidden" name="machine_id" value={machineId} />
             <input type="hidden" name="changements" value={JSON.stringify(changements)} />
             <button
@@ -236,7 +262,7 @@ export function CapacitesProduits({
                 Annuler
               </button>
             ) : null}
-            {etat.message && !(etat.ok && changements.length > 0) ? (
+            {etat.message ? (
               <span className={`text-sm font-semibold ${etat.ok ? "text-emerald-700" : "text-red-700"}`}>{etat.message}</span>
             ) : null}
           </form>

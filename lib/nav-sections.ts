@@ -111,6 +111,7 @@ export const navItems: NavItem[] = [
         pageKey: "productionSuiviProductionListe",
       },
       { href: "/programe-par-ligne", label: "Programme par ligne", pageKey: "programeParLigne" },
+      { href: "/production/planification", label: "Planification auto", pageKey: "planificationAuto" },
       { href: "/historique-programme", label: "Historique programme", pageKey: "historiqueProgramme" },
       {
         href: "/ravitailleur-par-ligne",

@@ -7,6 +7,7 @@ import {
   SQL_MACHINES_IDENTIQUES,
   machinesIdentiquesDisponible,
   membresDuGroupe,
+  cleNomProduit,
   type MachineGroupe,
 } from "@/lib/machines-identiques";
 import { BackButton } from "@/app/_components/back-button";
@@ -133,8 +134,10 @@ export default async function MachineDetailPage({ params }: { params: Promise<{ 
   const articleById = new Map(articles.map((article) => [article.id, article]));
   const articleLabelById = new Map(articles.map((article) => [article.id, article.label]));
   const usedArticleIds = new Set(produits.map((produit) => produit.article_id));
+  // Un produit deja sur la machine n'est plus propose, meme sous son autre fiche (meme nom)
+  const nomsPris = new Set(produits.map((produit) => cleNomProduit(articleLabelById.get(produit.article_id))));
   const availableArticles = articles
-    .filter((article) => !usedArticleIds.has(article.id))
+    .filter((article) => !usedArticleIds.has(article.id) && !nomsPris.has(cleNomProduit(article.label)))
     .map((article) => ({ id: article.id, label: article.label }));
   const isFabrication = machine.type === "Fabrication";
 
@@ -270,6 +273,7 @@ export default async function MachineDetailPage({ params }: { params: Promise<{ 
             identiques={identiques.map((autre) => `${autre.nom}${autre.zone ? ` (${autre.zone})` : ""}`)}
             canEdit={canEdit}
             canDelete={canDelete}
+            avecCadence={machine.type === "Conditionnement"}
             produits={produitsSorted.map((produit) => ({
               id: produit.id,
               nom: articleLabelById.get(produit.article_id) || "-",

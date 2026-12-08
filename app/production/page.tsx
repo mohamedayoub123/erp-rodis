@@ -33,6 +33,13 @@ const TILES = [
     description: "Planning du jour par zone/chaine : produit, qt carton, vrac a fabriquer, plateforme.",
   },
   {
+    label: "Planification auto",
+    href: "/production/planification",
+    pageKey: "planificationAuto",
+    icon: "🤖",
+    description: "L'ERP propose les programmes (PL) : manques des commandes d'abord, puis stock Min / Max, selon les chaines.",
+  },
+  {
     label: "Historique programme",
     href: "/historique-programme",
     pageKey: "historiqueProgramme",

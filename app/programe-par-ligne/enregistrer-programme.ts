@@ -50,7 +50,7 @@ export async function performProgrammeLigneSave(
     machine_fabrication_id: row.machine_fabrication_id ?? null,
     date_jour: dateJour,
     cree_par: creePar,
-    remarque: remarque || null,
+    remarque: row.remarque || remarque || null,
     // Un programme fraichement saisi n'est pas encore confirme pour le
     // suivi de production (Dashboard/Calendrier) - il ne le devient qu'une
     // fois valide via le bouton "Save" de Ravitailleur par ligne (voir

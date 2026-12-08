@@ -4,6 +4,7 @@ import type { PendingProgrammeRow, ArticleFullInfo, DispatcherDraftRow } from ".
 import { type MachineCapacite, type LimitesKg, limitesMachineFabrication, limitesDuLot } from "@/lib/machine-capacite";
 import { computeArticleFamilyKey } from "@/lib/article-code-family";
 import { computeQtCarton, rangerReliquatsEnLots, splitVracIntoBatches } from "@/lib/dispatcher-shared";
+import { garderCartons } from "@/lib/marque-recuperation";
 
 // computeQtCarton importee de lib/dispatcher-shared.ts (voir plus haut) -
 // une copie locale existait ici, jamais mise a jour lors du passage a
@@ -387,6 +388,17 @@ export function buildDispatcherDraftRows(
       }
     });
   }
+
+  // Lignes "reste du vrac a recuperer" : la preparation reste entiere, mais la ligne garde sa quantite de cartons
+  filledRows.forEach((row, sourceIndex) => {
+    if (row.qt_carton === null || !garderCartons(row.remarque)) return;
+    let reste = row.qt_carton;
+    for (const draft of draftRows) {
+      if (draft.sourceIndex !== sourceIndex || draft.qtCarton === null) continue;
+      draft.qtCarton = Math.min(draft.qtCarton, reste);
+      reste -= draft.qtCarton;
+    }
+  });
 
   return { draftRows, warnings };
 }

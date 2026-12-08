@@ -16,6 +16,8 @@ export type PendingProgrammeRow = {
   vrac_a_fabriquer: number | null;
   plateforme: string;
   programe: string;
+  // Note propre a la ligne (planification automatique) : remplace alors la remarque generale du programme
+  remarque?: string | null;
 };
 
 export type ArticleFullInfo = {

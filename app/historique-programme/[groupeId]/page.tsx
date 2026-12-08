@@ -16,6 +16,7 @@ import { fetchPlCodeByGroupeId, fetchPdRefsBySourceGroupeId } from "@/lib/progra
 import { FluxALaDemande } from "@/app/_components/flux-a-la-demande";
 import { chargerFluxPlAction } from "./actions";
 import { codesDesLignes } from "./codes";
+import { lireRemarque } from "@/lib/marque-recuperation";
 
 type ProgrammeLigneRow = {
   id: number;
@@ -118,8 +119,8 @@ export default async function HistoriqueProgrammeDetailPage({
                   ? ` - Cree par ${lignes[0].cree_par} (${formatDateTime(lignes[0].created_at)})`
                   : ""}
               </p>
-              {lignes[0]?.remarque ? (
-                <p className="mt-2 text-base font-semibold text-sky-700">{lignes[0].remarque}</p>
+              {lireRemarque(lignes[0]?.remarque).programme ? (
+                <p className="mt-2 text-base font-semibold text-sky-700">{lireRemarque(lignes[0]?.remarque).programme}</p>
               ) : null}
               <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-slate-600">
                 Dispatche dans :
@@ -197,7 +198,12 @@ export default async function HistoriqueProgrammeDetailPage({
                     <td className="px-4 py-3 font-medium text-slate-900">{ligne.zone}</td>
                     <td className="px-4 py-3 font-medium text-slate-900">{ligne.chaine}</td>
                     <td className="px-4 py-3 text-slate-600">{ligne.type_article || "-"}</td>
-                    <td className="px-4 py-3 text-slate-600">{ligne.produit || "-"}</td>
+                    <td className="px-4 py-3 text-slate-600">
+                      {ligne.produit || "-"}
+                      {lireRemarque(ligne.remarque).note ? (
+                        <p className="text-xs font-semibold text-amber-700">{lireRemarque(ligne.remarque).note}</p>
+                      ) : null}
+                    </td>
                     <td className="px-4 py-3 text-slate-600">{ligne.numero_lot || "-"}</td>
                     <td className="px-4 py-3 text-slate-600">
                       {ligne.qt_carton !== null ? Math.round(ligne.qt_carton).toLocaleString("fr-FR") : "-"}
