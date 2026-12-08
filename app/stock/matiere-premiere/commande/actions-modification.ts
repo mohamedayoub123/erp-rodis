@@ -1,6 +1,6 @@
 "use server";
 
-// Modifier un dossier Import : evenement, prix d'un lot, statut.
+// Modifier un dossier Import : evenement, prix d'un lot, statut, mode de transport.
 
 import { requireEditAccess, revalidateCommandeMpPages } from "./droits";
 import { resolveDevise } from "@/lib/devise-options";
@@ -23,7 +23,7 @@ import { recalculerEcritureAchatMp } from "./ecriture-achat";
 import { logAudit } from "@/lib/audit-log";
 import { redirect } from "next/navigation";
 import { encodeDossierId } from "./dossier-id";
-import { STATUT_DOSSIER_MP_OPTIONS } from "./constants";
+import { MODES_TRANSPORT, STATUT_DOSSIER_MP_OPTIONS } from "./constants";
 
 // Corrige/remplit le prix d'un lot deja receptionne (page "Prix des lots
 // MP") - les lots receptionnes avant l'ajout du prix, ou receptionnes sans,
@@ -384,6 +384,38 @@ export async function updateDossierMpStatutAction(formData: FormData) {
 
     if (error) throw new Error(error.message);
   }
+
+  revalidateCommandeMpPages();
+}
+
+// Mode de transport d'un dossier (Conteneur, Camion, Avion, Local). Information administrative : modifiable a tout statut.
+// Choix vide = on retire le mode. Un dossier sans ligne de suivi en recoit une, au statut affiche par defaut.
+export async function updateDossierMpTransportAction(formData: FormData) {
+  await requireEditAccess();
+
+  const nDoss4d = parseOptionalText(formData, "n_doss_4d");
+  const nDossErp = parseOptionalText(formData, "n_doss_erp");
+  const mode = parseOptionalText(formData, "mode_transport");
+
+  if (!nDoss4d && !nDossErp) throw new Error("Dossier invalide.");
+  if (mode && !(MODES_TRANSPORT as readonly string[]).includes(mode)) throw new Error("Mode de transport invalide.");
+
+  let query = supabaseServer.from("dossiers_import_mp_statut").select("id");
+  query = nDoss4d ? query.eq("n_doss_4d", nDoss4d) : query.is("n_doss_4d", null);
+  query = nDossErp ? query.eq("n_doss_erp", nDossErp) : query.is("n_doss_erp", null);
+  const { data: existing, error: lectureError } = await query.maybeSingle();
+  if (lectureError) throw new Error(lectureError.message);
+
+  const { error } = existing
+    ? await supabaseServer
+        .from("dossiers_import_mp_statut")
+        .update({ mode_transport: mode, updated_at: new Date().toISOString() })
+        .eq("id", (existing as { id: number }).id)
+    : await supabaseServer
+        .from("dossiers_import_mp_statut")
+        .insert([{ n_doss_4d: nDoss4d, n_doss_erp: nDossErp, statut: STATUT_DOSSIER_MP_OPTIONS[0], mode_transport: mode }]);
+
+  if (error) throw new Error(error.message);
 
   revalidateCommandeMpPages();
 }

@@ -2,6 +2,8 @@
 
 import { lireLignesBc, lireStatutsDossiers } from "../lectures";
 import { supabaseServer } from "@/lib/supabase-server";
+import { lireToutesLesLignes } from "@/lib/lire-toutes-les-lignes";
+import { dossierKey } from "@/lib/dossier-import-mp";
 
 export type ImportRow = {
   id: number;
@@ -36,6 +38,7 @@ export type DossierGroup = {
   dateRecente: string | null;
   statut: string;
   datePrevueReception: string | null;
+  modeTransport: string | null;
   codes: string[];
   articles: string[];
 };
@@ -76,3 +79,16 @@ export async function fetchAllImports() {
 }
 
 export const fetchAllDossierStatuts = () => lireStatutsDossiers<DossierStatutRow>();
+
+// Mode de transport choisi pour chaque dossier. Lu a part des statuts : tant que la colonne n'existe pas
+// (add_mode_transport_dossiers_import_mp.sql pas lance), les statuts doivent continuer a s'afficher.
+export async function lireModesTransport() {
+  const { rows, error } = await lireToutesLesLignes<{ n_doss_4d: string | null; n_doss_erp: string | null; mode_transport: string | null }>(
+    (from, to) => supabaseServer.from("dossiers_import_mp_statut").select("n_doss_4d, n_doss_erp, mode_transport").order("id").range(from, to)
+  );
+  const parDossier = new Map<string, string>();
+  for (const row of rows) {
+    if (row.mode_transport) parDossier.set(dossierKey(row.n_doss_4d, row.n_doss_erp), row.mode_transport);
+  }
+  return { parDossier, erreur: error ? error.message : null };
+}

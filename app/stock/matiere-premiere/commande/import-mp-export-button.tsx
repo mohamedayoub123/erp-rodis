@@ -15,6 +15,7 @@ export function ImportMpExportButton({ groups, todayIso }: { groups: DossierGrou
     const headerLabels = [
       "Doss. 4D",
       "Doss. ERP",
+      "Mode de transport",
       "Nb articles",
       "Qte importee",
       "Date recente",
@@ -35,6 +36,7 @@ export function ImportMpExportButton({ groups, todayIso }: { groups: DossierGrou
       const row = sheet.addRow([
         group.nDoss4d || "-",
         group.nDossErp || "-",
+        group.modeTransport || "-",
         group.nbArticles,
         group.quantiteTotale,
         formatDate(group.dateRecente),

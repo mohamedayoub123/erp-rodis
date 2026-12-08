@@ -13,8 +13,8 @@ import { DateJmaFormField } from "@/app/_components/date-jma-input";
 import { matchesArticleSearch } from "@/lib/article-search";
 import { encodeDossierId } from "./dossier-id";
 import { deleteDossierImportsAction } from "./actions-suppression";
-import { updateDossierMpStatutAction } from "./actions-modification";
-import { STATUT_DOSSIER_MP_OPTIONS, statutDossierMpBadgeClass } from "./constants";
+import { updateDossierMpStatutAction, updateDossierMpTransportAction } from "./actions-modification";
+import { MODES_TRANSPORT, STATUT_DOSSIER_MP_OPTIONS, statutDossierMpBadgeClass } from "./constants";
 import {
   CLE_PAGE_SUIVI_CONTENEURS,
   LIBELLE_PHASE,
@@ -32,6 +32,7 @@ import {
   fetchAllImports,
   fetchAllDossierStatuts,
   fetchAllBcLigneInfo,
+  lireModesTransport,
   type ImportRow,
   type DossierGroup,
   type BcLigneInfo,
@@ -79,11 +80,12 @@ export default async function CommandeMpPage({ searchParams }: { searchParams: S
   const canDelete = await canDeletePageUser(currentUser, "commandeMp");
   const canViewSuivi = await canViewPageUser(currentUser, CLE_PAGE_SUIVI_CONTENEURS);
 
-  const [{ rows, error }, { rows: statutRows }, bcLigneRows, suivi] = await Promise.all([
+  const [{ rows, error }, { rows: statutRows }, bcLigneRows, suivi, transport] = await Promise.all([
     fetchAllImports(),
     fetchAllDossierStatuts(),
     fetchAllBcLigneInfo(),
     lireLignesSuivi(),
+    lireModesTransport(),
   ]);
 
   // Conteneurs suivis, regroupes par dossier (meme cle que les groupes ci-dessous)
@@ -144,6 +146,7 @@ export default async function CommandeMpPage({ searchParams }: { searchParams: S
         }, null),
         statut: statutInfo?.statut ?? STATUT_DOSSIER_MP_OPTIONS[0],
         datePrevueReception: statutInfo?.datePrevueReception ?? null,
+        modeTransport: transport.parDossier.get(key) ?? null,
         codes: [...new Set(bcLignes.map((ligne) => ligne.code))],
         articles: [...new Set(bcLignes.map((ligne) => ligne.article_label).filter((label): label is string => Boolean(label)))],
       };
@@ -248,6 +251,19 @@ export default async function CommandeMpPage({ searchParams }: { searchParams: S
           </div>
         ) : null}
 
+        {canEdit && transport.erreur ? (
+          <div className="no-print rounded-[1.75rem] border border-amber-200 bg-amber-50 px-6 py-4 text-sm font-semibold text-amber-900">
+            {transport.erreur.includes("mode_transport") ? (
+              <>
+                Mode de transport pas encore active : lance le SQL <span className="font-mono">add_mode_transport_dossiers_import_mp.sql</span> dans
+                Supabase (SQL Editor).
+              </>
+            ) : (
+              <>Les modes de transport n&apos;ont pas pu etre lus ({transport.erreur}). Recharge la page.</>
+            )}
+          </div>
+        ) : null}
+
         <section className="no-print rounded-[2rem] border border-black/5 bg-white p-6 shadow-[0_18px_50px_rgba(15,23,42,0.08)]">
           <form className="grid gap-3 sm:grid-cols-3">
             <SearchableFilterInput
@@ -347,6 +363,7 @@ export default async function CommandeMpPage({ searchParams }: { searchParams: S
                   <tr>
                     <th className="sticky top-0 z-10 bg-slate-50 px-6 py-4 font-semibold">Doss. 4D</th>
                     <th className="sticky top-0 z-10 bg-slate-50 px-6 py-4 font-semibold">Doss. ERP</th>
+                    <th className="sticky top-0 z-10 bg-slate-50 px-6 py-4 font-semibold">Mode de transport</th>
                     <th className="sticky top-0 z-10 bg-slate-50 px-6 py-4 font-semibold">Nb articles</th>
                     <th className="sticky top-0 z-10 bg-slate-50 px-6 py-4 font-semibold">Qte importee</th>
                     <th className="sticky top-0 z-10 bg-slate-50 px-6 py-4 font-semibold">Date recente</th>
@@ -380,6 +397,37 @@ export default async function CommandeMpPage({ searchParams }: { searchParams: S
                           </Link>
                         </td>
                         <td className="px-6 py-4 text-slate-600">{group.nDossErp || "-"}</td>
+                        <td className="px-6 py-4">
+                          {canEdit && dossierNomme && !transport.erreur ? (
+                            <>
+                              <form action={updateDossierMpTransportAction} className="no-print flex flex-nowrap items-center gap-2">
+                                <input type="hidden" name="n_doss_4d" value={group.nDoss4d ?? ""} />
+                                <input type="hidden" name="n_doss_erp" value={group.nDossErp ?? ""} />
+                                {/* La cle remet la liste sur la valeur enregistree apres "OK" */}
+                                <select
+                                  key={group.modeTransport ?? ""}
+                                  name="mode_transport"
+                                  defaultValue={group.modeTransport ?? ""}
+                                  aria-label="Mode de transport"
+                                  className="w-[130px] shrink-0 rounded-full border border-slate-200 px-3 py-1 text-xs font-semibold text-slate-700 outline-none"
+                                >
+                                  <option value="">Choisir...</option>
+                                  {MODES_TRANSPORT.map((mode) => (
+                                    <option key={mode} value={mode}>
+                                      {mode}
+                                    </option>
+                                  ))}
+                                </select>
+                                <SubmitButton className="shrink-0 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800">
+                                  OK
+                                </SubmitButton>
+                              </form>
+                              <span className="print-only text-slate-600">{group.modeTransport || "-"}</span>
+                            </>
+                          ) : (
+                            <span className="text-slate-600">{group.modeTransport || "-"}</span>
+                          )}
+                        </td>
                         <td className="px-6 py-4 text-slate-600">{group.nbArticles}</td>
                         <td className="px-6 py-4 text-slate-900">{group.quantiteTotale}</td>
                         <td className="px-6 py-4 text-slate-600">{formatDate(group.dateRecente)}</td>

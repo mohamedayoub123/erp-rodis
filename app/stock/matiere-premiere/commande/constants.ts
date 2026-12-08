@@ -7,6 +7,9 @@ export const STATUT_DOSSIER_MP_OPTIONS = [
 
 export type StatutDossierMp = (typeof STATUT_DOSSIER_MP_OPTIONS)[number];
 
+// Mode de transport d'un dossier, choisi sur la liste (memes valeurs que la contrainte de la colonne mode_transport)
+export const MODES_TRANSPORT = ["Conteneur", "Camion", "Avion", "Local"] as const;
+
 export function statutDossierMpBadgeClass(statut: string) {
   switch (statut) {
     case "Fabrication":
