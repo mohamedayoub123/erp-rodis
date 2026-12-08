@@ -6,6 +6,7 @@ import { RefreshButton } from "@/app/_components/refresh-button";
 import { SearchableFilterInput } from "@/app/_components/searchable-filter-input";
 import { matchesArticleSearch } from "@/lib/article-search";
 import { stockKey } from "@/lib/depot-stock";
+import { formaterQuantite } from "@/lib/formats";
 
 const PAGE_SIZE = 100;
 
@@ -60,10 +61,6 @@ async function fetchAllRpc<T>(rpcName: "stock_by_article_depot_pf" | "stock_by_a
   }
 
   return { rows, error: null };
-}
-
-function formatNumber(value: number) {
-  return value.toLocaleString("fr-FR", { maximumFractionDigits: 3 });
 }
 
 type SearchParams = Promise<{ page?: string; q?: string; type?: string; depot_id?: string }>;
@@ -230,7 +227,7 @@ export default async function ProduitListPage({ searchParams }: { searchParams: 
                           </td>
                           {sortedDepots.map((depot) => (
                             <td key={depot.id} className="px-6 py-4 text-slate-600">
-                              {formatNumber(stockMap.get(stockKey(row.id, depot.id)) ?? 0)}
+                              {formaterQuantite(stockMap.get(stockKey(row.id, depot.id)) ?? 0)}
                             </td>
                           ))}
                         </tr>

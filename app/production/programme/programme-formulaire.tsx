@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import { ProduitPickerField } from "@/app/production/suivi-production/produit-picker-field";
+import { round } from "@/lib/arrondi";
 
 type ArticleOption = {
   id: number;
@@ -32,11 +33,6 @@ type Ligne = {
   plateforme: "M" | "A";
   autoCalcule: boolean;
 };
-
-function round(value: number, decimals = 3) {
-  const factor = 10 ** decimals;
-  return Math.round(value * factor) / factor;
-}
 
 // Un nombre de carton ne prend jamais de virgule - un carton entame compte
 // comme un carton entier, toujours arrondi au SUPERIEUR (jamais commander

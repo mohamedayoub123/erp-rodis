@@ -27,6 +27,7 @@ import {
   resoudreOuCreerClient,
   supprimerEcriturePourSource,
 } from "@/lib/comptabilite";
+import { monthsBetween } from "@/lib/dates";
 
 // Meme ordre que /articles/produit-fini et la page detail de la commande
 // (voir sortCommandeLignesByFamily dans [id]/page.tsx) - le Despatcher doit
@@ -803,13 +804,6 @@ function isContainerMode(modeChargement: string | null | undefined) {
     value.includes("CONTENAIR") ||
     value.includes("CONTENEUR") ||
     value.includes("CONTAINER")
-  );
-}
-
-function monthsBetween(fromDate: Date, toDate: Date) {
-  return (
-    (toDate.getFullYear() - fromDate.getFullYear()) * 12 +
-    (toDate.getMonth() - fromDate.getMonth())
   );
 }
 

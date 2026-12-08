@@ -8,6 +8,7 @@ import { matchesArticleSearch } from "@/lib/article-search";
 import { fetchAgregatsMpParArticle } from "@/lib/mp-agregats";
 import { DELAI_LIVRAISON_MOIS, DUREE_OBJECTIF_MOIS, SECURITE_MOIS, moisLivraison, objectifMois } from "@/lib/delai-commande-mp";
 import { VoirToutBanner } from "@/app/_components/voir-tout-banner";
+import { formaterNombre } from "@/lib/formats";
 
 type ArticleMpRow = {
   id: number;
@@ -127,10 +128,6 @@ async function fetchAllImportEvenements() {
   }
 
   return { rows, error: null };
-}
-
-function formatNumber(value: number) {
-  return value.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
 }
 
 type SearchParams = Promise<{ article?: string; categorie?: string; hide_low_conso?: string; tout?: string }>;
@@ -396,15 +393,15 @@ export default async function RapportBesoinCommandeMpPage({ searchParams }: { se
                       <td className="px-6 py-4 font-medium text-slate-900">{row.nom_article}</td>
                       <td className="px-6 py-4 text-slate-600">{row.categorie || "-"}</td>
                       <td className="px-6 py-4 text-slate-600">{row.unite || "-"}</td>
-                      <td className="px-6 py-4 text-slate-600">{formatNumber(row.consommation_par_mois)}</td>
+                      <td className="px-6 py-4 text-slate-600">{formaterNombre(row.consommation_par_mois)}</td>
                       <td className="px-6 py-4 text-slate-600">
-                        {row.min_stock === null ? "-" : formatNumber(row.min_stock)}
+                        {row.min_stock === null ? "-" : formaterNombre(row.min_stock)}
                       </td>
-                      <td className="px-6 py-4 text-slate-600">{formatNumber(row.deja_en_commande)}</td>
+                      <td className="px-6 py-4 text-slate-600">{formaterNombre(row.deja_en_commande)}</td>
                       {row.commande_par_mois_depart.map((valeur, idx) => (
                         <td key={idx} className="px-4 py-4 text-center">
                           <span className="rounded-full bg-sky-100 px-3 py-1 text-xs font-semibold text-sky-900">
-                            {formatNumber(valeur)}
+                            {formaterNombre(valeur)}
                           </span>
                         </td>
                       ))}

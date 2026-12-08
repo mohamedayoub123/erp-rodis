@@ -2,10 +2,7 @@ import Link from "next/link";
 import { formatDate } from "@/lib/format-date";
 import { encodeDossierId } from "@/app/stock/matiere-premiere/commande/dossier-id";
 import type { CommandeEnCours, ImportEnCours } from "@/lib/besoin-conditionnement-proforma";
-
-function nombre(valeur: number, decimales = 3) {
-  return valeur.toLocaleString("fr-FR", { maximumFractionDigits: decimales });
-}
+import { formaterQuantite } from "@/lib/formats";
 
 // Les deux colonnes "Commande (BC) en cours" et "Import en cours" d'un article MP des pages Besoin Conditionnement et
 // Besoin Fabrication : ce qu'il reste a recevoir sur les bons de commande (codes BC en liens) et les imports en route (dossier,
@@ -31,7 +28,7 @@ export function CellulesArrivagesMp({
           <span className="text-slate-300">-</span>
         ) : (
           <>
-            <p className="font-semibold tabular-nums text-slate-900">{nombre(commandeTotal)}</p>
+            <p className="font-semibold tabular-nums text-slate-900">{formaterQuantite(commandeTotal)}</p>
             <ul className="mt-1 space-y-0.5 text-xs">
               {commandes.map((commande) => (
                 <li key={commande.code} className="text-slate-600">
@@ -39,7 +36,7 @@ export function CellulesArrivagesMp({
                     {commande.code}
                   </Link>{" "}
                   {afficherDossier4d ? `- 4D: ${commande.nDoss4d || "-"} ` : null}
-                  - {nombre(commande.quantite)}
+                  - {formaterQuantite(commande.quantite)}
                   {commande.dateCommande ? ` - commande du ${formatDate(commande.dateCommande)}` : " - date de commande non renseignee"}
                 </li>
               ))}
@@ -52,7 +49,7 @@ export function CellulesArrivagesMp({
           <span className="text-slate-300">-</span>
         ) : (
           <>
-            <p className="font-semibold tabular-nums text-slate-900">{nombre(importTotal)}</p>
+            <p className="font-semibold tabular-nums text-slate-900">{formaterQuantite(importTotal)}</p>
             <ul className="mt-1 space-y-0.5 text-xs">
               {imports.map((transit) => (
                 <li key={`${transit.nDoss4d ?? ""}|${transit.nDossErp ?? ""}`} className="text-slate-600">
@@ -62,7 +59,7 @@ export function CellulesArrivagesMp({
                   >
                     {transit.nDoss4d || transit.nDossErp || "Sans dossier"}
                   </Link>{" "}
-                  - {nombre(transit.quantite)}
+                  - {formaterQuantite(transit.quantite)}
                   {transit.statutDossier ? ` - ${transit.statutDossier}` : ""}
                   {transit.dateImport ? ` - import du ${formatDate(transit.dateImport)}` : ""}
                   {transit.datePrevueReception

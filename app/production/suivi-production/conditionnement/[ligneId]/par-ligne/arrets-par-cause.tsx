@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { formaterNombre } from "@/lib/formats";
 
 const NB_CELLULES = 6;
 
@@ -11,10 +12,6 @@ function enNombre(valeur: string): number {
   if (!brut) return 0;
   const nombre = Number(brut);
   return Number.isFinite(nombre) && nombre > 0 ? nombre : 0;
-}
-
-function formater(valeur: number) {
-  return valeur.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
 }
 
 // Temps d'arret de l'Entrer par ligne : pour chaque cause, 6 cellules (une par arret, en minutes) et une cellule TOTAL qui se
@@ -66,7 +63,7 @@ export function ArretsParCause({ causes, classeChamp }: { causes: readonly Cause
               readOnly
               tabIndex={-1}
               aria-label={`${cause.label} - total (minutes)`}
-              value={formater(totaux[cause.field] ?? 0)}
+              value={formaterNombre(totaux[cause.field] ?? 0)}
               className={`${classeChamp} w-full min-w-0 bg-sky-50 px-2 py-2 text-center font-bold text-sky-800`}
             />
           </div>
@@ -74,7 +71,7 @@ export function ArretsParCause({ causes, classeChamp }: { causes: readonly Cause
       ))}
       <div className="flex items-center justify-between rounded-2xl bg-slate-50 px-4 py-3 text-sm">
         <span className="font-semibold text-slate-600">Total de tous les arrets</span>
-        <span className="font-black tabular-nums text-slate-900">{formater(totalGeneral)} min</span>
+        <span className="font-black tabular-nums text-slate-900">{formaterNombre(totalGeneral)} min</span>
       </div>
     </div>
   );

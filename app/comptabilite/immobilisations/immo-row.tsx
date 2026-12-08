@@ -7,6 +7,7 @@ import {
   genererAmortissementMoisAction,
   updateImmobilisationStatutAction,
 } from "./actions";
+import { moisActuel } from "@/lib/dates";
 
 export type AmortissementMois = { periode: string; montant: number };
 
@@ -20,10 +21,6 @@ export type ImmoRowData = {
   statut: string;
   amortissements: AmortissementMois[];
 };
-
-function moisActuel() {
-  return new Date().toISOString().slice(0, 7);
-}
 
 export function ImmoRow({ immo, canWrite }: { immo: ImmoRowData; canWrite: boolean }) {
   const router = useRouter();

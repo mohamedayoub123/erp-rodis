@@ -4,10 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { createImmobilisationAction } from "./actions";
 import { CompteSearch, type CompteOption } from "../ecriture-manuelle/compte-search";
-
-function todayIso() {
-  return new Date().toISOString().slice(0, 10);
-}
+import { todayIso } from "@/lib/dates";
 
 export function AddImmoForm({ comptes }: { comptes: CompteOption[] }) {
   const router = useRouter();

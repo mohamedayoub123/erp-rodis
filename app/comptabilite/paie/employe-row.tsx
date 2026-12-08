@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { annulerPaiementEmployeAction, payerEmployeAction, updateEmployeActifAction } from "./actions";
+import { moisActuel } from "@/lib/dates";
 
 export type PaiementMois = { periode: string; montant: number };
 
@@ -14,10 +15,6 @@ export type EmployeRowData = {
   actif: boolean;
   paiements: PaiementMois[];
 };
-
-function moisActuel() {
-  return new Date().toISOString().slice(0, 7);
-}
 
 export function EmployeRow({ employe, canWrite }: { employe: EmployeRowData; canWrite: boolean }) {
   const router = useRouter();

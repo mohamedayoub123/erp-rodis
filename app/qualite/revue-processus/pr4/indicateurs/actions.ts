@@ -4,13 +4,7 @@ import { revalidatePath } from "next/cache";
 import { supabaseServer } from "@/lib/supabase-server";
 import { canDeletePageUser, canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
 import { CHAMPS_EN_HEURES, MANUEL_FIELDS } from "./fields";
-
-function toNumberOrNull(value: FormDataEntryValue | null) {
-  const trimmed = String(value ?? "").trim().replace(",", ".");
-  if (!trimmed) return null;
-  const parsed = Number(trimmed);
-  return Number.isFinite(parsed) ? parsed : null;
-}
+import { toNumberOrNull } from "@/lib/lire-formulaire";
 
 export async function savePr4ManuelAction(formData: FormData) {
   const currentUser = await getCurrentStockUser();

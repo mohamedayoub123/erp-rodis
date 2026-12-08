@@ -16,6 +16,7 @@ import {
 import { logAudit } from "@/lib/audit-log";
 import { invaliderSoldesLotsMp, lireSoldesLotsMp, type LotBalanceRow } from "@/lib/lot-balances-mp";
 import { trouverMessageStockNegatif } from "@/lib/controle-stock-negatif";
+import { parseOptionalNumber, parseOptionalText } from "@/lib/lire-formulaire";
 
 // Supprime une ligne de detail puis, si c'etait la derniere ligne de son
 // mouvement (groupe), renvoie vers la liste au lieu de laisser la page
@@ -619,18 +620,6 @@ export async function deleteLotFromSortieMpDetailAction(formData: FormData) {
   }
 
   await deleteMpDetailLineAndRedirectIfEmpty(lotId);
-}
-
-function parseOptionalNumber(formData: FormData, name: string) {
-  const raw = String(formData.get(name) || "").trim().replace(",", ".");
-  if (!raw) return null;
-  const value = Number(raw);
-  return Number.isNaN(value) ? null : value;
-}
-
-function parseOptionalText(formData: FormData, name: string) {
-  const raw = String(formData.get(name) || "").trim();
-  return raw || null;
 }
 
 // Contrairement a la creation (stock_mp_record_sortie_batch verrouille et

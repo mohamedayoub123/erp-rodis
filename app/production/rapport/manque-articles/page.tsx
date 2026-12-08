@@ -19,6 +19,7 @@ import {
 import { formatDate } from "@/lib/format-date";
 import { CellulesArrivagesMp } from "@/app/_components/besoin-arrivages-cellules";
 import { fetchStockActuelMpDepotE, type StockActuelMpRow } from "../../../stock/matiere-premiere/rapport/capacite-conditionnement/capacite-lib";
+import { round } from "@/lib/arrondi";
 
 type SearchParams = Promise<{ sousFamille?: string | string[]; gamme?: string | string[] }>;
 
@@ -38,11 +39,6 @@ type ArticleRow = {
   piece_par_carton: number | null;
 };
 type RecetteLigneRow = { article_pf_id: number; article_mp_id: number; quantite: number };
-
-function round(value: number, decimals = 3) {
-  const factor = 10 ** decimals;
-  return Math.round(value * factor) / factor;
-}
 
 // Colorant (COLORANT PLAS. / Col_Cosm / Col_cosm), Base (categorie exacte
 // "BASE") ET toute categorie MP generique (mot "MP" isole dans la categorie)

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ProduitPickerField } from "@/app/production/suivi-production/produit-picker-field";
+import { round } from "@/lib/arrondi";
 
 type PfOption = {
   id: number;
@@ -24,11 +25,6 @@ type Ligne = {
   quantiteAuto: boolean;
   autoKind: AutoKind;
 };
-
-function round(value: number, decimals = 3) {
-  const factor = 10 ** decimals;
-  return Math.round(value * factor) / factor;
-}
 
 function ligneVide(key: number): Ligne {
   return { key, articleId: null, quantite: "", quantiteAuto: false, autoKind: null };

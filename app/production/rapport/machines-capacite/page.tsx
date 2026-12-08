@@ -4,6 +4,7 @@ import { supabaseServer } from "@/lib/supabase-server";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { normalizeMachineName as normalize } from "@/lib/machine-match";
+import { todayIso } from "@/lib/dates";
 
 // Capacite usine = pour chaque JOUR du periode choisie, combien de machines
 // ont tourne ce jour-la sur les N qui existent (ex: aujourd'hui 4 machines
@@ -37,10 +38,6 @@ type RapportMachineRow = { programme_ligne_id: number; machine: string | null };
 type ArticleTypeRow = { id: number; type_article: string | null };
 
 const MAX_RANGE_DAYS = 366;
-
-function todayIso() {
-  return new Date().toISOString().slice(0, 10);
-}
 
 function daysBetweenInclusive(startIso: string, endIso: string): string[] {
   const days: string[] = [];

@@ -5,6 +5,7 @@ import { RefreshButton } from "@/app/_components/refresh-button";
 import { ExportExcelButton } from "@/app/_components/export-excel-button";
 import { SearchableFilterInput } from "@/app/_components/searchable-filter-input";
 import { matchesArticleSearch } from "@/lib/article-search";
+import { formaterQuantite } from "@/lib/formats";
 
 type ArticleMpRow = { id: number; nom_article: string; categorie: string | null; unite: string | null };
 type LotBalanceRow = { article_id: number; numero_lot: string; stock: number };
@@ -52,10 +53,6 @@ async function fetchAllArticlesMp() {
   }
 
   return { rows, error: null };
-}
-
-function formatNumber(value: number) {
-  return value.toLocaleString("fr-FR", { maximumFractionDigits: 3 });
 }
 
 type SearchParams = Promise<{ article?: string; categorie?: string }>;
@@ -204,7 +201,7 @@ export default async function StockNegatifMpPage({ searchParams }: { searchParam
                       <td className="px-6 py-4 text-slate-600">{row.unite || "-"}</td>
                       <td className="px-6 py-4">
                         <span className="rounded-full bg-red-100 px-3 py-1 text-xs font-semibold text-red-800">
-                          {formatNumber(row.stock)}
+                          {formaterQuantite(row.stock)}
                         </span>
                       </td>
                     </tr>

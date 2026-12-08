@@ -47,18 +47,9 @@ import {
   enregistrerLotsUtilisesPourEcriture,
   supprimerEcriturePourSource,
 } from "@/lib/comptabilite";
-
-function parseOptionalNumber(formData: FormData, name: string) {
-  const raw = String(formData.get(name) || "").trim().replace(",", ".");
-  if (!raw) return null;
-  const value = Number(raw);
-  return Number.isNaN(value) ? null : value;
-}
-
-function parseOptionalText(formData: FormData, name: string) {
-  const raw = String(formData.get(name) || "").trim();
-  return raw || null;
-}
+import { formaterQuantite } from "@/lib/formats";
+import { arrondi3 } from "@/lib/arrondi";
+import { parseOptionalNumber, parseOptionalText } from "@/lib/lire-formulaire";
 
 function revalidateRapportPages() {
   revalidatePath("/production/suivi-production");
@@ -1287,14 +1278,6 @@ function noteVracRecuperation(ligneId: number, code: string) {
   return `Recuperation vrac - ligne ${ligneId} code ${code}`;
 }
 
-function arrondi3(valeur: number): number {
-  return Math.round(valeur * 1000) / 1000;
-}
-
-function formaterKg(valeur: number): string {
-  return valeur.toLocaleString("fr-FR", { maximumFractionDigits: 3 });
-}
-
 // Vrac que cette fiche (ligne + code) a MIS EN RECUPERATION : lignes de stock du Depot B creees a son Enregistrer (voir
 // noteVracEnRecuperationFabrication), regroupees par lot, avec le stock actuel du lot (toutes entrees - toutes sorties) pour savoir ce qui
 // a deja ete repris ailleurs. C'est la seule source de verite : la colonne qt_a_recuperer date de l'ancien "mis de cote" (dont le stock a
@@ -1353,7 +1336,7 @@ async function messageSiVracEnRecuperationDejaRepris(ligneId: number, code: stri
   for (const mise of await lireMisesEnRecuperation(ligneId, code)) {
     const reprise = quantiteDejaReprise(mise);
     if (reprise > 1e-6) {
-      return `Impossible de supprimer ${code} : du vrac qu'il a mis en recuperation (${mise.numeroLot}) a deja ete repris ailleurs (${formaterKg(reprise)} kg sur ${formaterKg(mise.total)} kg). Corrige d'abord ces recuperations.`;
+      return `Impossible de supprimer ${code} : du vrac qu'il a mis en recuperation (${mise.numeroLot}) a deja ete repris ailleurs (${formaterQuantite(reprise)} kg sur ${formaterQuantite(mise.total)} kg). Corrige d'abord ces recuperations.`;
     }
   }
   return null;
@@ -1429,7 +1412,7 @@ export async function saveFabricationRapportAction(formData: FormData) {
     const qtMiseEnRecuperation = arrondi3(qtMiseEnRecuperationSaisie ?? qtMiseEnRecuperationExistante);
     if (qtMiseEnRecuperation > arrondi3(Math.max(0, vracFabrique ?? 0)) + 1e-6) {
       throw new Error(
-        `La quantite mise en recuperation (${formaterKg(qtMiseEnRecuperation)} kg) ne peut pas depasser le vrac fabrique (${formaterKg(Math.max(0, vracFabrique ?? 0))} kg).`
+        `La quantite mise en recuperation (${formaterQuantite(qtMiseEnRecuperation)} kg) ne peut pas depasser le vrac fabrique (${formaterQuantite(Math.max(0, vracFabrique ?? 0))} kg).`
       );
     }
     if (qtMiseEnRecuperation > 0 && !code) {
@@ -1553,7 +1536,7 @@ export async function saveFabricationRapportAction(formData: FormData) {
             : 0;
         if (reprise > resteSurCeLot + 1e-6) {
           throw new Error(
-            `Du vrac mis en recuperation par cette fiche a deja ete repris ailleurs (${formaterKg(reprise)} kg sur ${formaterKg(mise.total)} kg) : tu ne peux pas en mettre moins de ${formaterKg(reprise)} kg en recuperation.`
+            `Du vrac mis en recuperation par cette fiche a deja ete repris ailleurs (${formaterQuantite(reprise)} kg sur ${formaterQuantite(mise.total)} kg) : tu ne peux pas en mettre moins de ${formaterQuantite(reprise)} kg en recuperation.`
           );
         }
       }
@@ -1779,7 +1762,7 @@ export async function saveFabricationRapportAction(formData: FormData) {
         // modification (X kg -> 0)
         action: qtMiseEnRecuperationExistante > 0 ? "modification" : "creation",
         cible: code,
-        resume: `Fabrication ${code} (ligne ${ligneId}) : vrac mis en recuperation (Depot B) ${formaterKg(qtMiseEnRecuperationExistante)} kg -> ${formaterKg(qtMiseEnRecuperation)} kg`,
+        resume: `Fabrication ${code} (ligne ${ligneId}) : vrac mis en recuperation (Depot B) ${formaterQuantite(qtMiseEnRecuperationExistante)} kg -> ${formaterQuantite(qtMiseEnRecuperation)} kg`,
         avant: { qt_mise_en_recuperation: qtMiseEnRecuperationExistante },
         apres: { qt_mise_en_recuperation: qtMiseEnRecuperation, code: numeroLotMiseEnRecuperation },
       });

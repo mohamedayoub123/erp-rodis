@@ -8,6 +8,8 @@ import { SearchableFilterInput } from "@/app/_components/searchable-filter-input
 import { formatDate } from "@/lib/format-date";
 import { matchesArticleSearch } from "@/lib/article-search";
 import { fetchAgregatsMpParArticle } from "@/lib/mp-agregats";
+import { formaterNombre } from "@/lib/formats";
+import { monthsBetween } from "@/lib/dates";
 
 type ArticleMpRow = {
   id: number;
@@ -56,10 +58,6 @@ async function fetchAllArticlesMp() {
   return { rows, error: null };
 }
 
-function monthsBetween(fromDate: Date, toDate: Date) {
-  return (toDate.getFullYear() - fromDate.getFullYear()) * 12 + (toDate.getMonth() - fromDate.getMonth());
-}
-
 // Seuil de sortie "significative" par unite : en dessous, l'article est
 // considere comme sans veritable mouvement sur la periode (ex: 100 pcs,
 // 10 kg, 100 g). Unite non reconnue -> pas de seuil, on garde l'ancien
@@ -87,10 +85,6 @@ function colorBadgeClasses(couleur: Couleur) {
     case "JAUNE":
       return "bg-amber-100 text-amber-900";
   }
-}
-
-function formatNumber(value: number) {
-  return value.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
 }
 
 type SearchParams = Promise<{ article?: string; categorie?: string; couleur?: string }>;
@@ -345,7 +339,7 @@ export default async function StockDormantMpPage({ searchParams }: { searchParam
                       </td>
                       <td className="px-6 py-4 text-slate-600">{row.categorie || "-"}</td>
                       <td className="px-6 py-4 font-medium text-slate-900">{row.nom_article}</td>
-                      <td className="px-6 py-4 text-slate-900">{formatNumber(row.stock_actuel)}</td>
+                      <td className="px-6 py-4 text-slate-900">{formaterNombre(row.stock_actuel)}</td>
                       <td className="px-6 py-4 text-slate-600">
                         {row.derniere_sortie ? formatDate(row.derniere_sortie) : "Jamais"}
                       </td>

@@ -1,14 +1,11 @@
 "use client";
 
 import { libellePd, type PdDuType } from "@/lib/programme-en-cours-par-pd";
+import { formaterEntier } from "@/lib/formats";
 
 // Filtre "Programme en cours : PD" des pages Commandes par type et Stock restant par type : un bouton par PD (seulement les PD qui contiennent des
 // articles du type choisi, avec du programme en cours). Les PD cochés sont ceux qui comptent : le programme en cours, le reste a fabriquer et le
 // stock restant sont recalcules avec le programme en cours de ces PD seulement. Au depart tous les PD sont coches (rien ne change tant qu'on ne filtre pas).
-
-function formater(valeur: number): string {
-  return valeur.toLocaleString("fr-FR", { maximumFractionDigits: 0 });
-}
 
 export function FiltrePd({
   pds,
@@ -70,7 +67,7 @@ export function FiltrePd({
               type="button"
               onClick={() => basculer(pd.cle)}
               aria-pressed={actif}
-              title={`${libellePd(pd.cle)} : ${pd.articles} articles de ce type, ${formater(pd.cartons)} cartons en cours`}
+              title={`${libellePd(pd.cle)} : ${pd.articles} articles de ce type, ${formaterEntier(pd.cartons)} cartons en cours`}
               className={`rounded-2xl border px-3 py-1.5 text-sm font-bold shadow-sm transition ${
                 actif ? "border-teal-600 bg-teal-600 text-white" : "border-slate-300 bg-white text-slate-500 hover:border-teal-500"
               }`}
@@ -78,7 +75,7 @@ export function FiltrePd({
               <span aria-hidden="true">{actif ? "✓ " : ""}</span>
               {libellePd(pd.cle)}
               <span className={`ml-2 text-xs font-medium ${actif ? "text-white/80" : "opacity-70"}`}>
-                {pd.articles} art. - {formater(pd.cartons)} cartons
+                {pd.articles} art. - {formaterEntier(pd.cartons)} cartons
               </span>
             </button>
           );

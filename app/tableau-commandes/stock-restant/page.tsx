@@ -7,6 +7,8 @@ import { calculerCartonsAProduireGlobal } from "@/lib/composants-conditionnement
 import { pdsDesArticles } from "@/lib/programme-en-cours-par-pd";
 import { LienParType } from "../lien-par-type";
 import { TableauStockRestant, type LigneStockRestant } from "./tableau-stock-restant";
+import { formaterNombre } from "@/lib/formats";
+import { arrondi2 } from "@/lib/arrondi";
 
 // STOCK RESTANT par TYPE de produit fini (champ "Type" de la fiche article : hydratant, clarifiant, gel douche, pommade...) : on choisit le type, la page
 // donne tous les articles de ce type qui sont commandes avec DEUX colonnes seulement - le Stock (stock PF) et le Stock restant = ce qui restera en stock
@@ -60,14 +62,6 @@ function libelleType(cle: string, exemples: Map<string, string>): string {
   if (cle === SANS_TYPE) return "Sans type";
   const exemple = exemples.get(cle) ?? cle;
   return exemple.charAt(0).toUpperCase() + exemple.slice(1);
-}
-
-function formater(valeur: number): string {
-  return valeur.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
-}
-
-function arrondi2(valeur: number): number {
-  return Math.round(valeur * 100) / 100;
 }
 
 type DetailArticle = { cle: string; nom: string; commande: number };
@@ -196,7 +190,7 @@ export default async function StockRestantParTypePage({ searchParams }: { search
                 >
                   {libelleType(cle, exemplesDeType)}
                   <span className={`ml-2 text-xs font-medium ${actif ? "text-white/80" : "opacity-70"}`}>
-                    {resume.articles.size} articles - {formater(resume.cartons)} cartons
+                    {resume.articles.size} articles - {formaterNombre(resume.cartons)} cartons
                   </span>
                 </Link>
               );

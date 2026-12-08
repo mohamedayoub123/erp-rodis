@@ -14,16 +14,13 @@ import {
   type LotAffiche,
   type LotsArticleVolume,
 } from "./actions";
+import { formaterQuantite } from "@/lib/formats";
 
 export type ArticleOption = { id: number; label: string };
 
 const LIMITE_ARTICLES_AFFICHES = 120;
 
 const CLASSE_CHAMP = "w-full min-w-0 rounded-2xl border border-slate-200 px-4 py-3 text-sm font-normal outline-none focus:border-sky-400";
-
-function nombre(valeur: number, decimales = 3) {
-  return valeur.toLocaleString("fr-FR", { maximumFractionDigits: decimales });
-}
 
 // Valeur deja enregistree, mise dans un champ texte ("33,5") ; vide si inconnue
 function texteChamp(valeur: number | null | undefined) {
@@ -32,7 +29,7 @@ function texteChamp(valeur: number | null | undefined) {
 
 function libelleLot(lot: LotAffiche, unite: string) {
   const enregistre = lot.dimensions ? " - dimensions enregistrees" : "";
-  return `${lot.numeroLot} - stock ${nombre(lot.stock)}${unite ? ` ${unite}` : ""}${enregistre}`;
+  return `${lot.numeroLot} - stock ${formaterQuantite(lot.stock)}${unite ? ` ${unite}` : ""}${enregistre}`;
 }
 
 // "Volume par lot MP" : on choisit un article puis un de ses lots en stock, on tape la longueur / largeur / hauteur du LOT ENTIER (cm)

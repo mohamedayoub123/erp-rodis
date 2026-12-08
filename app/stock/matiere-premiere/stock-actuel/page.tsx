@@ -10,6 +10,7 @@ import { formatDate } from "@/lib/format-date";
 import { encodeDossierId } from "../commande/dossier-id";
 import { computeStatutBc } from "../bc/constants";
 import { fetchStockActuelMpDepotE } from "../rapport/capacite-conditionnement/capacite-lib";
+import { formaterNombre } from "@/lib/formats";
 
 type ArticleGammeRow = { id: number; gamme: string | null };
 
@@ -168,10 +169,6 @@ async function fetchAllImportEvenements() {
 
 function dossierKey(nDoss4d: string | null, nDossErp: string | null) {
   return `${nDoss4d ?? ""}|||${nDossErp ?? ""}`;
-}
-
-function formatNumber(value: number) {
-  return value.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
 }
 
 type SearchParams = Promise<{ article?: string; gamme?: string; categorie?: string }>;
@@ -431,7 +428,7 @@ export default async function StockActuelMpPage({ searchParams }: { searchParams
                               : "bg-emerald-100 text-emerald-800"
                           }`}
                         >
-                          {formatNumber(row.stock_actuel)}
+                          {formaterNombre(row.stock_actuel)}
                         </span>
                       </td>
                       <td className="px-6 py-4 text-slate-600">
@@ -447,7 +444,7 @@ export default async function StockActuelMpPage({ searchParams }: { searchParams
                                 >
                                   {ref.code}
                                 </Link>{" "}
-                                - Qte: {formatNumber(ref.quantite)}
+                                - Qte: {formaterNombre(ref.quantite)}
                               </li>
                             ))}
                           </ul>
@@ -472,7 +469,7 @@ export default async function StockActuelMpPage({ searchParams }: { searchParams
                                 >
                                   4D: {ref.nDoss4d || "-"} / ERP: {ref.nDossErp || "-"}
                                 </Link>{" "}
-                                - Qte: {formatNumber(ref.qteImportee)}
+                                - Qte: {formaterNombre(ref.qteImportee)}
                                 <span
                                   className={`mt-0.5 block font-semibold ${
                                     !ref.datePrevue

@@ -9,12 +9,9 @@ import {
 } from "./code-vrac-actions";
 import type { CodeVracDisponible } from "@/lib/conditionnement-codes-vrac";
 import { EVENEMENT_AUTORISATIONS } from "@/app/_components/panneau-autorisations";
+import { formaterQuantite } from "@/lib/formats";
 
 type Choix = { id: number; codeVrac: string; quantite: number };
-
-function formater(valeur: number): string {
-  return valeur.toLocaleString("fr-FR", { maximumFractionDigits: 3 });
-}
 
 // "2026-11-30" -> "30/11"
 function jourMois(jour: string): string {
@@ -129,10 +126,10 @@ export function CodeVracCell({
         <span
           key={c.id}
           className="inline-flex w-fit items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-xs font-semibold text-sky-800"
-          title={`${formater(c.quantite)} kg de vrac utilises sur le code ${c.codeVrac} (calcules avec les cartons produits)`}
+          title={`${formaterQuantite(c.quantite)} kg de vrac utilises sur le code ${c.codeVrac} (calcules avec les cartons produits)`}
         >
           {c.codeVrac}
-          {c.quantite > 0.0015 ? ` · ${formater(c.quantite)} kg utilises` : ""}
+          {c.quantite > 0.0015 ? ` · ${formaterQuantite(c.quantite)} kg utilises` : ""}
           {peutModifier ? (
             <button
               type="button"
@@ -171,18 +168,18 @@ export function CodeVracCell({
           />
           <datalist id={idListe}>
             {(liste ?? []).map((c) => (
-              <option key={c.code} value={c.code} label={`${formater(c.disponible)} kg disponibles${c.clos ? " (termine" + (c.perteLe ? ", perdu le " + jourMois(c.perteLe) : "") + ")" : ""}${c.recupereKg > 0 ? " - dont " + formater(c.recupereKg) + " kg a recuperer" : ""}${c.testLaboFait ? "" : " - Test labo pas fait"}`} />
+              <option key={c.code} value={c.code} label={`${formaterQuantite(c.disponible)} kg disponibles${c.clos ? " (termine" + (c.perteLe ? ", perdu le " + jourMois(c.perteLe) : "") + ")" : ""}${c.recupereKg > 0 ? " - dont " + formaterQuantite(c.recupereKg) + " kg a recuperer" : ""}${c.testLaboFait ? "" : " - Test labo pas fait"}`} />
             ))}
           </datalist>
           {vracNom ? <span className="text-[11px] text-slate-500">Vrac : {vracNom}</span> : null}
           {codeTrouve ? (
             <span className="text-[11px] text-slate-500">
-              {formater(codeTrouve.disponible)} kg disponibles : le vrac se decompte tout seul avec les cartons.
+              {formaterQuantite(codeTrouve.disponible)} kg disponibles : le vrac se decompte tout seul avec les cartons.
             </span>
           ) : null}
           {codeTrouve && codeTrouve.recupereKg > 0 ? (
             <span className="w-fit rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">
-              Dont {formater(codeTrouve.recupereKg)} kg de vrac a recuperer
+              Dont {formaterQuantite(codeTrouve.recupereKg)} kg de vrac a recuperer
             </span>
           ) : null}
           {codeTrouve && !codeTrouve.testLaboFait ? (

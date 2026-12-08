@@ -7,6 +7,7 @@ import { supabaseServer } from "@/lib/supabase-server";
 import { canDeletePageUser, canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
 import { STATUT_DOSSIER_MP_OPTIONS } from "../commande/constants";
 import { DEVISE_OPTIONS } from "@/lib/devise-options";
+import { parseOptionalText } from "@/lib/lire-formulaire";
 
 type PendingBcLigne = {
   article: string;
@@ -30,11 +31,6 @@ function resolveDevise(value: string | null | undefined) {
 // majorite des articles et la ligne BC finit avec article_id null.
 function normalizeArticle(value: string) {
   return value.replace(/\s+/g, "").trim().toUpperCase();
-}
-
-function parseOptionalText(formData: FormData, name: string) {
-  const raw = String(formData.get(name) || "").trim();
-  return raw || null;
 }
 
 async function fetchAllArticlesMp() {

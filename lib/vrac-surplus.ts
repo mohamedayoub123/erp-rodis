@@ -1,3 +1,5 @@
+import { formaterNombre } from "@/lib/formats";
+
 // Surplus de cartons au-dela du vrac : fonctions PURES (aucun acces base) partagees par le serveur (refus a l'enregistrement, lib/conditionnement-
 // codes-vrac.ts) et par les formulaires du Conditionnement (message AFFICHE tout de suite, avant d'appuyer sur Enregistrer).
 
@@ -19,10 +21,6 @@ export type SituationVrac = {
   codes: string[];
 };
 
-function formater(valeur: number): string {
-  return valeur.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
-}
-
 // Surplus total de la ligne (cartons) si on ajoute cartonsAjoutes cartons
 export function surplusApresCartons(situation: SituationVrac, cartonsAjoutes: number): number {
   return situation.surplusDejaCartons + Math.max(0, cartonsAjoutes - situation.capaciteCartons);
@@ -35,7 +33,7 @@ export function messageVracInsuffisant(situation: SituationVrac, cartonsAjoutes:
   if (surplusCartons <= SURPLUS_MAX_CARTONS + 1e-6) return null;
   const cartonsPossibles = Math.max(0, Math.floor(situation.resteKg / situation.kgParCarton + 1e-9));
   return (
-    `Pas possible avec ce vrac : le vrac est insuffisant. Il reste ${formater(situation.resteKg)} kg sur ${situation.codes.join(", ")} (environ ${formater(cartonsPossibles)} cartons) ` +
-    `et tu veux ajouter ${formater(cartonsAjoutes)} cartons : au-dela du vrac, le surplus maximum est de ${SURPLUS_MAX_CARTONS} cartons (ici ${formater(Math.round(surplusCartons * 100) / 100)}).`
+    `Pas possible avec ce vrac : le vrac est insuffisant. Il reste ${formaterNombre(situation.resteKg)} kg sur ${situation.codes.join(", ")} (environ ${formaterNombre(cartonsPossibles)} cartons) ` +
+    `et tu veux ajouter ${formaterNombre(cartonsAjoutes)} cartons : au-dela du vrac, le surplus maximum est de ${SURPLUS_MAX_CARTONS} cartons (ici ${formaterNombre(Math.round(surplusCartons * 100) / 100)}).`
   );
 }

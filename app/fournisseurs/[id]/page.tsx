@@ -5,6 +5,7 @@ import { RefreshButton } from "@/app/_components/refresh-button";
 import { formatDate } from "@/lib/format-date";
 import { fetchEcrituresParSourceType, fetchMontantParEcriture } from "../page";
 import { PaiementsFournisseur } from "../paiements-fournisseur";
+import { formaterFcfa } from "@/lib/formats";
 
 type FournisseurRow = {
   id: number;
@@ -41,10 +42,6 @@ type FournisseurPaiementRow = {
   datePaiement: string;
   reference: string | null;
 };
-
-function formatFcfa(value: number) {
-  return `${value.toLocaleString("fr-FR", { maximumFractionDigits: 0 })} FCFA`;
-}
 
 function dossierLabel(nDossErp: string | null, nDoss4d: string | null) {
   if (nDossErp && nDoss4d) return `${nDossErp} (ERP) / ${nDoss4d} (4D)`;
@@ -256,7 +253,7 @@ export default async function FournisseurDetailPage({
                       <td className="px-6 py-4 text-slate-600">{formatDate(dossier.date)}</td>
                       <td className="px-6 py-4 text-slate-600">{dossier.articles || "-"}</td>
                       <td className="px-6 py-4 font-semibold text-slate-900">
-                        {dossier.montant > 0 ? formatFcfa(dossier.montant) : "-"}
+                        {dossier.montant > 0 ? formaterFcfa(dossier.montant) : "-"}
                       </td>
                     </tr>
                   ))}

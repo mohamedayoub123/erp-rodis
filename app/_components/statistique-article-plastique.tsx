@@ -42,6 +42,7 @@ import {
 } from "@/lib/livraisons-depot-f-vers-e";
 import { separerUtilisations } from "@/lib/utilisation-article";
 import { FormulaireAjoutMachinePlastique } from "@/app/_components/formulaire-ajout-machine-plastique";
+import { formaterNombre } from "@/lib/formats";
 
 // Statistique Article Plastique (E3) : page production-plastique/statistique. La copie qui existait dans Rapport MP
 // (stock/matiere-premiere/rapport/plastique) a ete retiree (demande explicite : c'etait la meme page).
@@ -168,10 +169,6 @@ async function fetchTypesParArticlePlastique(articleIds: number[]): Promise<Map<
     resultat.set(articleId, types);
   }
   return resultat;
-}
-
-function formatNumber(value: number) {
-  return value.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
 }
 
 // Sous-type precis (sous_famille) deja normalise au catalogue (CAPSULE,
@@ -351,7 +348,7 @@ async function lireCommandesEnregistrees(): Promise<{
 function formaterAFabriquer(valeur: string | null): string {
   if (!valeur) return "-";
   const nombre = lireQuantiteCommande(valeur);
-  return nombre !== null ? formatNumber(nombre) : valeur;
+  return nombre !== null ? formaterNombre(nombre) : valeur;
 }
 
 // Reste-t-il encore quelque chose a fabriquer ? Faux quand l'article n'est pas dans la commande ou que tout est deja livre (0) ;
@@ -1077,7 +1074,7 @@ export async function StatistiqueArticlePlastique({
                           <details className="mt-1">
                             <summary className="cursor-pointer whitespace-nowrap text-xs font-semibold text-sky-700">
                               {row.commandes.length > 1 ? "Commandes" : "Commande"} {formaterAFabriquer(row.commande_qt)} - livre{" "}
-                              {formatNumber(row.livre_a_e)}
+                              {formaterNombre(row.livre_a_e)}
                             </summary>
                             <ul className="mt-1 space-y-1 text-xs font-normal text-slate-700">
                               {row.commandes.length > 1
@@ -1092,7 +1089,7 @@ export async function StatistiqueArticlePlastique({
                                   <Link href={ti.href} className="font-semibold text-sky-700 hover:underline">
                                     {ti.code}
                                   </Link>{" "}
-                                  : {formatNumber(ti.quantite)}
+                                  : {formaterNombre(ti.quantite)}
                                 </li>
                               ))}
                             </ul>
@@ -1119,13 +1116,13 @@ export async function StatistiqueArticlePlastique({
                       <td className="px-6 py-4 text-slate-600">{row.unite || "-"}</td>
                       <td className="px-6 py-4">
                         <span className={`rounded-full px-3 py-1 text-xs font-semibold ${badgeClass}`}>
-                          {formatNumber(row.stock_actuel)}
+                          {formaterNombre(row.stock_actuel)}
                         </span>
                         {row.to_deduits > 0 ? (
                           // Ce qui a ete retire du stock du Depot E : les Transfer Orders qui en partent et ne l'ont pas encore sorti
                           <details className="mt-1">
                             <summary className="cursor-pointer whitespace-nowrap text-xs font-semibold text-sky-700">
-                              Depot E {formatNumber(row.stock_depot_e)} - TO {formatNumber(row.to_deduits)}
+                              Depot E {formaterNombre(row.stock_depot_e)} - TO {formaterNombre(row.to_deduits)}
                             </summary>
                             <ul className="mt-1 space-y-1 text-xs text-slate-700">
                               {row.tos.map((to) => (
@@ -1133,7 +1130,7 @@ export async function StatistiqueArticlePlastique({
                                   <Link href={to.href} className="font-semibold text-sky-700 hover:underline">
                                     {to.code}
                                   </Link>{" "}
-                                  : {formatNumber(to.quantite)} <span className="text-slate-500">{to.detail}</span>
+                                  : {formaterNombre(to.quantite)} <span className="text-slate-500">{to.detail}</span>
                                 </li>
                               ))}
                             </ul>
@@ -1141,16 +1138,16 @@ export async function StatistiqueArticlePlastique({
                         ) : null}
                       </td>
                       <td className="px-6 py-4 text-slate-600">
-                        {row.min_stock !== null ? formatNumber(row.min_stock) : "-"}
+                        {row.min_stock !== null ? formaterNombre(row.min_stock) : "-"}
                       </td>
                       <td className="px-6 py-4 text-slate-600">
-                        {critique !== null ? formatNumber(critique) : "-"}
+                        {critique !== null ? formaterNombre(critique) : "-"}
                       </td>
                       <td className="px-6 py-4 text-slate-600">
-                        {row.max_stock !== null ? formatNumber(row.max_stock) : "-"}
+                        {row.max_stock !== null ? formaterNombre(row.max_stock) : "-"}
                       </td>
                       <td className="px-6 py-4 text-slate-600">
-                        {seuilArret !== null ? formatNumber(seuilArret) : "-"}
+                        {seuilArret !== null ? formaterNombre(seuilArret) : "-"}
                       </td>
                       <td className="px-6 py-4">
                         {arret === null ? (

@@ -9,6 +9,7 @@ import { fetchStocksBatch } from "@/app/depots/transfer-order/stock-lots";
 import { VerifierStockTable } from "@/app/depots/transfer-order/verifier-stock-table";
 import { computeQtCarton, splitVracIntoBatches } from "@/lib/dispatcher-shared";
 import { estCategorieArrondie } from "@/app/depots/transfer-order/repartition";
+import { round } from "@/lib/arrondi";
 
 type ProgrammeRow = {
   article_id: number;
@@ -41,11 +42,6 @@ type ArticleMpRow = {
   unite: string | null;
   categorie: string | null;
 };
-
-function round(value: number, decimals = 3) {
-  const factor = 10 ** decimals;
-  return Math.round(value * factor) / factor;
-}
 
 export default async function ProgrammeVerifierStockPage({
   params,

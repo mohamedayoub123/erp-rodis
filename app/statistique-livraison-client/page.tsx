@@ -4,6 +4,7 @@ import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { SearchableFilterInput } from "@/app/_components/searchable-filter-input";
 import { lireListeParam } from "@/lib/filtre-multiple";
+import { formaterNombre } from "@/lib/formats";
 
 type SearchParams = Promise<{
   client?: string;
@@ -36,10 +37,6 @@ const MOIS = ["Janvier", "Fevrier", "Mars", "Avril", "Mai", "Juin", "Juillet", "
 function libelleMois(cle: string) {
   const [annee, mois] = cle.split("-");
   return `${MOIS[Number(mois) - 1] ?? mois} ${annee}`;
-}
-
-function nombre(valeur: number) {
-  return valeur.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
 }
 
 function extractTransitionDate(commentaire: string | null | undefined, transitionKey: string) {
@@ -280,8 +277,8 @@ export default async function StatistiqueLivraisonClientPage({
                         <td className="px-4 py-3 text-slate-600">
                           {ratio === null ? "-" : `${ratio}%`}
                         </td>
-                        <td className="px-4 py-3 text-right tabular-nums text-slate-900">{nombre(client.qtCommandee)}</td>
-                        <td className="px-4 py-3 text-right font-semibold tabular-nums text-emerald-700">{nombre(client.qtLivree)}</td>
+                        <td className="px-4 py-3 text-right tabular-nums text-slate-900">{formaterNombre(client.qtCommandee)}</td>
+                        <td className="px-4 py-3 text-right font-semibold tabular-nums text-emerald-700">{formaterNombre(client.qtLivree)}</td>
                         <td className="px-4 py-3 text-right tabular-nums text-slate-600">
                           {ratioQt === null ? "-" : `${ratioQt}%`}
                         </td>
@@ -298,8 +295,8 @@ export default async function StatistiqueLivraisonClientPage({
                     <td className="px-4 py-3 text-slate-600">
                       {total.cree > 0 ? `${Math.round((total.livree / total.cree) * 100)}%` : "-"}
                     </td>
-                    <td className="px-4 py-3 text-right tabular-nums">{nombre(total.qtCommandee)}</td>
-                    <td className="px-4 py-3 text-right tabular-nums text-emerald-700">{nombre(total.qtLivree)}</td>
+                    <td className="px-4 py-3 text-right tabular-nums">{formaterNombre(total.qtCommandee)}</td>
+                    <td className="px-4 py-3 text-right tabular-nums text-emerald-700">{formaterNombre(total.qtLivree)}</td>
                     <td className="px-4 py-3 text-right tabular-nums text-slate-600">
                       {total.qtCommandee > 0 ? `${Math.round((total.qtLivree / total.qtCommandee) * 100)}%` : "-"}
                     </td>

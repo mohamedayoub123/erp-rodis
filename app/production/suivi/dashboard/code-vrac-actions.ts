@@ -12,6 +12,7 @@ import {
   lireCodesVracPrets,
   type CodeVracDisponible,
 } from "@/lib/conditionnement-codes-vrac";
+import { formaterQuantite } from "@/lib/formats";
 
 // Dashboard > Conditionnement > colonne N Lot : choix du ou des codes vrac. Chaque action renvoie {ok, message} : Next.js efface le message
 // d'une Error jetee depuis une Server Action en production.
@@ -47,10 +48,6 @@ export async function listerCodesVracPretsAction(ligneId: number): Promise<Liste
   } catch (erreur) {
     return { ok: false, message: erreur instanceof Error ? erreur.message : "Lecture impossible." };
   }
-}
-
-function formaterKg(valeur: number): string {
-  return valeur.toLocaleString("fr-FR", { maximumFractionDigits: 3 });
 }
 
 // Choix d'un code vrac pour une ligne : SEULEMENT le code (plus de quantite de vrac a taper). Le vrac consomme se calcule ensuite avec les cartons
@@ -134,7 +131,7 @@ export async function ajouterCodeVracConditionnementAction(ligneId: number, code
       module: "ConditionnementCodeVrac",
       action: "creation",
       cible: candidat.code,
-      resume: `Conditionnement ligne ${ligneId} (lot ${codeLigne}) : code vrac ${candidat.code} choisi (${formaterKg(candidat.disponible)} kg disponibles, le vrac se decompte avec les cartons)`,
+      resume: `Conditionnement ligne ${ligneId} (lot ${codeLigne}) : code vrac ${candidat.code} choisi (${formaterQuantite(candidat.disponible)} kg disponibles, le vrac se decompte avec les cartons)`,
       apres: { ligneId, code: codeLigne, codeVrac: candidat.code, disponible: candidat.disponible },
     });
 
@@ -142,7 +139,7 @@ export async function ajouterCodeVracConditionnementAction(ligneId: number, code
     planifierSynchroVrac();
     return {
       ok: true,
-      message: `${candidat.code} choisi (${formaterKg(candidat.disponible)} kg disponibles : le vrac se decompte tout seul avec les cartons).`,
+      message: `${candidat.code} choisi (${formaterQuantite(candidat.disponible)} kg disponibles : le vrac se decompte tout seul avec les cartons).`,
     };
   } catch (erreur) {
     return { ok: false, message: erreur instanceof Error ? erreur.message : "Enregistrement impossible." };
@@ -187,7 +184,7 @@ export async function retirerCodeVracConditionnementAction(choixId: number): Pro
       module: "ConditionnementCodeVrac",
       action: "modification",
       cible: choix.code_vrac,
-      resume: `Conditionnement ligne ${choix.programme_ligne_id} (lot ${choix.code}) : code vrac ${choix.code_vrac} retire (${formaterKg(Number(choix.quantite_vrac))} kg redeviennent disponibles)`,
+      resume: `Conditionnement ligne ${choix.programme_ligne_id} (lot ${choix.code}) : code vrac ${choix.code_vrac} retire (${formaterQuantite(Number(choix.quantite_vrac))} kg redeviennent disponibles)`,
       avant: choix,
     });
 

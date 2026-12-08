@@ -10,6 +10,7 @@ import {
 import { useRestaurationBrouillon } from "@/app/_components/brouillon-formulaire";
 import { messageVracInsuffisant } from "@/lib/vrac-surplus";
 import { useSituationVrac } from "../../use-situation-vrac";
+import { formaterNombre } from "@/lib/formats";
 
 // "3,5,12" -> {3, 5, 12} (numeros de casier valides seulement)
 function numerosCasiers(valeurs: string[]): Set<number> {
@@ -28,10 +29,6 @@ function enNombre(valeur: string): number | null {
   if (!brut) return null;
   const nombre = Number(brut);
   return Number.isFinite(nombre) ? nombre : null;
-}
-
-function formater(valeur: number) {
-  return valeur.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
 }
 
 // Partie "Production" de l'Entree par ligne : casiers coches (1 a 250) + pieces par casier -> cartons
@@ -164,7 +161,7 @@ export function ParLigneProduction({
         <p className="mb-3 text-xs text-slate-500">
           Chaque fois qu&apos;un casier sort de la ligne, coche son numero (de 1 a {NB_CASIERS_MAX}). Le nombre de
           cartons se calcule tout seul : casiers coches x pieces par casier / pieces par carton
-          {piecesParCarton ? ` (${formater(piecesParCarton)} pieces par carton pour cet article)` : ""}.
+          {piecesParCarton ? ` (${formaterNombre(piecesParCarton)} pieces par carton pour cet article)` : ""}.
           {" "}
           <strong>Clic long</strong> sur un casier : ajoute ou retire un <strong>point</strong> sur le carre (simple repere,
           ne change rien au calcul). Un casier <strong>coche avec un point</strong> est verrouille : seul Mayoub peut le retirer.
@@ -192,7 +189,7 @@ export function ParLigneProduction({
           <div className="grid gap-1 text-xs font-semibold text-slate-500">
             Casiers sortis / pieces
             <div className={`${CHAMP} bg-slate-50`}>
-              {casiers.size} / {NB_CASIERS_MAX} casiers - {formater(pieces)} pieces
+              {casiers.size} / {NB_CASIERS_MAX} casiers - {formaterNombre(pieces)} pieces
             </div>
           </div>
           <div className="grid gap-1 text-xs font-semibold text-slate-500">
@@ -201,7 +198,7 @@ export function ParLigneProduction({
               className={`${CHAMP} font-bold ${messageVrac ? "border-red-300 bg-red-50 text-red-700" : "bg-sky-50 text-sky-800"}`}
               aria-live="polite"
             >
-              {formater(cartons)}
+              {formaterNombre(cartons)}
             </div>
           </div>
         </div>
@@ -328,7 +325,7 @@ function ReleveGrille({
         ))}
       </div>
       <p className="mt-3 text-sm font-semibold text-slate-700">
-        Moyenne : <span className="text-sky-800">{formater(moyenneCalculee)}</span>
+        Moyenne : <span className="text-sky-800">{formaterNombre(moyenneCalculee)}</span>
       </p>
     </div>
   );

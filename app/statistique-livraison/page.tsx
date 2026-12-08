@@ -2,6 +2,7 @@ import Link from "next/link";
 import { supabaseServer } from "@/lib/supabase-server";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
+import { getMonthKey, formatMoisLong } from "@/lib/dates";
 
 type CommandeRow = {
   id: number;
@@ -25,19 +26,6 @@ function extractTransitionDate(commentaire: string | null | undefined, transitio
   const parts = commentaire.split("|").map((part) => part.trim());
   const token = parts.find((part) => part.startsWith(`DATE_TRANSITION_${transitionKey}:`));
   return token ? token.replace(`DATE_TRANSITION_${transitionKey}:`, "").trim() : "";
-}
-
-function getMonthKey(value: string | null) {
-  if (!value) return "";
-  return value.slice(0, 7);
-}
-
-function formatMonthLabel(monthKey: string) {
-  const [year, month] = monthKey.split("-");
-  if (!year || !month) return monthKey;
-
-  const date = new Date(Number(year), Number(month) - 1, 1);
-  return new Intl.DateTimeFormat("fr-FR", { month: "long", year: "numeric" }).format(date);
 }
 
 async function fetchAllCommandesForStatistiqueLivraison() {
@@ -158,7 +146,7 @@ export default async function StatistiqueLivraisonPage() {
                     return (
                       <tr key={month.monthKey} className="border-t border-slate-100">
                         <td className="px-4 py-3 font-semibold capitalize text-slate-900">
-                          {formatMonthLabel(month.monthKey)}
+                          {formatMoisLong(month.monthKey)}
                         </td>
                         <td className="px-4 py-3 text-slate-900">{month.cree}</td>
                         <td className="px-4 py-3 font-semibold text-emerald-700">{month.livree}</td>

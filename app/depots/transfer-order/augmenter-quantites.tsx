@@ -1,6 +1,7 @@
 "use client";
 
 import { SubmitButton } from "@/app/_components/submit-button";
+import { formaterQuantite } from "@/lib/formats";
 
 type LigneAugmentable = {
   id: number;
@@ -9,10 +10,6 @@ type LigneAugmentable = {
   demandee: number;
   livree: number;
 };
-
-function nombre(valeur: number) {
-  return valeur.toLocaleString("fr-FR", { maximumFractionDigits: 3 });
-}
 
 // Transfer Order deja traite (approuve, partiellement fini ou poste) : on peut seulement AUGMENTER la quantite
 // demandee d'une ligne - jamais la diminuer. Le supplement est reserve sur le stock du depot source et part dans un
@@ -58,8 +55,8 @@ export function AugmenterQuantitesTo({
                       {ligne.articleType}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-slate-700">{nombre(ligne.demandee)}</td>
-                  <td className="px-4 py-3 text-slate-700">{nombre(ligne.livree)}</td>
+                  <td className="px-4 py-3 text-slate-700">{formaterQuantite(ligne.demandee)}</td>
+                  <td className="px-4 py-3 text-slate-700">{formaterQuantite(ligne.livree)}</td>
                   <td className="px-4 py-3">
                     <input type="hidden" name="ligne_id" value={ligne.id} />
                     <input

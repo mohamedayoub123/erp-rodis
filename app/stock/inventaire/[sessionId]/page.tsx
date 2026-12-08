@@ -19,6 +19,7 @@ import {
   annulerInventairePfAction,
 } from "../actions";
 import { fetchCategorieCounts, fetchGammeCounts, fetchTotalDistribuableLotCount } from "../lib";
+import { formaterNombre } from "@/lib/formats";
 
 type SessionRow = {
   id: number;
@@ -46,10 +47,6 @@ type LigneRow = {
   regularise_par: string | null;
   ignore_par: string | null;
 };
-
-function formatNumber(value: number) {
-  return value.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
-}
 
 // % ecart = ecart / stock systeme - pas de % si le stock systeme est 0 (rien
 // a rapporter, un ecart de +5 sur 0 n'a pas de sens en pourcentage).
@@ -111,11 +108,11 @@ function EcartsSection({
               <div>
                 <p className="font-semibold text-slate-900">{nomArticle || `Article #${ligne.article_id}`}</p>
                 <p className="text-xs text-slate-500">
-                  Lot {ligne.numero_lot} - Systeme: {formatNumber(ligne.stock_systeme)} - Compte:{" "}
-                  {formatNumber(dernierComptage)} -{" "}
+                  Lot {ligne.numero_lot} - Systeme: {formaterNombre(ligne.stock_systeme)} - Compte:{" "}
+                  {formaterNombre(dernierComptage)} -{" "}
                   <span className={ecart < 0 ? "font-semibold text-red-700" : "font-semibold text-emerald-700"}>
                     Ecart {ecart > 0 ? "+" : ""}
-                    {formatNumber(ecart)}
+                    {formaterNombre(ecart)}
                     {formatEcartPct(ecart, ligne.stock_systeme) ? ` (${formatEcartPct(ecart, ligne.stock_systeme)})` : ""}
                   </span>
                 </p>
@@ -126,7 +123,7 @@ function EcartsSection({
                     <input type="hidden" name="ligne_id" value={ligne.id} />
                     <ConfirmSubmitButton
                       pendingLabel="Regularisation..."
-                      confirmMessage={`Regulariser le stock de "${nomArticle || `Article #${ligne.article_id}`}" (lot ${ligne.numero_lot}) ? Ecart de ${ecart > 0 ? "+" : ""}${formatNumber(ecart)} applique au stock systeme. Continuer ?`}
+                      confirmMessage={`Regulariser le stock de "${nomArticle || `Article #${ligne.article_id}`}" (lot ${ligne.numero_lot}) ? Ecart de ${ecart > 0 ? "+" : ""}${formaterNombre(ecart)} applique au stock systeme. Continuer ?`}
                       className="rounded-full bg-red-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       Regulariser le stock
@@ -308,15 +305,15 @@ export default async function InventairePfSessionDetailPage({ params }: { params
                           {nomArticle || `Article #${ligne.article_id}`}
                         </td>
                         <td className="px-4 py-3 text-slate-600">{ligne.numero_lot}</td>
-                        <td className="px-4 py-3 text-slate-600">{formatNumber(ligne.stock_systeme)}</td>
+                        <td className="px-4 py-3 text-slate-600">{formaterNombre(ligne.stock_systeme)}</td>
                         <td className="px-4 py-3 text-slate-600">
-                          {ligne.compte_1 !== null ? formatNumber(ligne.compte_1) : "-"}
+                          {ligne.compte_1 !== null ? formaterNombre(ligne.compte_1) : "-"}
                         </td>
                         <td className="px-4 py-3 text-slate-600">
-                          {ligne.compte_2 !== null ? formatNumber(ligne.compte_2) : "-"}
+                          {ligne.compte_2 !== null ? formaterNombre(ligne.compte_2) : "-"}
                         </td>
                         <td className="px-4 py-3 text-slate-600">
-                          {ligne.compte_3 !== null ? formatNumber(ligne.compte_3) : "-"}
+                          {ligne.compte_3 !== null ? formaterNombre(ligne.compte_3) : "-"}
                         </td>
                         <td className="px-4 py-3">
                           {ecart === null ? (
@@ -332,7 +329,7 @@ export default async function InventairePfSessionDetailPage({ params }: { params
                               }
                             >
                               {ecart > 0 ? "+" : ""}
-                              {formatNumber(ecart)}
+                              {formaterNombre(ecart)}
                               {formatEcartPct(ecart, ligne.stock_systeme) ? (
                                 <span className="ml-1 font-normal text-slate-400">
                                   ({formatEcartPct(ecart, ligne.stock_systeme)})

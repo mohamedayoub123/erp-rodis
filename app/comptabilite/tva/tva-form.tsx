@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { createDeclarationTvaAction, deleteDeclarationTvaAction } from "./actions";
+import { todayIso, moisActuel } from "@/lib/dates";
 
 export type DeclarationTvaRow = {
   periode: string;
@@ -11,14 +12,6 @@ export type DeclarationTvaRow = {
   net: number;
   dateDeclaration: string;
 };
-
-function moisActuel() {
-  return new Date().toISOString().slice(0, 7);
-}
-
-function todayIso() {
-  return new Date().toISOString().slice(0, 10);
-}
 
 export function TvaForm({
   declarations,

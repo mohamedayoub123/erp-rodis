@@ -10,6 +10,7 @@ import { fetchAgregatsMpParArticle } from "@/lib/mp-agregats";
 import { VoirToutBanner } from "@/app/_components/voir-tout-banner";
 import { applyProposedMinStockAction } from "./actions";
 import { SubmitButton } from "@/app/_components/submit-button";
+import { formaterNombre } from "@/lib/formats";
 
 type ArticleMpRow = {
   id: number;
@@ -51,10 +52,6 @@ async function fetchAllArticlesMp() {
   }
 
   return { rows, error: null };
-}
-
-function formatNumber(value: number) {
-  return value.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
 }
 
 type SearchParams = Promise<{ article?: string; categorie?: string; hide_min_1?: string; tout?: string }>;
@@ -265,11 +262,11 @@ export default async function RapportRotationMpPage({ searchParams }: { searchPa
                       <td className="px-6 py-4 font-medium text-slate-900">{row.nom_article}</td>
                       <td className="px-6 py-4 text-slate-600">{row.categorie || "-"}</td>
                       <td className="px-6 py-4 text-slate-600">{row.unite || "-"}</td>
-                      <td className="px-6 py-4 text-slate-600">{formatNumber(row.min_actuel)}</td>
-                      <td className="px-6 py-4 text-slate-600">{formatNumber(row.consommation_12_mois)}</td>
+                      <td className="px-6 py-4 text-slate-600">{formaterNombre(row.min_actuel)}</td>
+                      <td className="px-6 py-4 text-slate-600">{formaterNombre(row.consommation_12_mois)}</td>
                       <td className="px-6 py-4">
                         <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900">
-                          {formatNumber(row.nouveau_min_propose)}
+                          {formaterNombre(row.nouveau_min_propose)}
                         </span>
                       </td>
                       {canEdit ? (

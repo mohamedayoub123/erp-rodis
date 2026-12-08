@@ -3,10 +3,7 @@
 import { useState } from "react";
 import { SubmitButton } from "@/app/_components/submit-button";
 import { updateDepotLotStockAction } from "../actions";
-
-function formatNumber(value: number) {
-  return value.toLocaleString("fr-FR", { maximumFractionDigits: 3 });
-}
+import { formaterQuantite } from "@/lib/formats";
 
 // Corrige le stock d'un lot precis directement depuis la fiche Depot -
 // jamais en dessous de ce qui est deja reserve sur ce meme lot (min=reserve,
@@ -31,12 +28,12 @@ export function LotStockCell({
 }) {
   const [isEditing, setIsEditing] = useState(false);
 
-  if (!canEdit) return <>{formatNumber(solde)}</>;
+  if (!canEdit) return <>{formaterQuantite(solde)}</>;
 
   if (!isEditing) {
     return (
       <div className="flex items-center gap-2">
-        {formatNumber(solde)}
+        {formaterQuantite(solde)}
         <button
           type="button"
           onClick={() => setIsEditing(true)}
@@ -65,7 +62,7 @@ export function LotStockCell({
         name="nouvelle_quantite"
         defaultValue={solde}
         autoFocus
-        title={reserve > 1e-6 ? `Ne peut pas descendre sous ${formatNumber(reserve)} (deja reserve)` : undefined}
+        title={reserve > 1e-6 ? `Ne peut pas descendre sous ${formaterQuantite(reserve)} (deja reserve)` : undefined}
         className="w-24 rounded border border-slate-200 px-1.5 py-1 text-sm text-slate-700 focus:border-sky-400 focus:outline-none"
       />
       {articleType === "MP" ? (

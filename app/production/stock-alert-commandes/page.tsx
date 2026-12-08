@@ -15,6 +15,7 @@ import { matchesArticleSearch } from "@/lib/article-search";
 import { construireQuery, correspondALaListe, lireListeParam, optionsDistinctes } from "@/lib/filtre-multiple";
 import { formatDate } from "@/lib/format-date";
 import { calculerAlerteMpCommandes, type AlerteMp, type ResultatAlerteMp } from "@/lib/stock-alert-mp-commandes";
+import { formaterQuantite } from "@/lib/formats";
 
 const CLE_PAGE = "productionStockAlertCommandes";
 const CHEMIN = "/production/stock-alert-commandes";
@@ -36,10 +37,6 @@ type SearchParams = Promise<{
 }>;
 
 type StatutFiltre = "non_couvert" | "couvert" | "ok";
-
-function nombre(valeur: number, decimales = 3) {
-  return valeur.toLocaleString("fr-FR", { maximumFractionDigits: decimales });
-}
 
 function Carte({
   titre,
@@ -98,7 +95,7 @@ function CalculIncomplet({ resultat }: { resultat: ResultatAlerteMp }) {
                   </Link>
                   <span className="text-xs text-slate-500">
                     {article.statutRecette === "lot_inconnu" ? "quantite du lot manquante" : "pas de recette"} -{" "}
-                    {nombre(article.aProduireConditionnement)} carton(s) a produire
+                    {formaterQuantite(article.aProduireConditionnement)} carton(s) a produire
                   </span>
                 </li>
               ))}
@@ -120,7 +117,7 @@ function CalculIncomplet({ resultat }: { resultat: ResultatAlerteMp }) {
                     {article.raison === "sans_vrac"
                       ? "aucun vrac lie a cet article"
                       : `vrac ${article.vracNom ?? ""} : pieces par carton / contenance manquantes`}{" "}
-                    - {nombre(article.aProduire)} carton(s) a produire
+                    - {formaterQuantite(article.aProduire)} carton(s) a produire
                   </span>
                 </li>
               ))}
@@ -143,8 +140,8 @@ function CalculIncomplet({ resultat }: { resultat: ResultatAlerteMp }) {
                       ? "pas de recette"
                       : vrac.statutRecette === "lot_inconnu"
                         ? "quantite du lot manquante"
-                        : `recette incomplete : ${nombre(vrac.sommeRecette)} kg sur ${nombre(vrac.base)} kg`}{" "}
-                    - {nombre(vrac.kg, 1)} kg a fabriquer
+                        : `recette incomplete : ${formaterQuantite(vrac.sommeRecette)} kg sur ${formaterQuantite(vrac.base)} kg`}{" "}
+                    - {formaterQuantite(vrac.kg, 1)} kg a fabriquer
                   </span>
                 </li>
               ))}
@@ -173,7 +170,7 @@ function ProgrammesEnCours({ resultat }: { resultat: ResultatAlerteMp }) {
         Programmes en cours deduits :{" "}
         {articlesEnProgramme.length === 0
           ? "aucun article commande n'est en programme"
-          : `${nombre(cartonsEnProgramme, 0)} carton(s) sur ${articlesEnProgramme.length} article(s) ne sont plus a produire`}
+          : `${formaterQuantite(cartonsEnProgramme, 0)} carton(s) sur ${articlesEnProgramme.length} article(s) ne sont plus a produire`}
       </h2>
       <p className="mt-1 text-xs text-sky-900">
         Meme &quot;Qt en cours de Conditionnement&quot; que le Tableau de commande : cartons deja emballes pas encore en stock +
@@ -201,13 +198,13 @@ function ProgrammesEnCours({ resultat }: { resultat: ResultatAlerteMp }) {
                 {articlesEnProgramme.map((article) => (
                   <tr key={article.articleId} className="border-t border-slate-100">
                     <td className="py-1.5 pr-4 font-medium">{article.nom}</td>
-                    <td className="px-3 py-1.5 text-right tabular-nums">{nombre(article.cartons, 0)}</td>
-                    <td className="px-3 py-1.5 text-right tabular-nums">{nombre(article.stockPf, 0)}</td>
-                    <td className="px-3 py-1.5 text-right tabular-nums">{nombre(article.qtEnProgramme, 0)}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums">{formaterQuantite(article.cartons, 0)}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums">{formaterQuantite(article.stockPf, 0)}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums">{formaterQuantite(article.qtEnProgramme, 0)}</td>
                     <td className="px-3 py-1.5 text-right font-semibold tabular-nums text-sky-800">
-                      {nombre(article.couvertParProgramme, 0)}
+                      {formaterQuantite(article.couvertParProgramme, 0)}
                     </td>
-                    <td className="py-1.5 pl-3 text-right tabular-nums">{nombre(article.aProduire, 0)}</td>
+                    <td className="py-1.5 pl-3 text-right tabular-nums">{formaterQuantite(article.aProduire, 0)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -588,22 +585,22 @@ export default async function StockAlertCommandesPage({ searchParams }: { search
                           <td className="px-4 py-3 text-xs font-semibold text-slate-500">{alerte.categorie || "-"}</td>
                           <td className="px-4 py-3 text-slate-600">{alerte.unite || "-"}</td>
                           <td className="px-4 py-3 text-right tabular-nums">
-                            {nombre(alerte.besoin)}
+                            {formaterQuantite(alerte.besoin)}
                             {alerte.besoinFabrication > 0 && alerte.besoinConditionnement > 0 ? (
                               <p className="text-xs text-slate-500">
-                                fabrication {nombre(alerte.besoinFabrication)} + conditionnement{" "}
-                                {nombre(alerte.besoinConditionnement)}
+                                fabrication {formaterQuantite(alerte.besoinFabrication)} + conditionnement{" "}
+                                {formaterQuantite(alerte.besoinConditionnement)}
                               </p>
                             ) : null}
                             {alerte.deduitStock + alerte.deduitProgramme > 0 ? (
                               <p className="text-xs text-sky-800">
-                                total {nombre(alerte.besoinTotal)} - stock PF {nombre(alerte.deduitStock)} - en cours{" "}
-                                {nombre(alerte.deduitProgramme)}
+                                total {formaterQuantite(alerte.besoinTotal)} - stock PF {formaterQuantite(alerte.deduitStock)} - en cours{" "}
+                                {formaterQuantite(alerte.deduitProgramme)}
                               </p>
                             ) : null}
                           </td>
                           <td className="px-4 py-3 text-right tabular-nums">
-                            {nombre(alerte.stock)}
+                            {formaterQuantite(alerte.stock)}
                             <p className="text-xs text-slate-500">couvre {Math.floor(alerte.couverture * 100)} % du besoin</p>
                           </td>
                           <td
@@ -611,7 +608,7 @@ export default async function StockAlertCommandesPage({ searchParams }: { search
                               alerte.manque > 0 ? "text-red-700" : "text-emerald-700"
                             }`}
                           >
-                            {alerte.manque > 0 ? nombre(alerte.manque) : "OK"}
+                            {alerte.manque > 0 ? formaterQuantite(alerte.manque) : "OK"}
                           </td>
                           <CellulesArrivagesMp
                             commandes={alerte.commandes}
@@ -629,7 +626,7 @@ export default async function StockAlertCommandesPage({ searchParams }: { search
                                   : "text-emerald-700"
                             }`}
                           >
-                            {alerte.resteACouvrir > 0 ? nombre(alerte.resteACouvrir) : alerte.manque > 0 ? "Couvert" : "OK"}
+                            {alerte.resteACouvrir > 0 ? formaterQuantite(alerte.resteACouvrir) : alerte.manque > 0 ? "Couvert" : "OK"}
                           </td>
                           <td className="px-4 py-3">
                             <CommandesConcernees proformas={alerte.proformas} />

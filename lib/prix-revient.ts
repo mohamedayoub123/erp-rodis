@@ -1,6 +1,7 @@
 import { supabaseServer } from "@/lib/supabase-server";
 import { fetchLotsAllDepotsBatch, allocateFefo, type DepotLot } from "@/app/depots/transfer-order/stock-lots";
 import { convertirEnFcfa } from "@/lib/prix-devise";
+import { round } from "@/lib/arrondi";
 
 // Cache optionnel {articleMpId -> lots deja recuperes} partage par
 // l'appelant (voir fetchCoutsParCartonProduitsFinis) - evite de re-fetcher
@@ -409,11 +410,6 @@ type ArticlePfCoutRow = {
   contenance: number | null;
   piece_par_carton: number | null;
 };
-
-function round(value: number, decimals = 3) {
-  const factor = 10 ** decimals;
-  return Math.round(value * factor) / factor;
-}
 
 type RecetteLigneRow = { article_pf_id: number; article_mp_id: number; quantite: number };
 

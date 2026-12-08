@@ -12,6 +12,7 @@ import {
   SEUIL_ROTATION_FORTE,
   SEUIL_ROTATION_MOYENNE,
 } from "@/lib/rotation-mp-article";
+import { formaterNombre } from "@/lib/formats";
 
 type ArticleMpRow = {
   id: number;
@@ -160,10 +161,6 @@ async function fetchAgregatsMouvements(debut12MoisIso: string, debut1MoisIso: st
     supabaseServer.rpc("rotation_stock_mp_agregats", { p_debut_12_mois: debut12MoisIso, p_debut_1_mois: debut1MoisIso })
   );
   return { rows: (tousDepots.data as AgregatMp[] | null) ?? [], error: tousDepots.error, depotEPret: false };
-}
-
-function formatNumber(value: number) {
-  return value.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
 }
 
 type SearchParams = Promise<{
@@ -626,21 +623,21 @@ export default async function RotationStockMpPage({ searchParams }: { searchPara
                       <td className="px-6 py-4 text-slate-600">{row.gamme || "-"}</td>
                       <td className="px-6 py-4 text-slate-600">{row.gamme_statistique || "-"}</td>
                       <td className="px-6 py-4 text-slate-600">{row.unite || "-"}</td>
-                      <td className="px-6 py-4 text-slate-600">{formatNumber(row.stock_actuel)}</td>
-                      <td className="px-6 py-4 text-slate-600">{formatNumber(row.stock_avant_12_mois)}</td>
-                      <td className="px-6 py-4 text-slate-600">{formatNumber(row.stock_moyen)}</td>
+                      <td className="px-6 py-4 text-slate-600">{formaterNombre(row.stock_actuel)}</td>
+                      <td className="px-6 py-4 text-slate-600">{formaterNombre(row.stock_avant_12_mois)}</td>
+                      <td className="px-6 py-4 text-slate-600">{formaterNombre(row.stock_moyen)}</td>
                       <td className="px-6 py-4 font-semibold text-sky-700">
-                        {formatNumber(row.consommation_12_mois)}
+                        {formaterNombre(row.consommation_12_mois)}
                       </td>
                       <td className="px-6 py-4 text-slate-600">
-                        {formatNumber(row.consommation_par_mois)}
+                        {formaterNombre(row.consommation_par_mois)}
                       </td>
                       <td className="px-6 py-4">
                         {row.rotation === null ? (
                           <span className="text-slate-400">-</span>
                         ) : (
                           <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">
-                            {formatNumber(row.rotation)}x / an
+                            {formaterNombre(row.rotation)}x / an
                           </span>
                         )}
                       </td>
@@ -658,7 +655,7 @@ export default async function RotationStockMpPage({ searchParams }: { searchPara
                         )}
                       </td>
                       <td className="px-6 py-4 text-slate-600">
-                        {row.jours_couverture === null ? "-" : `${formatNumber(row.jours_couverture)} j`}
+                        {row.jours_couverture === null ? "-" : `${formaterNombre(row.jours_couverture)} j`}
                       </td>
                     </tr>
                   ))}

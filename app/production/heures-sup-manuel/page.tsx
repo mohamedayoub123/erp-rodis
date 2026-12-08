@@ -9,6 +9,7 @@ import { SubmitButton } from "@/app/_components/submit-button";
 import { SelectWithAddOption } from "@/app/_components/select-with-add-option";
 import { formatDate } from "@/lib/format-date";
 import { createHeureSupManuelAction, deleteHeureSupManuelAction } from "./actions";
+import { currentMonthRange } from "@/lib/dates";
 
 type ActiviteRow = { id: number; nom: string };
 type EntreeRow = {
@@ -28,12 +29,6 @@ function firstActivite(value: ActiviteRow | ActiviteRow[] | null): ActiviteRow |
 
 function estSamedi(dateJour: string): boolean {
   return new Date(`${dateJour}T00:00:00`).getDay() === 6;
-}
-
-function currentMonthRange() {
-  const now = new Date();
-  const from = new Date(now.getFullYear(), now.getMonth(), 1);
-  return { fromIso: from.toISOString().slice(0, 10), toIso: now.toISOString().slice(0, 10) };
 }
 
 type SearchParams = Promise<{ date_from?: string; date_to?: string; avertissement?: string }>;

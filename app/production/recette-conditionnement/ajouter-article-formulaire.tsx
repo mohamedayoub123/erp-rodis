@@ -3,11 +3,7 @@
 import { useState } from "react";
 import { ProduitPickerField } from "@/app/production/suivi-production/produit-picker-field";
 import { SubmitButton } from "@/app/_components/submit-button";
-
-function round(value: number, decimals = 3) {
-  const factor = 10 ** decimals;
-  return Math.round(value * factor) / factor;
-}
+import { round } from "@/lib/arrondi";
 
 // Meme convention que RecetteConditionnementFormulaire (page "nouvelle") :
 // tous les articles MP se calculent automatiquement a raison de 1 par

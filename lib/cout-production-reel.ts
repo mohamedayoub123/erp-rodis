@@ -15,6 +15,7 @@ import {
   type AbsInterval,
 } from "@/lib/suivi-tirage-time";
 import { fetchAllVracEntries, fetchAllCartonEntries, fetchAllProgrammeLignes } from "@/app/production/suivi/data";
+import { round } from "@/lib/arrondi";
 
 export type CoutReelPeriode = { dateFrom?: string; dateTo?: string; months?: string[]; code?: string };
 
@@ -41,11 +42,6 @@ export type CoutReelResult = {
   detailParMois: { mois: string; quantite: number; coutTotal: number; vente: number | null; marge: number | null }[];
   lignesIncertaines: LigneIncertaine[];
 };
-
-function round(value: number, decimals = 3) {
-  const factor = 10 ** decimals;
-  return Math.round(value * factor) / factor;
-}
 
 function moisDe(dateJour: string) {
   return dateJour.slice(0, 7);

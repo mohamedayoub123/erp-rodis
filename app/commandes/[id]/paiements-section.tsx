@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { formatDate } from "@/lib/format-date";
 import { deletePaiementCommandeAction, enregistrerPaiementCommandeAction } from "../actions";
+import { todayIso } from "@/lib/dates";
 
 type Paiement = {
   id: number;
@@ -16,10 +17,6 @@ function compteLabel(compteCode: string) {
   if (compteCode === "521000") return "Banque";
   if (compteCode === "571000") return "Caisse";
   return compteCode;
-}
-
-function todayIso() {
-  return new Date().toISOString().slice(0, 10);
 }
 
 // Paiements clients sur une commande - seul moyen de faire redescendre le

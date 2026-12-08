@@ -2,12 +2,9 @@ import Link from "next/link";
 import type { PoidsPrix } from "@/lib/conditionnement-poids-prix";
 import type { ConditionnementUtilise } from "@/lib/conditionnement-utilise";
 import { TableauConditionnement } from "./tableau-conditionnement";
+import { formaterEntier } from "@/lib/formats";
 
 // Partie "Articles de conditionnement utilises" du rapport : un total par type, sans le detail des articles.
-
-function formater(valeur: number): string {
-  return valeur.toLocaleString("fr-FR", { maximumFractionDigits: 0 });
-}
 
 const CADRE = "rounded-[1.75rem] border border-black/5 bg-white shadow-[0_18px_40px_rgba(15,23,42,0.06)]";
 
@@ -52,13 +49,13 @@ export function SectionConditionnementUtilise({
         <div className="flex flex-wrap gap-6">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Cartons fabriqués</p>
-            <p className="text-2xl font-black tabular-nums text-slate-900">{formater(donnees.cartons)}</p>
+            <p className="text-2xl font-black tabular-nums text-slate-900">{formaterEntier(donnees.cartons)}</p>
           </div>
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Pièces (cartons x pièces)</p>
-            <p className="text-2xl font-black tabular-nums text-slate-900">{formater(donnees.pieces)}</p>
+            <p className="text-2xl font-black tabular-nums text-slate-900">{formaterEntier(donnees.pieces)}</p>
             {donnees.cartonsSansPieces > 0 ? (
-              <p className="text-xs text-orange-700">sans {formater(donnees.cartonsSansPieces)} cartons (pièces par carton vides)</p>
+              <p className="text-xs text-orange-700">sans {formaterEntier(donnees.cartonsSansPieces)} cartons (pièces par carton vides)</p>
             ) : null}
           </div>
         </div>
@@ -69,7 +66,7 @@ export function SectionConditionnementUtilise({
           <p>
             <span className="font-semibold">
               {donnees.formulesAVerifier.length} formule{donnees.formulesAVerifier.length > 1 ? "s" : ""} à vérifier : le total « Dispenseur »
-              compte environ {formater(enTrop)} dispenseurs en trop.
+              compte environ {formaterEntier(enTrop)} dispenseurs en trop.
             </span>{" "}
             Un dispenseur contient 12 pièces, mais la formule en met un par pièce. Corrige la Recette Conditionnement : le total se recalcule
             tout seul.
@@ -91,13 +88,13 @@ export function SectionConditionnementUtilise({
       {donnees.sansFormule.length > 0 ? (
         <details className="rounded-[1.75rem] border border-orange-200 bg-orange-50 px-5 py-4 text-sm text-orange-900">
           <summary className="cursor-pointer font-semibold">
-            {formater(cartonsSansFormule)} cartons sans formule : leurs articles de conditionnement ne sont pas comptés (
+            {formaterEntier(cartonsSansFormule)} cartons sans formule : leurs articles de conditionnement ne sont pas comptés (
             {donnees.sansFormule.length} produit{donnees.sansFormule.length > 1 ? "s" : ""})
           </summary>
           <ul className="mt-2 space-y-0.5">
             {donnees.sansFormule.map((p) => (
               <li key={p.nom}>
-                {p.nom} : {formater(p.cartons)} cartons
+                {p.nom} : {formaterEntier(p.cartons)} cartons
               </li>
             ))}
           </ul>

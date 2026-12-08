@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useMemo, useState } from "react";
+import { formaterQuantite } from "@/lib/formats";
 
 export type YearMonthRow = { year: number; month: number; entree: number; sortie: number };
 
@@ -34,10 +35,6 @@ const CATEGORICAL_SLOTS = [
   "#4a3aa7",
   "#e34948",
 ];
-
-function formatNumber(value: number) {
-  return value.toLocaleString("fr-FR", { maximumFractionDigits: 3 });
-}
 
 function niceMax(max: number) {
   if (max <= 0) return 10;
@@ -243,7 +240,7 @@ export function StatistiqueChart({ rows }: { rows: YearMonthRow[] }) {
                   className="fill-slate-500"
                   fontSize={11}
                 >
-                  {formatNumber(tick)}
+                  {formaterQuantite(tick)}
                 </text>
               </g>
             ))}
@@ -363,7 +360,7 @@ export function StatistiqueChart({ rows }: { rows: YearMonthRow[] }) {
                       {s.year} - {s.kind === "entree" ? "Entree" : "Sortie"}
                     </span>
                     <span className="font-semibold tabular-nums text-slate-900">
-                      {formatNumber(s.values[hoverMonth])}
+                      {formaterQuantite(s.values[hoverMonth])}
                     </span>
                   </div>
                 ))}
@@ -442,10 +439,10 @@ function PivotTable({
                   <td className="px-3 py-2 text-left font-semibold text-slate-900">{label}</td>
                   {yearValues.map((v, i) => (
                     <td key={years[i]} className={`px-3 py-2 tabular-nums ${v > 0 ? accentClassName : "text-slate-300"}`}>
-                      {v > 0 ? formatNumber(v) : "-"}
+                      {v > 0 ? formaterQuantite(v) : "-"}
                     </td>
                   ))}
-                  <td className="px-3 py-2 font-bold tabular-nums text-slate-900">{formatNumber(total)}</td>
+                  <td className="px-3 py-2 font-bold tabular-nums text-slate-900">{formaterQuantite(total)}</td>
                 </tr>
               );
             })}
@@ -453,10 +450,10 @@ function PivotTable({
               <td className="px-3 py-2 text-left font-bold text-slate-900">Total</td>
               {yearTotals.map((total, i) => (
                 <td key={years[i]} className="px-3 py-2 font-bold tabular-nums text-slate-900">
-                  {formatNumber(total)}
+                  {formaterQuantite(total)}
                 </td>
               ))}
-              <td className="px-3 py-2 font-bold tabular-nums text-slate-900">{formatNumber(grandTotal)}</td>
+              <td className="px-3 py-2 font-bold tabular-nums text-slate-900">{formaterQuantite(grandTotal)}</td>
             </tr>
           </tbody>
         </table>

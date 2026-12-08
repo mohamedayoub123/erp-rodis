@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { FiltrePd } from "../filtre-pd";
 import { enCoursSelonPd, type EnCoursParPd, type PdDuType } from "@/lib/programme-en-cours-par-pd";
+import { formaterNombre } from "@/lib/formats";
 
 // Tableau de la page Stock restant par type : un article par ligne, DEUX colonnes seulement - Stock (stock PF) et Stock restant (ce qui restera apres les
 // commandes ET apres les programmes en cours : stock + programme en cours - commande, comme la colonne "Stock apres commande en cours" de Commandes par
@@ -23,10 +24,6 @@ export type LigneStockRestant = {
 
 type Colonne = "nom" | "stock" | "apres";
 type Tri = { colonne: Colonne; sens: 1 | -1 };
-
-function formater(valeur: number): string {
-  return valeur.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
-}
 
 function Carte({ titre, valeur, detail, classes }: { titre: string; valeur: string; detail?: string; classes: string }) {
   return (
@@ -121,10 +118,10 @@ export function TableauStockRestant({
             detail={totaux.enManque > 0 ? `${totaux.enManque} en manque` : "aucun en manque"}
             classes={totaux.enManque > 0 ? "border-red-500 bg-red-50 text-red-800" : "border-slate-500 bg-slate-50 text-slate-900"}
           />
-          <Carte titre="Stock" valeur={formater(totaux.stock)} detail="cartons" classes="border-emerald-500 bg-emerald-50 text-emerald-900" />
+          <Carte titre="Stock" valeur={formaterNombre(totaux.stock)} detail="cartons" classes="border-emerald-500 bg-emerald-50 text-emerald-900" />
           <Carte
             titre="Stock restant"
-            valeur={formater(totaux.apres)}
+            valeur={formaterNombre(totaux.apres)}
             detail="cartons apres commande et programme en cours"
             classes={totaux.apres < 0 ? "border-red-500 bg-red-50 text-red-800" : "border-teal-500 bg-teal-50 text-teal-900"}
           />
@@ -190,19 +187,19 @@ export function TableauStockRestant({
                           ligne.stock < 0 ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-800"
                         }`}
                       >
-                        {formater(ligne.stock)}
+                        {formaterNombre(ligne.stock)}
                       </td>
                       <td
                         title={
                           ligne.apres < 0
-                            ? `Stock ${formater(ligne.stock)} + programme en cours ${formater(ligne.enCours)} - commande ${formater(ligne.commande)} : il manquera ${formater(-ligne.apres)} cartons`
-                            : `Stock ${formater(ligne.stock)} + programme en cours ${formater(ligne.enCours)} - commande ${formater(ligne.commande)} : il restera ${formater(ligne.apres)} cartons en stock`
+                            ? `Stock ${formaterNombre(ligne.stock)} + programme en cours ${formaterNombre(ligne.enCours)} - commande ${formaterNombre(ligne.commande)} : il manquera ${formaterNombre(-ligne.apres)} cartons`
+                            : `Stock ${formaterNombre(ligne.stock)} + programme en cours ${formaterNombre(ligne.enCours)} - commande ${formaterNombre(ligne.commande)} : il restera ${formaterNombre(ligne.apres)} cartons en stock`
                         }
                         className={`border-b border-l border-slate-300 px-2 py-3 text-center align-middle text-base font-black ${
                           ligne.apres < 0 ? "bg-red-100 text-red-700" : "bg-emerald-100 text-emerald-800"
                         }`}
                       >
-                        {formater(ligne.apres)}
+                        {formaterNombre(ligne.apres)}
                       </td>
                     </tr>
                   );
@@ -211,9 +208,9 @@ export function TableauStockRestant({
               <tfoot>
                 <tr className="font-black">
                   <td className="sticky bottom-0 bg-slate-800 px-4 py-3 text-white">Total</td>
-                  <td className="sticky bottom-0 border-l border-slate-300 bg-emerald-200 px-2 py-3 text-center text-emerald-900">{formater(totaux.stock)}</td>
+                  <td className="sticky bottom-0 border-l border-slate-300 bg-emerald-200 px-2 py-3 text-center text-emerald-900">{formaterNombre(totaux.stock)}</td>
                   <td className={`sticky bottom-0 border-l border-slate-300 px-2 py-3 text-center text-white ${totaux.apres < 0 ? "bg-red-600" : "bg-teal-600"}`}>
-                    {formater(totaux.apres)}
+                    {formaterNombre(totaux.apres)}
                   </td>
                 </tr>
               </tfoot>

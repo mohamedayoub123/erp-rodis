@@ -13,6 +13,7 @@ import {
   lireProformasSaisies,
   type ResultatBesoin,
 } from "@/lib/besoin-conditionnement-proforma";
+import { formaterQuantite } from "@/lib/formats";
 
 const CLE_PAGE = "productionBesoinConditionnement";
 
@@ -21,10 +22,6 @@ type SearchParams = Promise<{ proforma?: string | string[]; tout?: string }>;
 // Le tableau des articles de conditionnement montre d'abord ceux qui manquent puis ceux dont tout est couvert : les 150 premieres
 // lignes par defaut, "Voir tout" affiche le reste (voir app/_components/voir-tout-banner.tsx).
 const LIMITE_LIGNES = 150;
-
-function nombre(valeur: number, decimales = 3) {
-  return valeur.toLocaleString("fr-FR", { maximumFractionDigits: decimales });
-}
 
 function Carte({ titre, valeur, ton }: { titre: string; valeur: string | number; ton: "neutre" | "rouge" | "vert" | "ambre" }) {
   const couleur =
@@ -164,7 +161,7 @@ function Resultat({
                       {article.nom}
                     </Link>
                     <span className="text-slate-500">
-                      {nombre(article.aProduireConditionnement)} carton(s) a produire - proforma{" "}
+                      {formaterQuantite(article.aProduireConditionnement)} carton(s) a produire - proforma{" "}
                       {article.parProforma.map((p) => p.proforma).join(", ")}
                     </span>
                   </li>
@@ -189,7 +186,7 @@ function Resultat({
                     >
                       {article.nom}
                     </Link>
-                    <span className="text-slate-500">{nombre(article.aProduireConditionnement)} carton(s) a produire</span>
+                    <span className="text-slate-500">{formaterQuantite(article.aProduireConditionnement)} carton(s) a produire</span>
                   </li>
                 ))}
               </ul>
@@ -250,21 +247,21 @@ function Resultat({
                           {besoin.type === "cosmetique" ? "Cosmetique" : besoin.type === "plastique" ? "Plastique" : "Autre"}
                         </td>
                         <td className="px-4 py-3 text-slate-600">{besoin.unite || "-"}</td>
-                        <td className="px-4 py-3 text-right tabular-nums">{nombre(besoin.besoinTotal)}</td>
+                        <td className="px-4 py-3 text-right tabular-nums">{formaterQuantite(besoin.besoinTotal)}</td>
                         <td className="bg-sky-50/60 px-4 py-3 text-right tabular-nums text-sky-900">
-                          {besoin.deduitStock > 0 ? `- ${nombre(besoin.deduitStock)}` : "-"}
+                          {besoin.deduitStock > 0 ? `- ${formaterQuantite(besoin.deduitStock)}` : "-"}
                         </td>
                         <td className="bg-sky-50/60 px-4 py-3 text-right tabular-nums text-sky-900">
-                          {besoin.deduitProgramme > 0 ? `- ${nombre(besoin.deduitProgramme)}` : "-"}
+                          {besoin.deduitProgramme > 0 ? `- ${formaterQuantite(besoin.deduitProgramme)}` : "-"}
                         </td>
-                        <td className="px-4 py-3 text-right font-semibold tabular-nums">{nombre(besoin.besoin)}</td>
-                        <td className="px-4 py-3 text-right tabular-nums">{nombre(besoin.stock)}</td>
+                        <td className="px-4 py-3 text-right font-semibold tabular-nums">{formaterQuantite(besoin.besoin)}</td>
+                        <td className="px-4 py-3 text-right tabular-nums">{formaterQuantite(besoin.stock)}</td>
                         <td
                           className={`px-4 py-3 text-right font-semibold tabular-nums ${
                             besoin.manque > 0 ? "text-red-700" : "text-emerald-700"
                           }`}
                         >
-                          {besoin.manque > 0 ? nombre(besoin.manque) : "OK"}
+                          {besoin.manque > 0 ? formaterQuantite(besoin.manque) : "OK"}
                         </td>
                         <CellulesArrivagesMp
                           commandes={besoin.commandes}
@@ -277,7 +274,7 @@ function Resultat({
                             besoin.resteACouvrir > 0 ? "text-red-700" : besoin.manque > 0 ? "text-amber-700" : "text-emerald-700"
                           }`}
                         >
-                          {besoin.resteACouvrir > 0 ? nombre(besoin.resteACouvrir) : besoin.manque > 0 ? "Couvert" : "OK"}
+                          {besoin.resteACouvrir > 0 ? formaterQuantite(besoin.resteACouvrir) : besoin.manque > 0 ? "Couvert" : "OK"}
                         </td>
                         <td className="px-4 py-3 text-slate-500">
                           {besoin.utilisePar.slice(0, 3).join(", ")}
@@ -316,17 +313,17 @@ function Resultat({
                   {articles.map((article) => (
                     <tr key={article.articleId} className="border-t border-slate-100">
                       <td className="px-4 py-3 font-medium text-slate-900">{article.nom}</td>
-                      <td className="px-4 py-3 text-right tabular-nums">{nombre(article.cartons)}</td>
-                      <td className="px-4 py-3 text-right tabular-nums text-slate-600">{nombre(article.stockPf)}</td>
+                      <td className="px-4 py-3 text-right tabular-nums">{formaterQuantite(article.cartons)}</td>
+                      <td className="px-4 py-3 text-right tabular-nums text-slate-600">{formaterQuantite(article.stockPf)}</td>
                       <td className="bg-sky-50/60 px-4 py-3 text-right tabular-nums text-sky-900">
-                        {article.couvertParStock > 0 ? `- ${nombre(article.couvertParStock)}` : "-"}
+                        {article.couvertParStock > 0 ? `- ${formaterQuantite(article.couvertParStock)}` : "-"}
                       </td>
-                      <td className="px-4 py-3 text-right tabular-nums text-slate-600">{nombre(article.qtEnProgramme)}</td>
+                      <td className="px-4 py-3 text-right tabular-nums text-slate-600">{formaterQuantite(article.qtEnProgramme)}</td>
                       <td className="bg-sky-50/60 px-4 py-3 text-right tabular-nums text-sky-900">
-                        {article.couvertParProgrammeConditionnement > 0 ? `- ${nombre(article.couvertParProgrammeConditionnement)}` : "-"}
+                        {article.couvertParProgrammeConditionnement > 0 ? `- ${formaterQuantite(article.couvertParProgrammeConditionnement)}` : "-"}
                       </td>
                       <td className="px-4 py-3 text-right font-semibold tabular-nums text-slate-900">
-                        {nombre(article.aProduireConditionnement)}
+                        {formaterQuantite(article.aProduireConditionnement)}
                       </td>
                       <td className="px-4 py-3 text-slate-600">
                         {article.parProforma.map((p) => p.proforma).join(", ")}
@@ -351,7 +348,7 @@ function Resultat({
                         )}
                       </td>
                       <td className="px-4 py-3 text-right tabular-nums text-slate-600">
-                        {article.vracKg !== null ? nombre(article.vracKg, 1) : "-"}
+                        {article.vracKg !== null ? formaterQuantite(article.vracKg, 1) : "-"}
                       </td>
                     </tr>
                   ))}

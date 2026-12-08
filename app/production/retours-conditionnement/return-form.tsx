@@ -3,6 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { retournerConditionnementAction } from "./actions";
+import { formaterQuantite } from "@/lib/formats";
 
 export type DepotOption = {
   id: number;
@@ -19,10 +20,6 @@ export type LeftoverLigne = {
   produit: string | null;
   code: string;
 };
-
-function formatNumber(value: number) {
-  return value.toLocaleString("fr-FR", { maximumFractionDigits: 3 });
-}
 
 export function RetourConditionnementForm({
   pdCode,
@@ -144,7 +141,7 @@ export function RetourConditionnementForm({
                 </td>
                 <td className="px-4 py-2 font-medium text-slate-900">{ligne.nomArticle}</td>
                 <td className="px-4 py-2 text-slate-600">{ligne.numeroLot}</td>
-                <td className="px-4 py-2 text-slate-600">{formatNumber(ligne.quantite)}</td>
+                <td className="px-4 py-2 text-slate-600">{formaterQuantite(ligne.quantite)}</td>
                 <td className="px-4 py-2 text-slate-600">{ligne.depotNom}</td>
               </tr>
             ))}

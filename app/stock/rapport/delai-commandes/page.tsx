@@ -3,6 +3,7 @@ import { supabaseServer } from "@/lib/supabase-server";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { formatDate } from "@/lib/format-date";
+import { getMonthKey, formatMoisLong } from "@/lib/dates";
 
 const DELAI_LIMITE_JOURS = 10;
 
@@ -66,19 +67,6 @@ function extractPretStockDate(commentaire: string | null | undefined) {
   if (!parts.includes("PRET_STOCK:oui")) return "";
   const token = parts.find((part) => part.startsWith("PRET_STOCK_DATE:"));
   return token ? token.replace("PRET_STOCK_DATE:", "").trim() : "";
-}
-
-function getMonthKey(value: string | null) {
-  if (!value) return "";
-  return value.slice(0, 7);
-}
-
-function formatMonthLabel(monthKey: string) {
-  const [year, month] = monthKey.split("-");
-  if (!year || !month) return monthKey;
-
-  const date = new Date(Number(year), Number(month) - 1, 1);
-  return new Intl.DateTimeFormat("fr-FR", { month: "long", year: "numeric" }).format(date);
 }
 
 // Meme regroupement que statutBucket dans app/commandes/actions.ts : les
@@ -295,7 +283,7 @@ export default async function RapportDelaiCommandesPage() {
                   {months.map((month) => (
                     <tr key={month.monthKey} className="border-t border-slate-100">
                       <td className="px-4 py-3 font-semibold capitalize text-slate-900">
-                        {formatMonthLabel(month.monthKey)}
+                        {formatMoisLong(month.monthKey)}
                       </td>
                       <td className="px-4 py-3 text-slate-900">{month.camions}</td>
                       <td className="px-4 py-3 font-semibold text-emerald-700">{month.dansLesTemps}</td>

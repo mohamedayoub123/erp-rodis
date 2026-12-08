@@ -3,6 +3,7 @@ import { supabaseServer } from "@/lib/supabase-server";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { convertirEnFcfa } from "@/lib/prix-devise";
+import { formaterQuantite } from "@/lib/formats";
 
 type SearchParams = Promise<{ code?: string }>;
 
@@ -14,10 +15,6 @@ type LigneAffichee = {
   prixUnitaireFcfa: number | null;
   totalFcfa: number | null;
 };
-
-function formatNumber(value: number, decimals = 3) {
-  return value.toLocaleString("fr-FR", { maximumFractionDigits: decimals });
-}
 
 // Prend directement dans production_mp_reserve (jamais fetchCoutReelDepuisReservation
 // seul, qui omet completement les lignes sans prix connu) - la quantite
@@ -174,7 +171,7 @@ export default async function HistoriqueMatiereUtiliseePage({ searchParams }: { 
                         <td className="px-4 py-2" colSpan={4}>
                           Total
                         </td>
-                        <td className="px-4 py-2">{formatNumber(traceCosmetique.coutTotal, 0)} FCFA</td>
+                        <td className="px-4 py-2">{formaterQuantite(traceCosmetique.coutTotal, 0)} FCFA</td>
                       </tr>
                     </tfoot>
                     <tbody>
@@ -182,12 +179,12 @@ export default async function HistoriqueMatiereUtiliseePage({ searchParams }: { 
                         <tr key={`${ligne.articleMpId}-${ligne.numeroLot}-${index}`} className="border-t border-slate-100">
                           <td className="px-4 py-2 font-medium text-slate-900">{ligne.nomArticle}</td>
                           <td className="px-4 py-2 text-slate-600">{ligne.numeroLot}</td>
-                          <td className="px-4 py-2 text-slate-600">{formatNumber(ligne.quantite)}</td>
+                          <td className="px-4 py-2 text-slate-600">{formaterQuantite(ligne.quantite)}</td>
                           <td className="px-4 py-2 text-slate-600">
-                            {ligne.prixUnitaireFcfa !== null ? `${formatNumber(ligne.prixUnitaireFcfa, 2)} FCFA` : "Prix inconnu"}
+                            {ligne.prixUnitaireFcfa !== null ? `${formaterQuantite(ligne.prixUnitaireFcfa, 2)} FCFA` : "Prix inconnu"}
                           </td>
                           <td className="px-4 py-2 text-slate-600">
-                            {ligne.totalFcfa !== null ? `${formatNumber(ligne.totalFcfa, 0)} FCFA` : "-"}
+                            {ligne.totalFcfa !== null ? `${formaterQuantite(ligne.totalFcfa, 0)} FCFA` : "-"}
                           </td>
                         </tr>
                       ))}

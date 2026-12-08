@@ -8,14 +8,11 @@ import { SubmitButton } from "@/app/_components/submit-button";
 import { CellulesArrivagesMp } from "@/app/_components/besoin-arrivages-cellules";
 import { MAX_PROFORMAS, lireProformasSaisies } from "@/lib/besoin-conditionnement-proforma";
 import { calculerBesoinFabrication, type ResultatBesoinFabrication } from "@/lib/besoin-fabrication-proforma";
+import { formaterQuantite } from "@/lib/formats";
 
 const CLE_PAGE = "productionBesoinFabrication";
 
 type SearchParams = Promise<{ proforma?: string | string[] }>;
-
-function nombre(valeur: number, decimales = 3) {
-  return valeur.toLocaleString("fr-FR", { maximumFractionDigits: decimales });
-}
 
 function Carte({
   titre,
@@ -137,8 +134,8 @@ function Resultat({ resultat }: { resultat: ResultatBesoinFabrication }) {
           <section className="grid gap-4 md:grid-cols-5">
             <Carte
               titre="Vrac a fabriquer (kg)"
-              valeur={nombre(totalKg, 1)}
-              detail={`sur ${nombre(totalKgCommande, 1)} kg commandes - stock PF ${nombre(totalKgStock, 1)} - en cours ${nombre(totalKgProgramme, 1)}`}
+              valeur={formaterQuantite(totalKg, 1)}
+              detail={`sur ${formaterQuantite(totalKgCommande, 1)} kg commandes - stock PF ${formaterQuantite(totalKgStock, 1)} - en cours ${formaterQuantite(totalKgProgramme, 1)}`}
               ton="neutre"
             />
             <Carte
@@ -175,7 +172,7 @@ function Resultat({ resultat }: { resultat: ResultatBesoinFabrication }) {
                       {article.raison === "sans_vrac"
                         ? "aucun vrac lie a cet article"
                         : `vrac ${article.vracNom ?? ""} : pieces par carton / contenance manquantes`}{" "}
-                      - {nombre(article.aProduire)} carton(s) a produire - proforma {article.proformas.join(", ")}
+                      - {formaterQuantite(article.aProduire)} carton(s) a produire - proforma {article.proformas.join(", ")}
                     </span>
                   </li>
                 ))}
@@ -199,7 +196,7 @@ function Resultat({ resultat }: { resultat: ResultatBesoinFabrication }) {
                     <Link href={`/production/recette-fabrication/${vrac.vracId}`} className="font-semibold text-red-700 underline">
                       {vrac.nom}
                     </Link>
-                    <span className="text-slate-500">{nombre(vrac.kg, 1)} kg a fabriquer</span>
+                    <span className="text-slate-500">{formaterQuantite(vrac.kg, 1)} kg a fabriquer</span>
                   </li>
                 ))}
               </ul>
@@ -219,7 +216,7 @@ function Resultat({ resultat }: { resultat: ResultatBesoinFabrication }) {
                     <Link href={`/production/recette-fabrication/${vrac.vracId}`} className="font-semibold text-amber-700 underline">
                       {vrac.nom}
                     </Link>
-                    <span className="text-slate-500">{nombre(vrac.kg, 1)} kg a fabriquer</span>
+                    <span className="text-slate-500">{formaterQuantite(vrac.kg, 1)} kg a fabriquer</span>
                   </li>
                 ))}
               </ul>
@@ -244,7 +241,7 @@ function Resultat({ resultat }: { resultat: ResultatBesoinFabrication }) {
                       {vrac.nom}
                     </Link>
                     <span className="text-slate-500">
-                      {nombre(vrac.sommeRecette)} kg saisis sur {nombre(vrac.base)} kg du lot - {nombre(vrac.kg, 1)} kg a fabriquer
+                      {formaterQuantite(vrac.sommeRecette)} kg saisis sur {formaterQuantite(vrac.base)} kg du lot - {formaterQuantite(vrac.kg, 1)} kg a fabriquer
                     </span>
                   </li>
                 ))}
@@ -300,21 +297,21 @@ function Resultat({ resultat }: { resultat: ResultatBesoinFabrication }) {
                         <td className="px-4 py-3 font-medium text-slate-900">{besoin.nom}</td>
                         <td className="px-4 py-3 text-xs font-semibold text-slate-500">{besoin.categorie || "-"}</td>
                         <td className="px-4 py-3 text-slate-600">{besoin.unite || "-"}</td>
-                        <td className="px-4 py-3 text-right tabular-nums">{nombre(besoin.besoinTotal)}</td>
+                        <td className="px-4 py-3 text-right tabular-nums">{formaterQuantite(besoin.besoinTotal)}</td>
                         <td className="bg-sky-50/60 px-4 py-3 text-right tabular-nums text-sky-900">
-                          {besoin.deduitStock > 0 ? `- ${nombre(besoin.deduitStock)}` : "-"}
+                          {besoin.deduitStock > 0 ? `- ${formaterQuantite(besoin.deduitStock)}` : "-"}
                         </td>
                         <td className="bg-sky-50/60 px-4 py-3 text-right tabular-nums text-sky-900">
-                          {besoin.deduitProgramme > 0 ? `- ${nombre(besoin.deduitProgramme)}` : "-"}
+                          {besoin.deduitProgramme > 0 ? `- ${formaterQuantite(besoin.deduitProgramme)}` : "-"}
                         </td>
-                        <td className="px-4 py-3 text-right font-semibold tabular-nums">{nombre(besoin.besoin)}</td>
-                        <td className="px-4 py-3 text-right tabular-nums">{nombre(besoin.stock)}</td>
+                        <td className="px-4 py-3 text-right font-semibold tabular-nums">{formaterQuantite(besoin.besoin)}</td>
+                        <td className="px-4 py-3 text-right tabular-nums">{formaterQuantite(besoin.stock)}</td>
                         <td
                           className={`px-4 py-3 text-right font-semibold tabular-nums ${
                             besoin.manque > 0 ? "text-red-700" : "text-emerald-700"
                           }`}
                         >
-                          {besoin.manque > 0 ? nombre(besoin.manque) : "OK"}
+                          {besoin.manque > 0 ? formaterQuantite(besoin.manque) : "OK"}
                         </td>
                         <CellulesArrivagesMp
                           commandes={besoin.commandes}
@@ -327,7 +324,7 @@ function Resultat({ resultat }: { resultat: ResultatBesoinFabrication }) {
                             besoin.resteACouvrir > 0 ? "text-red-700" : besoin.manque > 0 ? "text-amber-700" : "text-emerald-700"
                           }`}
                         >
-                          {besoin.resteACouvrir > 0 ? nombre(besoin.resteACouvrir) : besoin.manque > 0 ? "Couvert" : "OK"}
+                          {besoin.resteACouvrir > 0 ? formaterQuantite(besoin.resteACouvrir) : besoin.manque > 0 ? "Couvert" : "OK"}
                         </td>
                         <td className="px-4 py-3 text-slate-500">
                           {besoin.utilisePar.slice(0, 3).join(", ")}
@@ -374,14 +371,14 @@ function Resultat({ resultat }: { resultat: ResultatBesoinFabrication }) {
                             {vrac.nom}
                           </Link>
                         </td>
-                        <td className="px-4 py-3 text-right tabular-nums">{nombre(vrac.kgTotal, 1)}</td>
+                        <td className="px-4 py-3 text-right tabular-nums">{formaterQuantite(vrac.kgTotal, 1)}</td>
                         <td className="bg-sky-50/60 px-4 py-3 text-right tabular-nums text-sky-900">
-                          {vrac.kgCouvertStock > 0 ? `- ${nombre(vrac.kgCouvertStock, 1)}` : "-"}
+                          {vrac.kgCouvertStock > 0 ? `- ${formaterQuantite(vrac.kgCouvertStock, 1)}` : "-"}
                         </td>
                         <td className="bg-sky-50/60 px-4 py-3 text-right tabular-nums text-sky-900">
-                          {vrac.kgCouvertProgramme > 0 ? `- ${nombre(vrac.kgCouvertProgramme, 1)}` : "-"}
+                          {vrac.kgCouvertProgramme > 0 ? `- ${formaterQuantite(vrac.kgCouvertProgramme, 1)}` : "-"}
                         </td>
-                        <td className="px-4 py-3 text-right font-semibold tabular-nums text-slate-900">{nombre(vrac.kg, 1)}</td>
+                        <td className="px-4 py-3 text-right font-semibold tabular-nums text-slate-900">{formaterQuantite(vrac.kg, 1)}</td>
                         <td className="px-4 py-3">
                           {vrac.kg <= 0 ? (
                             <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
@@ -389,7 +386,7 @@ function Resultat({ resultat }: { resultat: ResultatBesoinFabrication }) {
                             </span>
                           ) : vrac.statutRecette === "ok" ? (
                             <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">
-                              {vrac.nbLignesRecette} matiere(s) premiere(s) - lot de {nombre(vrac.base)} kg
+                              {vrac.nbLignesRecette} matiere(s) premiere(s) - lot de {formaterQuantite(vrac.base)} kg
                             </span>
                           ) : vrac.statutRecette === "lot_inconnu" ? (
                             <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">
@@ -397,7 +394,7 @@ function Resultat({ resultat }: { resultat: ResultatBesoinFabrication }) {
                             </span>
                           ) : vrac.statutRecette === "incomplete" ? (
                             <span className="rounded-full bg-red-100 px-3 py-1 text-xs font-semibold text-red-800">
-                              Recette incomplete : {nombre(vrac.sommeRecette)} kg sur {nombre(vrac.base)} kg
+                              Recette incomplete : {formaterQuantite(vrac.sommeRecette)} kg sur {formaterQuantite(vrac.base)} kg
                             </span>
                           ) : (
                             <span className="rounded-full bg-red-100 px-3 py-1 text-xs font-semibold text-red-800">
@@ -409,7 +406,7 @@ function Resultat({ resultat }: { resultat: ResultatBesoinFabrication }) {
                           <ul className="space-y-0.5">
                             {vrac.articles.map((article) => (
                               <li key={article.articleId}>
-                                {article.nom} - {nombre(article.cartons)} carton(s) = {nombre(article.kg, 1)} kg
+                                {article.nom} - {formaterQuantite(article.cartons)} carton(s) = {formaterQuantite(article.kg, 1)} kg
                               </li>
                             ))}
                           </ul>

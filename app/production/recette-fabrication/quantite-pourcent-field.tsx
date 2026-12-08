@@ -1,11 +1,7 @@
 "use client";
 
 import { useState } from "react";
-
-function round(value: number, decimals = 3) {
-  const factor = 10 ** decimals;
-  return Math.round(value * factor) / factor;
-}
+import { round } from "@/lib/arrondi";
 
 // Paire Quantite/% reliee a un total fixe (quantite_recette_base) : changer
 // l'un recalcule l'autre. Seule la quantite part au serveur (name donne par

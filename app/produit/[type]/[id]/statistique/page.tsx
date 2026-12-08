@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { unstable_noStore as noStore } from "next/cache";
 import { supabaseServer } from "@/lib/supabase-server";
+import { formaterQuantite } from "@/lib/formats";
 
 type LotRow = { date_jour: string | null; qte_entree: number; qte_sortie: number };
 
@@ -18,10 +19,6 @@ const MOIS_LABELS = [
   "Novembre",
   "Decembre",
 ];
-
-function formatNumber(value: number) {
-  return value.toLocaleString("fr-FR", { maximumFractionDigits: 3 });
-}
 
 function formatMois(key: string) {
   const [year, month] = key.split("-");
@@ -108,9 +105,9 @@ export default async function ProduitStatistiquePage({
               {rows.map((row) => (
                 <tr key={row.monthKey} className="border-t border-slate-100">
                   <td className="px-6 py-4 font-medium text-slate-900">{formatMois(row.monthKey)}</td>
-                  <td className="px-6 py-4 text-emerald-700">{formatNumber(row.entree)}</td>
-                  <td className="px-6 py-4 text-red-700">{formatNumber(row.sortie)}</td>
-                  <td className="px-6 py-4 font-semibold text-slate-900">{formatNumber(row.mouvementNet)}</td>
+                  <td className="px-6 py-4 text-emerald-700">{formaterQuantite(row.entree)}</td>
+                  <td className="px-6 py-4 text-red-700">{formaterQuantite(row.sortie)}</td>
+                  <td className="px-6 py-4 font-semibold text-slate-900">{formaterQuantite(row.mouvementNet)}</td>
                 </tr>
               ))}
             </tbody>

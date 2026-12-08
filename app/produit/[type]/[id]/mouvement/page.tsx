@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { unstable_noStore as noStore } from "next/cache";
 import { supabaseServer } from "@/lib/supabase-server";
 import { formatDate } from "@/lib/format-date";
+import { formaterQuantite } from "@/lib/formats";
 
 type LotRowPf = {
   id: number;
@@ -15,10 +16,6 @@ type LotRowPf = {
 };
 
 type LotRowMp = LotRowPf & { fournisseur: string | null; source_import: string | null };
-
-function formatNumber(value: number) {
-  return value.toLocaleString("fr-FR", { maximumFractionDigits: 3 });
-}
 
 async function fetchAllLots<T>(table: string, select: string, articleId: number): Promise<T[]> {
   const rows: T[] = [];
@@ -132,9 +129,9 @@ export default async function ProduitMouvementPage({
                         {isEntree ? "Entree" : "Sortie"}
                       </span>
                     </td>
-                    <td className="px-6 py-4 font-medium text-slate-900">{formatNumber(quantite)}</td>
+                    <td className="px-6 py-4 font-medium text-slate-900">{formaterQuantite(quantite)}</td>
                     <td className="px-6 py-4 font-semibold text-slate-900">
-                      {formatNumber(soldeApresById.get(row.id) ?? 0)}
+                      {formaterQuantite(soldeApresById.get(row.id) ?? 0)}
                     </td>
                     <td className="px-6 py-4 text-slate-600">
                       {row.depot_id ? depotNomById.get(row.depot_id) ?? "-" : "-"}

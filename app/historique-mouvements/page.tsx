@@ -4,6 +4,7 @@ import { PersistPageFilters } from "@/app/_components/persist-page-filters";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { StatistiqueChart, type YearMonthRow } from "@/app/_components/entree-sortie-chart";
+import { getMonthKey, formatMoisCourt } from "@/lib/dates";
 
 type SearchParams = Promise<{
   article_q?: string;
@@ -34,18 +35,6 @@ type ArticleStatsRow = {
 };
 
 const PAGE_SIZE = 100;
-
-function getMonthKey(value: string | null) {
-  if (!value) return "";
-  return value.slice(0, 7);
-}
-
-function formatMonthLabel(monthKey: string) {
-  const [year, month] = monthKey.split("-");
-  if (!year || !month) return monthKey;
-
-  return `${month}/${year.slice(2)}`;
-}
 
 export default async function HistoriqueMouvementsPage({
   searchParams,
@@ -365,7 +354,7 @@ export default async function HistoriqueMouvementsPage({
                     <th className="sticky top-0 z-10 bg-slate-50 px-4 py-3 font-semibold">Gamme</th>
                     {monthColumns.map((monthKey) => (
                       <th key={monthKey} className="sticky top-0 z-10 bg-slate-50 px-4 py-3 text-center font-semibold">
-                        {formatMonthLabel(monthKey)}
+                        {formatMoisCourt(monthKey)}
                       </th>
                     ))}
                     <th className="sticky top-0 z-10 bg-slate-50 px-4 py-3 text-center font-semibold">Total vendu</th>

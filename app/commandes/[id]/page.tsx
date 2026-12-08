@@ -31,6 +31,7 @@ import { COMPTE_CLIENTS } from "@/lib/comptabilite";
 import { PaiementsSection } from "./paiements-section";
 import { fetchStockGroupsByArticle, fetchReservedByKey, buildAvailableCodesByArticle } from "./stock-codes";
 import { fetchAllRowsParallel } from "@/lib/fetch-all-rows-parallel";
+import { monthsBetween } from "@/lib/dates";
 
 type CommandeDetailRow = {
   id: number;
@@ -234,13 +235,6 @@ function extractPreparateur(commentaire: string | null | undefined) {
   const parts = commentaire.split("|").map((part) => part.trim());
   const token = parts.find((part) => part.startsWith("PREPARATEUR_COMMANDE:"));
   return token ? token.replace("PREPARATEUR_COMMANDE:", "").trim() : "";
-}
-
-function monthsBetween(fromDate: Date, toDate: Date) {
-  return (
-    (toDate.getFullYear() - fromDate.getFullYear()) * 12 +
-    (toDate.getMonth() - fromDate.getMonth())
-  );
 }
 
 // Le solde d'un lot (article_id + code_normalise/numero_lot) doit etre

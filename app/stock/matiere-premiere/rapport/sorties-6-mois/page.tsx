@@ -10,6 +10,7 @@ import { construireQuery, correspondALaListe, lireListeParam, optionsDistinctes 
 import { matchesArticleSearch } from "@/lib/article-search";
 import { fetchAgregatsMpParArticle, isoMoisAvant } from "@/lib/mp-agregats";
 import { formatDate } from "@/lib/format-date";
+import { formaterNombre } from "@/lib/formats";
 
 // Rapport MP "Sorties 6 mois" : TOUS les articles de matiere premiere avec leur sortie des 6 derniers mois, du DEPOT E SEULEMENT
 // (demande explicite). Le depot d'un mouvement est son depot_id, sinon le depot par defaut de l'article (meme regle que la page du depot).
@@ -85,10 +86,6 @@ async function fetchSortiesDepotE(debut: string) {
     sorties.set(row.article_id, Number(row.consommation_12_mois ?? 0));
   }
   return { sorties, error: null };
-}
-
-function formatNumber(value: number) {
-  return value.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
 }
 
 // categorie / sous_famille : plusieurs valeurs possibles (?categorie=A&categorie=B) - voir MultiSelectFilter.
@@ -268,9 +265,9 @@ export default async function SortiesSixMoisMpPage({ searchParams }: { searchPar
                           row.sortie_6_mois > 0 ? "text-sky-800" : "text-slate-400"
                         }`}
                       >
-                        {formatNumber(row.sortie_6_mois)}
+                        {formaterNombre(row.sortie_6_mois)}
                       </td>
-                      <td className="px-6 py-4 text-slate-600">{formatNumber(row.moyenne_par_mois)}</td>
+                      <td className="px-6 py-4 text-slate-600">{formaterNombre(row.moyenne_par_mois)}</td>
                       <td className="px-6 py-4 text-slate-600">{formatDate(row.derniere_sortie)}</td>
                     </tr>
                   ))}

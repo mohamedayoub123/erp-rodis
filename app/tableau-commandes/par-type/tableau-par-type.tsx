@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { FiltrePd } from "../filtre-pd";
 import { enCoursSelonPd, type EnCoursParPd, type PdDuType } from "@/lib/programme-en-cours-par-pd";
+import { formaterNombre } from "@/lib/formats";
+import { arrondi2 } from "@/lib/arrondi";
 
 // Tableau de la page Commandes par type : cartes de totaux + tableau (un article par ligne, un client par colonne). Une croix sur chaque client le
 // retire du tableau (utile pour ne garder que les commandes qui interessent) : les totaux, le stock apres commande en cours et le reste a fabriquer
@@ -31,14 +33,6 @@ const STATUTS: { cle: StatutCommande; libelle: string; classes: string }[] = [
   { cle: "BL_TRANSFORME", libelle: "BL transforme", classes: "bg-[#16a34a] text-white" },
   { cle: "STAND", libelle: "Stand", classes: "bg-[#f59e0b] text-slate-950" },
 ];
-
-function formater(valeur: number): string {
-  return valeur.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
-}
-
-function arrondi2(valeur: number): number {
-  return Math.round(valeur * 100) / 100;
-}
 
 function Carte({ titre, valeur, detail, classes }: { titre: string; valeur: string; detail?: string; classes: string }) {
   return (
@@ -145,9 +139,9 @@ export function TableauParType({
       {lignesVisibles.length > 0 ? (
         <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
           <Carte titre="Articles commandes" valeur={String(lignesVisibles.length)} detail={`${clientsVisibles.length} clients`} classes="border-slate-500 bg-slate-50 text-slate-900" />
-          <Carte titre="Total commande" valeur={formater(totaux.total)} detail="cartons" classes="border-indigo-500 bg-indigo-50 text-indigo-900" />
-          <Carte titre="Stock PF" valeur={formater(totaux.stock)} detail="cartons" classes="border-emerald-500 bg-emerald-50 text-emerald-900" />
-          <Carte titre="Programme en cours" valeur={formater(totaux.enCours)} detail="cartons" classes="border-amber-500 bg-amber-50 text-amber-900" />
+          <Carte titre="Total commande" valeur={formaterNombre(totaux.total)} detail="cartons" classes="border-indigo-500 bg-indigo-50 text-indigo-900" />
+          <Carte titre="Stock PF" valeur={formaterNombre(totaux.stock)} detail="cartons" classes="border-emerald-500 bg-emerald-50 text-emerald-900" />
+          <Carte titre="Programme en cours" valeur={formaterNombre(totaux.enCours)} detail="cartons" classes="border-amber-500 bg-amber-50 text-amber-900" />
           <Carte
             titre="En manque apres commande en cours"
             valeur={String(totaux.enManque)}
@@ -156,7 +150,7 @@ export function TableauParType({
           />
           <Carte
             titre="Reste a fabriquer"
-            valeur={formater(totaux.reste)}
+            valeur={formaterNombre(totaux.reste)}
             detail="cartons"
             classes={totaux.reste > 0 ? "border-rose-500 bg-rose-50 text-rose-800" : "border-emerald-500 bg-emerald-50 text-emerald-900"}
           />
@@ -168,7 +162,7 @@ export function TableauParType({
           <div>
             <h2 className="text-lg font-black text-slate-900">{titre}</h2>
             <p className="mt-1 text-xs text-slate-500">
-              {lignesVisibles.length} articles commandes par {clientsVisibles.length} clients - reste a fabriquer total {formater(totaux.reste)} cartons
+              {lignesVisibles.length} articles commandes par {clientsVisibles.length} clients - reste a fabriquer total {formaterNombre(totaux.reste)} cartons
               {tousLesPd ? "" : ` - programme en cours de ${pdChoisis.size} PD sur ${pds.length}`}
             </p>
           </div>
@@ -273,45 +267,45 @@ export function TableauParType({
                                 <span
                                   key={statut.cle}
                                   data-quantite={parStatut?.[statut.cle]}
-                                  title={`${statut.libelle} : ${formater(parStatut?.[statut.cle] ?? 0)}`}
+                                  title={`${statut.libelle} : ${formaterNombre(parStatut?.[statut.cle] ?? 0)}`}
                                   className={`inline-block min-w-[2.75rem] rounded-lg px-2 py-0.5 text-center text-base font-bold ${statut.classes}`}
                                 >
-                                  {formater(parStatut?.[statut.cle] ?? 0)}
+                                  {formaterNombre(parStatut?.[statut.cle] ?? 0)}
                                 </span>
                               ))}
                             </div>
                           </td>
                         );
                       })}
-                      <td className="border-b border-r border-slate-300 bg-indigo-50 w-[6rem] min-w-[6rem] max-w-[6rem] px-2 py-3 text-center align-middle text-base font-black text-indigo-900">{formater(ligne.total)}</td>
+                      <td className="border-b border-r border-slate-300 bg-indigo-50 w-[6rem] min-w-[6rem] max-w-[6rem] px-2 py-3 text-center align-middle text-base font-black text-indigo-900">{formaterNombre(ligne.total)}</td>
                       <td
                         className={`border-b border-r border-slate-300 w-[6rem] min-w-[6rem] max-w-[6rem] px-2 py-3 text-center align-middle font-semibold ${
                           ligne.stock < 0 ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-800"
                         }`}
                       >
-                        {formater(ligne.stock)}
+                        {formaterNombre(ligne.stock)}
                       </td>
                       <td className={`border-b border-r border-slate-300 w-[6rem] min-w-[6rem] max-w-[6rem] px-2 py-3 text-center align-middle font-semibold ${ligne.enCours > 0 ? "bg-amber-50 text-amber-800" : `${fond} text-slate-400`}`}>
-                        {formater(ligne.enCours)}
+                        {formaterNombre(ligne.enCours)}
                       </td>
                       <td
                         className={`border-b border-r border-slate-300 w-[6rem] min-w-[6rem] max-w-[6rem] px-2 py-3 text-center align-middle text-base font-black ${
                           ligne.reste > 0 ? "bg-rose-100 text-rose-700" : "bg-emerald-50 text-emerald-700"
                         }`}
                       >
-                        {formater(ligne.reste)}
+                        {formaterNombre(ligne.reste)}
                       </td>
                       <td
                         title={
                           ligne.apres < 0
-                            ? `Stock ${formater(ligne.stock)} + programme en cours ${formater(ligne.enCours)} - commande ${formater(ligne.total)} : il manquera ${formater(-ligne.apres)} cartons`
-                            : `Stock ${formater(ligne.stock)} + programme en cours ${formater(ligne.enCours)} - commande ${formater(ligne.total)} : il restera ${formater(ligne.apres)} cartons en stock`
+                            ? `Stock ${formaterNombre(ligne.stock)} + programme en cours ${formaterNombre(ligne.enCours)} - commande ${formaterNombre(ligne.total)} : il manquera ${formaterNombre(-ligne.apres)} cartons`
+                            : `Stock ${formaterNombre(ligne.stock)} + programme en cours ${formaterNombre(ligne.enCours)} - commande ${formaterNombre(ligne.total)} : il restera ${formaterNombre(ligne.apres)} cartons en stock`
                         }
                         className={`border-b border-r border-slate-300 w-[7rem] min-w-[7rem] max-w-[7rem] px-2 py-3 text-center align-middle text-base font-black ${
                           ligne.apres < 0 ? "bg-red-100 text-red-700" : "bg-emerald-100 text-emerald-800"
                         }`}
                       >
-                        {formater(ligne.apres)}
+                        {formaterNombre(ligne.apres)}
                       </td>
                     </tr>
                   );
@@ -325,15 +319,15 @@ export function TableauParType({
                       key={client}
                       className="sticky bottom-0 w-[8rem] min-w-[8rem] max-w-[8rem] border-r border-sky-300 bg-sky-200 px-1 py-3 text-center text-base text-sky-900"
                     >
-                      {formater(totalParClient.get(client) ?? 0)}
+                      {formaterNombre(totalParClient.get(client) ?? 0)}
                     </td>
                   ))}
-                  <td className="sticky bottom-0 border-r border-slate-300 bg-indigo-600 w-[6rem] min-w-[6rem] max-w-[6rem] px-2 py-3 text-center align-middle text-white">{formater(totaux.total)}</td>
-                  <td className="sticky bottom-0 border-r border-slate-300 bg-emerald-200 w-[6rem] min-w-[6rem] max-w-[6rem] px-2 py-3 text-center align-middle text-emerald-900">{formater(totaux.stock)}</td>
-                  <td className="sticky bottom-0 border-r border-slate-300 bg-amber-200 w-[6rem] min-w-[6rem] max-w-[6rem] px-2 py-3 text-center align-middle text-amber-900">{formater(totaux.enCours)}</td>
-                  <td className="sticky bottom-0 border-r border-slate-300 bg-rose-600 w-[6rem] min-w-[6rem] max-w-[6rem] px-2 py-3 text-center align-middle text-white">{formater(totaux.reste)}</td>
+                  <td className="sticky bottom-0 border-r border-slate-300 bg-indigo-600 w-[6rem] min-w-[6rem] max-w-[6rem] px-2 py-3 text-center align-middle text-white">{formaterNombre(totaux.total)}</td>
+                  <td className="sticky bottom-0 border-r border-slate-300 bg-emerald-200 w-[6rem] min-w-[6rem] max-w-[6rem] px-2 py-3 text-center align-middle text-emerald-900">{formaterNombre(totaux.stock)}</td>
+                  <td className="sticky bottom-0 border-r border-slate-300 bg-amber-200 w-[6rem] min-w-[6rem] max-w-[6rem] px-2 py-3 text-center align-middle text-amber-900">{formaterNombre(totaux.enCours)}</td>
+                  <td className="sticky bottom-0 border-r border-slate-300 bg-rose-600 w-[6rem] min-w-[6rem] max-w-[6rem] px-2 py-3 text-center align-middle text-white">{formaterNombre(totaux.reste)}</td>
                   <td className={`sticky bottom-0 w-[7rem] min-w-[7rem] max-w-[7rem] border-r border-slate-300 px-2 py-3 text-center align-middle ${totaux.apres < 0 ? "bg-red-600 text-white" : "bg-teal-600 text-white"}`}>
-                    {formater(totaux.apres)}
+                    {formaterNombre(totaux.apres)}
                   </td>
                 </tr>
               </tfoot>

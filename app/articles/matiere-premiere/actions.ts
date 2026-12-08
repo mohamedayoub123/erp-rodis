@@ -5,16 +5,10 @@ import { supabaseServer } from "@/lib/supabase-server";
 import { canDeletePageUser, canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
 import { conditionnementMpDisponible, contenanceMpDisponible, lireConditionnement, lireContenance } from "@/lib/contenance-mp";
 import { logAudit } from "@/lib/audit-log";
+import { parseOptionalNumber } from "@/lib/lire-formulaire";
 
 function normalizeArticle(value: string) {
   return value.replace(/ /g, "").trim().toUpperCase();
-}
-
-function parseOptionalNumber(formData: FormData, name: string) {
-  const raw = String(formData.get(name) || "").trim().replace(",", ".");
-  if (!raw) return null;
-  const value = Number(raw);
-  return Number.isNaN(value) ? null : value;
 }
 
 async function requireWriteAccess() {

@@ -4,6 +4,7 @@ import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { formatDate } from "@/lib/format-date";
 import { fetchMontantFactureCommande, formatStatus } from "@/app/commandes/[id]/page";
+import { formaterFcfa } from "@/lib/formats";
 
 type ClientRow = {
   id: number;
@@ -20,10 +21,6 @@ type CommandeRow = {
 };
 
 type CommandePaiementRow = { commande_id: number; montant: number };
-
-function formatFcfa(value: number) {
-  return `${value.toLocaleString("fr-FR", { maximumFractionDigits: 0 })} FCFA`;
-}
 
 export default async function ClientDetailPage({
   params,
@@ -131,12 +128,12 @@ export default async function ClientDetailPage({
           </div>
 
           <div className="mt-5 grid gap-3 rounded-2xl bg-slate-50 px-4 py-3 text-sm font-medium text-slate-700 sm:grid-cols-3">
-            <div>Facture : {formatFcfa(totalFacture)}</div>
-            <div>Paye : {formatFcfa(totalPaye)}</div>
+            <div>Facture : {formaterFcfa(totalFacture)}</div>
+            <div>Paye : {formaterFcfa(totalPaye)}</div>
             <div>
               Reste a payer :{" "}
               <span className={`font-semibold ${totalReste > 0 ? "text-red-600" : "text-emerald-700"}`}>
-                {formatFcfa(totalReste)}
+                {formaterFcfa(totalReste)}
               </span>
             </div>
           </div>
@@ -172,10 +169,10 @@ export default async function ClientDetailPage({
                       <td className="px-6 py-4 text-slate-600">{formatStatus(commande.statut)}</td>
                       <td className="px-6 py-4 text-slate-600">{formatDate(commande.created_at)}</td>
                       <td className="px-6 py-4 text-slate-600">
-                        {commande.facture > 0 ? formatFcfa(commande.facture) : "-"}
+                        {commande.facture > 0 ? formaterFcfa(commande.facture) : "-"}
                       </td>
                       <td className="px-6 py-4 text-slate-600">
-                        {commande.facture > 0 ? formatFcfa(commande.paye) : "-"}
+                        {commande.facture > 0 ? formaterFcfa(commande.paye) : "-"}
                       </td>
                       <td
                         className={`px-6 py-4 font-semibold ${
@@ -186,7 +183,7 @@ export default async function ClientDetailPage({
                             : "text-slate-600"
                         }`}
                       >
-                        {commande.facture > 0 ? formatFcfa(commande.reste) : "-"}
+                        {commande.facture > 0 ? formaterFcfa(commande.reste) : "-"}
                       </td>
                       <td className="px-6 py-4">
                         <Link

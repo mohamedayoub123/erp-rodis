@@ -4,13 +4,10 @@ import { useRef, useState } from "react";
 import { LotSearchField } from "@/app/depots/transfer-order/lot-search-field";
 import { useRestaurationBrouillon } from "@/app/_components/brouillon-formulaire";
 import { MAX_RECUPERATIONS, nomChampRecuperation, type Recuperation } from "@/lib/vrac-recuperations";
+import { formaterQuantite } from "@/lib/formats";
 
 type Lot = { numeroLot: string; solde: number; libelle?: string };
 type Ligne = { cle: number; code: string; quantite: string };
-
-function formater(valeur: number) {
-  return valeur.toLocaleString("fr-FR", { maximumFractionDigits: 3 });
-}
 
 function nombre(texte: string): number {
   const valeur = Number(texte.replace(",", "."));
@@ -95,7 +92,7 @@ export function VracRecupereFields({
           />
           <span className={`text-xs font-normal ${depasse ? "font-semibold text-red-700" : "text-slate-400"}`}>
             {saisi
-              ? `Stock disponible de ce lot : ${formater(disponible)} kg${depasse ? " - quantite trop grande" : ""}`
+              ? `Stock disponible de ce lot : ${formaterQuantite(disponible)} kg${depasse ? " - quantite trop grande" : ""}`
               : "Choisis d'abord le code vrac (a droite) pour voir son stock"}
           </span>
         </label>

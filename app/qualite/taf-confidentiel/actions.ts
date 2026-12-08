@@ -7,6 +7,7 @@ import { supabaseServer } from "@/lib/supabase-server";
 import { canDeletePageUser, canViewPageUser, canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
 import type { AuditRow } from "../audit-table";
 import { saisiParDisponible } from "../saisi-par";
+import { parseOptionalText } from "@/lib/lire-formulaire";
 
 const TABLE = "qualite_taf_confidentiel";
 const BUCKET = "qualite-audit-fichiers";
@@ -14,11 +15,6 @@ const BUCKET = "qualite-audit-fichiers";
 type AttachmentFile = { name: string; path: string };
 
 export type CorrectionEntry = { id: string; texte: string; date: string; fichiers: AttachmentFile[] };
-
-function parseOptionalText(formData: FormData, key: string): string | null {
-  const value = String(formData.get(key) || "").trim();
-  return value || null;
-}
 
 const T1_T4_KEYS = ["t1", "t2", "t3", "t4"] as const;
 

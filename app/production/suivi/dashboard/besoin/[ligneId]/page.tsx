@@ -9,16 +9,12 @@ import { formatDate } from "@/lib/format-date";
 import { vracLabelFromName } from "@/lib/gamme-families";
 import { fetchBesoinArticleInfoAction } from "../../../actions";
 import { BesoinRowsEditor } from "./besoin-rows-editor";
+import { round } from "@/lib/arrondi";
 
 type LigneRow = { id: number; article_id: number | null; produit: string | null; date_jour: string };
 type ArticleRow = { id: number; nom_article: string; quantite_recette_base: number | null; vrac_article_id: number | null };
 type RecetteLigneRow = { article_pf_id: number; article_mp_id: number; quantite: number };
 type ArticleMpRow = { id: number; nom_article: string; unite: string | null };
-
-function round(value: number, decimals = 3) {
-  const factor = 10 ** decimals;
-  return Math.round(value * factor) / factor;
-}
 
 type SearchParams = Promise<{ code?: string; stage?: string; qt?: string; erreur?: string }>;
 

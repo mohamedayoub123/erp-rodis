@@ -9,6 +9,7 @@ import { formatMinutes, hhmmDiffMinutes } from "@/lib/suivi-tirage-time";
 // de graphiques dans ce projet) - deja utilise par Rapport Test Labo,
 // reutilise ici tel quel malgre son nom de fichier.
 import { TestLaboLineChart } from "../../../qualite/rapport/test-labo-line-chart";
+import { currentMonthRange } from "@/lib/dates";
 
 const ARRET_FIELDS = [
   { key: "arret_depot", label: "Depot" },
@@ -61,16 +62,6 @@ function monthLabel(monthKey: string) {
   return `${noms[(month || 1) - 1]} ${year}`;
 }
 
-// Le mois par defaut evite de charger des annees de lignes non filtrees au
-// premier chargement de la page.
-function currentMonthRange() {
-  const now = new Date();
-  const from = new Date(now.getFullYear(), now.getMonth(), 1);
-  const fromIso = from.toISOString().slice(0, 10);
-  const toIso = now.toISOString().slice(0, 10);
-  return { fromIso, toIso };
-}
-
 const CARTON_ENTRY_SELECT =
   "id, programme_ligne_id, code, date_jour, chaine, zone, temps_demarage_lot, temps_arret_batch, " +
   "arret_depot, arret_consommable_non_livre, arret_manque_conditionnement, arret_manque_vrac, arret_technique, " +
@@ -88,6 +79,8 @@ export default async function RapportTempsArretPage({
   const hasAnyFilter = Boolean(params.date_from || params.date_to || selectedMonths.length > 0);
   const currentPage = Math.max(1, Number(params.page || "1") || 1);
 
+  // Le mois par defaut evite de charger des annees de lignes non filtrees au
+  // premier chargement de la page.
   const defaultRange = currentMonthRange();
   const dateFrom = (params.date_from || (hasAnyFilter ? "" : defaultRange.fromIso)).trim();
   const dateTo = (params.date_to || (hasAnyFilter ? "" : defaultRange.toIso)).trim();

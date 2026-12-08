@@ -8,6 +8,7 @@ import { DeleteIconButton } from "@/app/_components/delete-icon-button";
 import { SubmitButton } from "@/app/_components/submit-button";
 import { SearchableFilterInput } from "@/app/_components/searchable-filter-input";
 import { PaiementsFournisseur } from "./paiements-fournisseur";
+import { formaterFcfa } from "@/lib/formats";
 
 type FournisseurRow = {
   id: number;
@@ -198,10 +199,6 @@ async function fetchAllFournisseurPaiements() {
   }
 
   return rows;
-}
-
-function formatFcfa(value: number) {
-  return `${value.toLocaleString("fr-FR", { maximumFractionDigits: 0 })} FCFA`;
 }
 
 async function fetchAllDistinctFournisseurValues(column: "nom_fournisseur" | "pays") {
@@ -427,14 +424,14 @@ export default async function FournisseursPage({
                         </Link>
                       </td>
                       <td className="px-6 py-4 text-slate-600">{fournisseur.pays || "-"}</td>
-                      <td className="px-6 py-4 text-slate-600">{achete > 0 ? formatFcfa(achete) : "-"}</td>
-                      <td className="px-6 py-4 text-slate-600">{achete > 0 ? formatFcfa(paye) : "-"}</td>
+                      <td className="px-6 py-4 text-slate-600">{achete > 0 ? formaterFcfa(achete) : "-"}</td>
+                      <td className="px-6 py-4 text-slate-600">{achete > 0 ? formaterFcfa(paye) : "-"}</td>
                       <td
                         className={`px-6 py-4 font-semibold ${
                           achete > 0 ? (reste > 0 ? "text-red-600" : "text-emerald-700") : "text-slate-600"
                         }`}
                       >
-                        {achete > 0 ? formatFcfa(reste) : "-"}
+                        {achete > 0 ? formaterFcfa(reste) : "-"}
                       </td>
                       {canEditFournisseurs || canDeleteFournisseurs ? (
                         <td className="px-6 py-4 space-y-2">

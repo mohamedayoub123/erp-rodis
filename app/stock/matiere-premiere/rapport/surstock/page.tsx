@@ -10,6 +10,7 @@ import { matchesArticleSearch } from "@/lib/article-search";
 import { fetchAgregatsMpParArticle } from "@/lib/mp-agregats";
 import { DELAI_LIVRAISON_MOIS, SECURITE_MOIS, objectifMois } from "@/lib/delai-commande-mp";
 import { VoirToutBanner } from "@/app/_components/voir-tout-banner";
+import { formaterNombre } from "@/lib/formats";
 
 type ArticleMpRow = {
   id: number;
@@ -55,10 +56,6 @@ async function fetchAllArticlesMp() {
   }
 
   return { rows, error: null };
-}
-
-function formatNumber(value: number) {
-  return value.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
 }
 
 // categorie / sous_famille : plusieurs valeurs possibles (?categorie=A&categorie=B) - voir MultiSelectFilter.
@@ -269,11 +266,11 @@ export default async function SurstockMpPage({ searchParams }: { searchParams: S
                       <td className="px-6 py-4 text-slate-600">{row.categorie || "-"}</td>
                       <td className="px-6 py-4 text-slate-600">{row.sous_famille || "-"}</td>
                       <td className="px-6 py-4 text-slate-600">{row.unite || "-"}</td>
-                      <td className="px-6 py-4 text-slate-600">{formatNumber(row.stock_actuel)}</td>
-                      <td className="px-6 py-4 text-slate-600">{formatNumber(row.objectif_6_mois)}</td>
+                      <td className="px-6 py-4 text-slate-600">{formaterNombre(row.stock_actuel)}</td>
+                      <td className="px-6 py-4 text-slate-600">{formaterNombre(row.objectif_6_mois)}</td>
                       <td className="px-6 py-4">
                         <span className="rounded-full bg-orange-100 px-3 py-1 text-xs font-semibold text-orange-900">
-                          {formatNumber(row.surplus)}
+                          {formaterNombre(row.surplus)}
                         </span>
                       </td>
                     </tr>

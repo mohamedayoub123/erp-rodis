@@ -21,12 +21,9 @@ import { lireArticlesMpPourFormulaires } from "@/lib/articles-mp-liste";
 import { lireArticlesPfListe } from "@/lib/articles-pf-liste";
 import { lireStockDepot } from "./stock-depot";
 import { planifierSynchroVrac } from "@/lib/vrac-stock-depot-b";
+import { formaterQuantite } from "@/lib/formats";
 
 type DepotRow = { id: number; nom: string };
-function formatNumber(value: number) {
-  return value.toLocaleString("fr-FR", { maximumFractionDigits: 3 });
-}
-
 // Petit bouton deroulant "Reserve ou ?" : liste des Transfer Orders / codes de production qui reservent cette ligne.
 function ReserveDetails({ sources, ouvert }: { sources: SourceReservation[]; ouvert: boolean }) {
   if (sources.length === 0) {
@@ -41,7 +38,7 @@ function ReserveDetails({ sources, ouvert }: { sources: SourceReservation[]; ouv
             <Link href={source.href} className="font-semibold text-sky-700 underline">
               {source.code}
             </Link>{" "}
-            - {source.detail} : <span className="font-semibold">{formatNumber(source.quantite)}</span>
+            - {source.detail} : <span className="font-semibold">{formaterQuantite(source.quantite)}</span>
           </li>
         ))}
       </ul>
@@ -443,14 +440,14 @@ export default async function DepotDetailPage({
                       <td className="px-6 py-4 text-slate-600">
                         {row.reserve > 1e-6 ? (
                           <div>
-                            <span className="font-semibold text-amber-800">{formatNumber(row.reserve)}</span>
+                            <span className="font-semibold text-amber-800">{formaterQuantite(row.reserve)}</span>
                             <ReserveDetails sources={row.sources} ouvert={seulementReserves} />
                           </div>
                         ) : (
                           "-"
                         )}
                       </td>
-                      <td className="px-6 py-4 text-slate-600">{formatNumber(row.disponible)}</td>
+                      <td className="px-6 py-4 text-slate-600">{formaterQuantite(row.disponible)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -504,14 +501,14 @@ export default async function DepotDetailPage({
                       <td className="px-6 py-4 text-slate-600">
                         {row.reserve > 1e-6 ? (
                           <div>
-                            <span className="font-semibold text-amber-800">{formatNumber(row.reserve)}</span>
+                            <span className="font-semibold text-amber-800">{formaterQuantite(row.reserve)}</span>
                             <ReserveDetails sources={row.sources} ouvert={seulementReserves} />
                           </div>
                         ) : (
                           "-"
                         )}
                       </td>
-                      <td className="px-6 py-4 text-slate-600">{formatNumber(row.disponible)}</td>
+                      <td className="px-6 py-4 text-slate-600">{formaterQuantite(row.disponible)}</td>
                     </tr>
                   ))}
                 </tbody>

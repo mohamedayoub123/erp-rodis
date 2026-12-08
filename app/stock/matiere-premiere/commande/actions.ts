@@ -21,6 +21,7 @@ import {
 import { recalculerEcrituresDependantes } from "@/lib/ecriture-recompute";
 import { conditionnementMpDisponible, contenanceMpDisponible, lireConditionnement, lireContenance } from "@/lib/contenance-mp";
 import { lireDimensionsColis } from "@/lib/volume-colis";
+import { parseOptionalText } from "@/lib/lire-formulaire";
 
 // Sources d'ecritures comptables generees par une Reception (voir plus bas,
 // createReceptionMpAction) - reprises ici pour effacer les ecritures liees
@@ -29,11 +30,6 @@ const SOURCES_ECRITURE_RECEPTION_MP = ["mp_achat", "mp_stock_entree"];
 
 function resolveDevise(value: string | null | undefined) {
   return (DEVISE_OPTIONS as readonly string[]).includes(value || "") ? (value as string) : "FCFA";
-}
-
-function parseOptionalText(formData: FormData, name: string) {
-  const raw = String(formData.get(name) || "").trim();
-  return raw || null;
 }
 
 async function fetchAllArticlesMp() {

@@ -17,6 +17,7 @@ import {
 } from "../actions";
 import { STATUT_PROGRAMME_OPTIONS } from "../constants";
 import { SubmitButton } from "@/app/_components/submit-button";
+import { formaterNombre } from "@/lib/formats";
 
 type ProgrammeRow = {
   id: number;
@@ -52,10 +53,6 @@ type MachineProduitRow = {
   capacite_max: number | null;
   temps_minutes: number | null;
 };
-
-function formatNumber(value: number) {
-  return value.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
-}
 
 async function fetchAll<T>(table: string, select: string) {
   const rows: T[] = [];
@@ -343,8 +340,8 @@ export default async function ProgrammeDetailPage({
                           </>
                         ) : (
                           <>
-                            <td className="px-6 py-4 text-slate-600">{formatNumber(ligne.qt_carton)}</td>
-                            <td className="px-6 py-4 text-slate-600">{formatNumber(ligne.qt_vrac)}</td>
+                            <td className="px-6 py-4 text-slate-600">{formaterNombre(ligne.qt_carton)}</td>
+                            <td className="px-6 py-4 text-slate-600">{formaterNombre(ligne.qt_vrac)}</td>
                             <td className="px-6 py-4"></td>
                           </>
                         )}

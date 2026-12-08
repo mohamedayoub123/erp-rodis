@@ -5,6 +5,7 @@ import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
 import { formatDate } from "@/lib/format-date";
+import { formaterNombre } from "@/lib/formats";
 
 type ProgrammeRow = {
   id: number;
@@ -49,10 +50,6 @@ async function fetchAllProgrammes() {
   }
 
   return { rows, error: null };
-}
-
-function formatNumber(value: number) {
-  return value.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
 }
 
 // Regroupe les lignes (une par article) par numero_programme, meme "MB" -
@@ -156,8 +153,8 @@ export default async function ProgrammePage() {
                       <td className="px-6 py-4 text-slate-600">{groupe.remarque || "-"}</td>
                       <td className="px-6 py-4 text-slate-600">{groupe.statut}</td>
                       <td className="px-6 py-4 text-slate-600">{groupe.utilisateur || "-"}</td>
-                      <td className="px-6 py-4 text-slate-600">{formatNumber(groupe.qtCartonTotal)}</td>
-                      <td className="px-6 py-4 text-slate-600">{formatNumber(groupe.qtVracTotal)}</td>
+                      <td className="px-6 py-4 text-slate-600">{formaterNombre(groupe.qtCartonTotal)}</td>
+                      <td className="px-6 py-4 text-slate-600">{formaterNombre(groupe.qtVracTotal)}</td>
                       <td className="px-6 py-4">
                         <Link
                           href={`/production/programme/${groupe.numero}`}

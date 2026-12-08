@@ -12,14 +12,9 @@ import {
   type BlocHeuresSup,
   type SourceEtape,
 } from "@/lib/heures-supplementaires";
+import { currentMonthRange } from "@/lib/dates";
 
 const PAGE_SIZE = 200;
-
-function currentMonthRange() {
-  const now = new Date();
-  const from = new Date(now.getFullYear(), now.getMonth(), 1);
-  return { fromIso: from.toISOString().slice(0, 10), toIso: now.toISOString().slice(0, 10) };
-}
 
 type SearchParams = Promise<{
   date_from?: string;

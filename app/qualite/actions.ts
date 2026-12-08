@@ -3,18 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { supabaseServer } from "@/lib/supabase-server";
 import { canDeletePageUser, canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
-
-function parseOptionalNumber(formData: FormData, name: string) {
-  const raw = String(formData.get(name) || "").trim().replace(",", ".");
-  if (!raw) return null;
-  const value = Number(raw);
-  return Number.isNaN(value) ? null : value;
-}
-
-function parseOptionalText(formData: FormData, name: string) {
-  const raw = String(formData.get(name) || "").trim();
-  return raw || null;
-}
+import { parseOptionalNumber, parseOptionalText } from "@/lib/lire-formulaire";
 
 export async function upsertArticleSpecQualiteAction(formData: FormData) {
   const currentUser = await getCurrentStockUser();

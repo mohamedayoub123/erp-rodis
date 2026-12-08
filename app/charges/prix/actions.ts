@@ -3,13 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { supabaseServer } from "@/lib/supabase-server";
 import { canDeletePageUser, canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
-
-function toNumberOrNull(value: FormDataEntryValue | null) {
-  const trimmed = String(value ?? "").trim().replace(",", ".");
-  if (!trimmed) return null;
-  const parsed = Number(trimmed);
-  return Number.isFinite(parsed) ? parsed : null;
-}
+import { toNumberOrNull } from "@/lib/lire-formulaire";
 
 export async function savePrixCarburantAction(formData: FormData) {
   const currentUser = await getCurrentStockUser();

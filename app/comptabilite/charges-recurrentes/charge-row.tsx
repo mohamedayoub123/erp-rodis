@@ -7,6 +7,7 @@ import {
   payerChargeRecurrenteAction,
   updateChargeRecurrenteActifAction,
 } from "./actions";
+import { moisActuel } from "@/lib/dates";
 
 export type PaiementMois = { periode: string; montant: number };
 
@@ -18,10 +19,6 @@ export type ChargeRowData = {
   actif: boolean;
   paiements: PaiementMois[];
 };
-
-function moisActuel() {
-  return new Date().toISOString().slice(0, 7);
-}
 
 export function ChargeRow({ charge, canWrite }: { charge: ChargeRowData; canWrite: boolean }) {
   const router = useRouter();

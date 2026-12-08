@@ -9,16 +9,10 @@ import {
   canWritePageUser,
   getCurrentStockUser,
 } from "@/lib/stock-auth";
+import { parseOptionalNumber } from "@/lib/lire-formulaire";
 
 function normalizeArticle(value: string) {
   return value.replace(/ /g, "").trim().toUpperCase();
-}
-
-function parseOptionalNumber(formData: FormData, name: string) {
-  const raw = String(formData.get(name) || "").trim().replace(",", ".");
-  if (!raw) return null;
-  const value = Number(raw);
-  return Number.isNaN(value) ? null : value;
 }
 
 // Champs venant de la feuille "Data" du fichier GFPC-ENR-032 Fabrication et

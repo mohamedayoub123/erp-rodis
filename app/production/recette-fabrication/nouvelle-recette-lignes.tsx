@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ProduitPickerField } from "@/app/production/suivi-production/produit-picker-field";
+import { round } from "@/lib/arrondi";
 
 type Ligne = {
   key: number;
@@ -9,11 +10,6 @@ type Ligne = {
   quantite: string;
   pourcent: string;
 };
-
-function round(value: number, decimals = 3) {
-  const factor = 10 ** decimals;
-  return Math.round(value * factor) / factor;
-}
 
 // Quantite totale du lot (kg de vrac produit / nb de cartons produits) +
 // lignes MP dont Quantite et % sont relies : changer l'un recalcule l'autre

@@ -6,6 +6,7 @@ import { PersistPageFilters } from "@/app/_components/persist-page-filters";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { StatistiqueChart, type YearMonthRow } from "@/app/_components/entree-sortie-chart";
+import { getMonthKey, formatMoisCourt } from "@/lib/dates";
 
 type SearchParams = Promise<{
   article_q?: string;
@@ -60,18 +61,6 @@ async function fetchStockActuelMp(): Promise<StockActuelRow[]> {
 }
 
 const PAGE_SIZE = 100;
-
-function getMonthKey(value: string | null) {
-  if (!value) return "";
-  return value.slice(0, 7);
-}
-
-function formatMonthLabel(monthKey: string) {
-  const [year, month] = monthKey.split("-");
-  if (!year || !month) return monthKey;
-
-  return `${month}/${year.slice(2)}`;
-}
 
 // Combien de mois le stock actuel suffit, en suivant les sorties des MEMES MOIS DE L'ANNEE PASSEE (octobre
 // -> octobre de l'an passe, puis novembre...) - voir lib/couverture-stock.ts.
@@ -494,7 +483,7 @@ export default async function RapportMouvementsMpPage({
                     </th>
                     {monthColumns.map((monthKey) => (
                       <th key={monthKey} className="sticky top-0 z-10 bg-slate-50 px-4 py-3 text-center font-semibold">
-                        {formatMonthLabel(monthKey)}
+                        {formatMoisCourt(monthKey)}
                       </th>
                     ))}
                     <th className="sticky top-0 z-10 bg-slate-50 px-4 py-3 text-center font-semibold">Total sorti</th>

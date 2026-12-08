@@ -16,6 +16,7 @@ import {
   type OrigineLivraison,
 } from "@/lib/livraisons-client-codes";
 import { canViewPageUser, getCurrentStockUser } from "@/lib/stock-auth";
+import { formaterNombre } from "@/lib/formats";
 
 type SearchParams = Promise<{ client?: string; mois?: string; annee?: string; article?: string; tout?: string }>;
 
@@ -40,10 +41,6 @@ const COLONNES_EXPORT = [
   { label: "Quantite livree", key: "quantite" },
   { label: "Date fabrication", key: "dateFabrication" },
 ];
-
-function nombre(valeur: number) {
-  return valeur.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
-}
 
 // "livraison-UNIPARCO-GHANA-2026-11.xlsx" : lettres et chiffres seulement (un nom de client peut contenir / ou des accents)
 function nomFichierExport(parties: string[]) {
@@ -191,15 +188,15 @@ export default async function LivraisonClientPfPage({ searchParams }: { searchPa
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="rounded-[2rem] border border-black/5 bg-emerald-700 p-6 text-white shadow-[0_18px_50px_rgba(15,23,42,0.12)]">
               <p className="text-sm font-semibold uppercase tracking-[0.18em] text-emerald-100">Quantite livree</p>
-              <p className="mt-2 text-4xl font-black tracking-tight">{nombre(quantiteTotale)}</p>
+              <p className="mt-2 text-4xl font-black tracking-tight">{formaterNombre(quantiteTotale)}</p>
             </div>
             <div className="rounded-[2rem] border border-black/5 bg-white p-6 shadow-[0_18px_50px_rgba(15,23,42,0.08)]">
               <p className="text-sm font-semibold uppercase tracking-[0.18em] text-slate-500">Codes livres</p>
-              <p className="mt-2 text-4xl font-black tracking-tight text-slate-900">{nombre(codes.length)}</p>
+              <p className="mt-2 text-4xl font-black tracking-tight text-slate-900">{formaterNombre(codes.length)}</p>
             </div>
             <div className="rounded-[2rem] border border-black/5 bg-white p-6 shadow-[0_18px_50px_rgba(15,23,42,0.08)]">
               <p className="text-sm font-semibold uppercase tracking-[0.18em] text-slate-500">Articles</p>
-              <p className="mt-2 text-4xl font-black tracking-tight text-slate-900">{nombre(listeArticles.length)}</p>
+              <p className="mt-2 text-4xl font-black tracking-tight text-slate-900">{formaterNombre(listeArticles.length)}</p>
             </div>
           </div>
         ) : null}
@@ -266,7 +263,7 @@ export default async function LivraisonClientPfPage({ searchParams }: { searchPa
                       <td className="px-6 py-4 text-slate-600">{ligne.code}</td>
                       <td className="px-6 py-4">
                         <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">
-                          {nombre(ligne.quantite)}
+                          {formaterNombre(ligne.quantite)}
                         </span>
                       </td>
                       <td className="px-6 py-4 text-slate-600">{formatDate(ligne.dateFabrication)}</td>

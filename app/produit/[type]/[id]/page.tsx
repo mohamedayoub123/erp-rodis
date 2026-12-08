@@ -2,13 +2,10 @@ import { notFound } from "next/navigation";
 import { unstable_noStore as noStore } from "next/cache";
 import { supabaseServer } from "@/lib/supabase-server";
 import { fetchReservedTotalsByDepot } from "@/app/depots/transfer-order/stock-lots";
+import { formaterQuantite } from "@/lib/formats";
 
 type DepotRow = { id: number; nom: string };
 type LotRow = { qte_entree: number; qte_sortie: number; depot_id: number | null };
-
-function formatNumber(value: number) {
-  return value.toLocaleString("fr-FR", { maximumFractionDigits: 3 });
-}
 
 async function fetchAllLots(table: string, articleId: number): Promise<LotRow[]> {
   const rows: LotRow[] = [];
@@ -136,24 +133,24 @@ export default async function ProduitStockPage({ params }: { params: Promise<{ t
               {rows.map((row) => (
                 <tr key={row.depotId} className="border-t border-slate-100">
                   <td className="px-6 py-4 font-medium text-slate-900">{row.nom}</td>
-                  <td className="px-6 py-4 text-slate-600">{formatNumber(row.solde)}</td>
+                  <td className="px-6 py-4 text-slate-600">{formaterQuantite(row.solde)}</td>
                   <td className="px-6 py-4 text-slate-600">
                     {row.reserve > 1e-6 ? (
                       <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700">
-                        {formatNumber(row.reserve)}
+                        {formaterQuantite(row.reserve)}
                       </span>
                     ) : (
                       "-"
                     )}
                   </td>
-                  <td className="px-6 py-4 font-semibold text-slate-900">{formatNumber(row.disponible)}</td>
+                  <td className="px-6 py-4 font-semibold text-slate-900">{formaterQuantite(row.disponible)}</td>
                 </tr>
               ))}
               <tr className="border-t border-slate-300 bg-slate-50">
                 <td className="px-6 py-4 font-bold text-slate-900">Total</td>
-                <td className="px-6 py-4 font-bold text-slate-900">{formatNumber(total)}</td>
-                <td className="px-6 py-4 font-bold text-slate-900">{formatNumber(totalReserve)}</td>
-                <td className="px-6 py-4 font-bold text-slate-900">{formatNumber(totalDisponible)}</td>
+                <td className="px-6 py-4 font-bold text-slate-900">{formaterQuantite(total)}</td>
+                <td className="px-6 py-4 font-bold text-slate-900">{formaterQuantite(totalReserve)}</td>
+                <td className="px-6 py-4 font-bold text-slate-900">{formaterQuantite(totalDisponible)}</td>
               </tr>
             </tbody>
           </table>

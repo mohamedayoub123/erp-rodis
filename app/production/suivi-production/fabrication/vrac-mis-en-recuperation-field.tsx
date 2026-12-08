@@ -1,14 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { formaterQuantite } from "@/lib/formats";
 
 function nombre(texte: string): number {
   const valeur = Number(texte.replace(",", "."));
   return Number.isFinite(valeur) ? valeur : 0;
-}
-
-function formater(valeur: number) {
-  return valeur.toLocaleString("fr-FR", { maximumFractionDigits: 3 });
 }
 
 // Champ "Qt mise en recuperation" de la Fabrication (fiche Entrer et fiche +) : la partie du vrac fabrique qu'on n'utilise PAS pour ce
@@ -49,7 +46,7 @@ export function VracMisEnRecuperationField({
         />
         <span className={`text-xs font-normal ${depasse ? "font-semibold text-red-700" : "text-slate-400"}`}>
           {depasse
-            ? `Plus que le vrac fabrique (${formater(vracFabrique ?? 0)} kg)`
+            ? `Plus que le vrac fabrique (${formaterQuantite(vracFabrique ?? 0)} kg)`
             : `Entre au Depot B (Vrac a recuperer) sous ${code ? `le code ${code}` : "le code de cette fiche"} - pas envoye au Conditionnement`}
         </span>
       </label>

@@ -7,6 +7,7 @@ import { supabaseServer } from "@/lib/supabase-server";
 import { canDeletePageUser, canViewPageUser, canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
 import type { AuditRow } from "../audit-table";
 import { saisiParDisponible } from "../saisi-par";
+import { parseOptionalText } from "@/lib/lire-formulaire";
 
 const TABLE = "qualite_nc_confidentiel";
 const BUCKET = "qualite-audit-fichiers";
@@ -299,11 +300,6 @@ export async function saveNcConfidentielBatchAction(
 
   revalidatePath("/qualite/nc-confidentiel");
   return { ok: true, insertedIds };
-}
-
-function parseOptionalText(formData: FormData, key: string): string | null {
-  const value = String(formData.get(key) || "").trim();
-  return value || null;
 }
 
 // Creation d'une nouvelle NC depuis /qualite/nc-confidentiel/nouvelle - page

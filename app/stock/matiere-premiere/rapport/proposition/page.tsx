@@ -15,6 +15,7 @@ import {
   moisObjectif,
   objectifMois,
 } from "@/lib/delai-commande-mp";
+import { formaterNombre } from "@/lib/formats";
 
 type ArticleMpRow = {
   id: number;
@@ -132,10 +133,6 @@ async function fetchAllImportEvenements() {
   return { rows, error: null };
 }
 
-function formatNumber(value: number) {
-  return value.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
-}
-
 type SearchParams = Promise<{ mois?: string; article?: string; categorie?: string }>;
 
 export default async function PropositionCommandeMpPage({ searchParams }: { searchParams: SearchParams }) {
@@ -238,7 +235,7 @@ export default async function PropositionCommandeMpPage({ searchParams }: { sear
       const sortieSecurite = moisSortieSecurite.reduce((somme, mois) => somme + consommationParMoisCalendaire[mois], 0);
       // Detail de l'objectif pour l'info-bulle : la sortie de chaque mois pris en compte, avec l'annee
       const detailObjectif = [moisSortieLivraison, ...moisSortieSecurite]
-        .map((mois) => `${MOIS_LONG[mois]} ${anneeConsommationMois(mois)} : ${formatNumber(consommationParMoisCalendaire[mois])}`)
+        .map((mois) => `${MOIS_LONG[mois]} ${anneeConsommationMois(mois)} : ${formaterNombre(consommationParMoisCalendaire[mois])}`)
         .join(" + ");
 
       return {
@@ -435,17 +432,17 @@ export default async function PropositionCommandeMpPage({ searchParams }: { sear
                       <td className="px-6 py-4 text-slate-600">{row.sous_famille || "-"}</td>
                       <td className="px-6 py-4 font-medium text-slate-900">{row.nom_article}</td>
                       <td className="px-6 py-4 text-slate-600">{row.unite || "-"}</td>
-                      <td className="px-6 py-4 text-slate-600">{formatNumber(row.stock_actuel)}</td>
-                      <td className="px-6 py-4 text-slate-600">{row.deja_en_commande > 0 ? formatNumber(row.deja_en_commande) : "-"}</td>
-                      <td className="px-6 py-4 font-semibold text-slate-800">{formatNumber(row.stock_et_commande)}</td>
-                      <td className="px-6 py-4 font-semibold text-sky-700">{formatNumber(row.sortie_livraison)}</td>
-                      <td className="px-6 py-4 font-semibold text-sky-700">{formatNumber(row.sortie_securite)}</td>
-                      <td title={`${row.detail_objectif} = ${formatNumber(row.objectif)}`} className="px-6 py-4 text-slate-600">
-                        {formatNumber(row.objectif)}
+                      <td className="px-6 py-4 text-slate-600">{formaterNombre(row.stock_actuel)}</td>
+                      <td className="px-6 py-4 text-slate-600">{row.deja_en_commande > 0 ? formaterNombre(row.deja_en_commande) : "-"}</td>
+                      <td className="px-6 py-4 font-semibold text-slate-800">{formaterNombre(row.stock_et_commande)}</td>
+                      <td className="px-6 py-4 font-semibold text-sky-700">{formaterNombre(row.sortie_livraison)}</td>
+                      <td className="px-6 py-4 font-semibold text-sky-700">{formaterNombre(row.sortie_securite)}</td>
+                      <td title={`${row.detail_objectif} = ${formaterNombre(row.objectif)}`} className="px-6 py-4 text-slate-600">
+                        {formaterNombre(row.objectif)}
                       </td>
                       <td className="px-6 py-4">
                         <span className="rounded-full bg-red-100 px-3 py-1 text-xs font-semibold text-red-800">
-                          {formatNumber(row.a_commander)}
+                          {formaterNombre(row.a_commander)}
                         </span>
                       </td>
                     </tr>

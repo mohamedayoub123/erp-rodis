@@ -7,6 +7,7 @@ import { RefreshButton } from "@/app/_components/refresh-button";
 import { DeleteIconButton } from "@/app/_components/delete-icon-button";
 import { SubmitButton } from "@/app/_components/submit-button";
 import { SearchableFilterInput } from "@/app/_components/searchable-filter-input";
+import { formaterFcfa } from "@/lib/formats";
 
 const TRANSPORT_OPTIONS = ["CAMION", "CONTINAIR", "TC", "TC20", "TC40"];
 
@@ -203,10 +204,6 @@ async function fetchFinancesParClient(): Promise<Map<string, ClientFinancials>> 
   }
 
   return financesByClient;
-}
-
-function formatFcfa(value: number) {
-  return `${value.toLocaleString("fr-FR", { maximumFractionDigits: 0 })} FCFA`;
 }
 
 // Liste complete (non filtree, non paginee) des valeurs distinctes utilisees
@@ -432,14 +429,14 @@ export default async function ClientsPage({
                       </td>
                       <td className="px-6 py-4 text-slate-600">{client.pays || "-"}</td>
                       <td className="px-6 py-4 text-slate-600">{client.mode_transport || "-"}</td>
-                      <td className="px-6 py-4 text-slate-600">{facture > 0 ? formatFcfa(facture) : "-"}</td>
-                      <td className="px-6 py-4 text-slate-600">{facture > 0 ? formatFcfa(paye) : "-"}</td>
+                      <td className="px-6 py-4 text-slate-600">{facture > 0 ? formaterFcfa(facture) : "-"}</td>
+                      <td className="px-6 py-4 text-slate-600">{facture > 0 ? formaterFcfa(paye) : "-"}</td>
                       <td
                         className={`px-6 py-4 font-semibold ${
                           facture > 0 ? (reste > 0 ? "text-red-600" : "text-emerald-700") : "text-slate-600"
                         }`}
                       >
-                        {facture > 0 ? formatFcfa(reste) : "-"}
+                        {facture > 0 ? formaterFcfa(reste) : "-"}
                       </td>
                       {canEditClients || canDeleteClients ? (
                         <td className="px-6 py-4">

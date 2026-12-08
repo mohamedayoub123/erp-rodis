@@ -14,6 +14,7 @@ import {
 import { SubmitButton } from "@/app/_components/submit-button";
 import { fetchCoutsReelsMpDepotB, computeRecetteCost, fetchCoutVracParKg } from "@/lib/prix-revient";
 import { canVoirPrixUser, getCurrentStockUser } from "@/lib/stock-auth";
+import { round } from "@/lib/arrondi";
 
 type ArticlePfRow = {
   id: number;
@@ -85,11 +86,6 @@ async function fetchArticlesVrac() {
   }
 
   return { rows, error: null };
-}
-
-function round(value: number, decimals = 3) {
-  const factor = 10 ** decimals;
-  return Math.round(value * factor) / factor;
 }
 
 export default async function RecetteConditionnementDetailPage({

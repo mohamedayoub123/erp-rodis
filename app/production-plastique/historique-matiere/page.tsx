@@ -5,6 +5,7 @@ import { RefreshButton } from "@/app/_components/refresh-button";
 import { canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
 import { DeleteGroupButton } from "@/app/historique-programme/delete-group-button";
 import { deleteProgrammePlastiqueGroupAction } from "../actions";
+import { formaterQuantite } from "@/lib/formats";
 
 type SearchParams = Promise<{ code?: string }>;
 
@@ -32,10 +33,6 @@ type ProgrammePlastiqueBatch = {
   produits: ProduitDuProgramme[];
   coutTotal: number;
 };
-
-function formatNumber(value: number, decimals = 3) {
-  return value.toLocaleString("fr-FR", { maximumFractionDigits: decimals });
-}
 
 async function fetchHistoriquePlastique(codeFilter: string): Promise<ProgrammePlastiqueBatch[]> {
   const { data } = await supabaseServer
@@ -277,8 +274,8 @@ export default async function HistoriqueMatierePlastiquePage({ searchParams }: {
                 <details key={batch.groupeId} className="rounded-2xl border border-slate-100 p-4" open={Boolean(code)}>
                   <summary className="cursor-pointer text-sm font-semibold text-slate-900">
                     Programme {batch.date} -{" "}
-                    {batch.produits.map((p) => `${p.nomArticle} (${formatNumber(p.quantite, 0)}, lot ${p.numeroLot})`).join(", ")}{" "}
-                    - {formatNumber(batch.coutTotal, 0)} FCFA
+                    {batch.produits.map((p) => `${p.nomArticle} (${formaterQuantite(p.quantite, 0)}, lot ${p.numeroLot})`).join(", ")}{" "}
+                    - {formaterQuantite(batch.coutTotal, 0)} FCFA
                   </summary>
 
                   <div className="mt-3 space-y-4">
@@ -290,7 +287,7 @@ export default async function HistoriqueMatierePlastiquePage({ searchParams }: {
                     {batch.produits.map((produit) => (
                       <div key={`${produit.articleId}-${produit.numeroLot}`}>
                         <p className="text-sm font-semibold text-slate-700">
-                          {produit.nomArticle} - lot {produit.numeroLot} ({formatNumber(produit.quantite, 0)})
+                          {produit.nomArticle} - lot {produit.numeroLot} ({formaterQuantite(produit.quantite, 0)})
                         </p>
                         {produit.lignes.length === 0 ? (
                           <p className="mt-1 text-xs text-slate-500">Aucune matiere consommee tracee.</p>
@@ -311,12 +308,12 @@ export default async function HistoriqueMatierePlastiquePage({ searchParams }: {
                                   <tr key={`${ligne.articleMpId}-${ligne.numeroLot}-${index}`} className="border-t border-slate-100">
                                     <td className="px-4 py-2 font-medium text-slate-900">{ligne.nomArticle}</td>
                                     <td className="px-4 py-2 text-slate-600">{ligne.numeroLot}</td>
-                                    <td className="px-4 py-2 text-slate-600">{formatNumber(ligne.quantite)}</td>
+                                    <td className="px-4 py-2 text-slate-600">{formaterQuantite(ligne.quantite)}</td>
                                     <td className="px-4 py-2 text-slate-600">
-                                      {ligne.prixUnitaireFcfa !== null ? `${formatNumber(ligne.prixUnitaireFcfa, 2)} FCFA` : "Prix inconnu"}
+                                      {ligne.prixUnitaireFcfa !== null ? `${formaterQuantite(ligne.prixUnitaireFcfa, 2)} FCFA` : "Prix inconnu"}
                                     </td>
                                     <td className="px-4 py-2 text-slate-600">
-                                      {ligne.totalFcfa !== null ? `${formatNumber(ligne.totalFcfa, 0)} FCFA` : "-"}
+                                      {ligne.totalFcfa !== null ? `${formaterQuantite(ligne.totalFcfa, 0)} FCFA` : "-"}
                                     </td>
                                   </tr>
                                 ))}

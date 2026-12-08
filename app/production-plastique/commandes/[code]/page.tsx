@@ -13,6 +13,7 @@ import {
   resteAFabriquer,
   type LivraisonArticle,
 } from "@/lib/livraisons-depot-f-vers-e";
+import { formaterNombre } from "@/lib/formats";
 
 type CommandeRow = {
   id: number;
@@ -30,10 +31,6 @@ type LigneRow = {
   qt_avis: string | null;
   stock_actuel: number;
 };
-
-function formatNumber(value: number) {
-  return value.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
-}
 
 export default async function CommandeArticlePlastiqueDetailPage({
   params,
@@ -148,14 +145,14 @@ export default async function CommandeArticlePlastiqueDetailPage({
                       <td className="px-6 py-4 text-slate-600">
                         {livre > 0 ? (
                           <details>
-                            <summary className="cursor-pointer text-sm font-semibold text-sky-700">{formatNumber(livre)}</summary>
+                            <summary className="cursor-pointer text-sm font-semibold text-sky-700">{formaterNombre(livre)}</summary>
                             <ul className="mt-1 space-y-1 text-xs text-slate-700">
                               {(livraison?.tis ?? []).map((ti) => (
                                 <li key={ti.code}>
                                   <Link href={ti.href} className="font-semibold text-sky-700 hover:underline">
                                     {ti.code}
                                   </Link>{" "}
-                                  : {formatNumber(ti.quantite)}
+                                  : {formaterNombre(ti.quantite)}
                                 </li>
                               ))}
                             </ul>
@@ -169,9 +166,9 @@ export default async function CommandeArticlePlastiqueDetailPage({
                           reste !== null && resteNombre !== null && resteNombre <= 0 ? "text-emerald-700" : "text-red-600"
                         }`}
                       >
-                        {reste === null ? "-" : resteNombre !== null ? formatNumber(resteNombre) : reste}
+                        {reste === null ? "-" : resteNombre !== null ? formaterNombre(resteNombre) : reste}
                       </td>
-                      <td className="px-6 py-4 text-slate-600">{formatNumber(ligne.stock_actuel)}</td>
+                      <td className="px-6 py-4 text-slate-600">{formaterNombre(ligne.stock_actuel)}</td>
                       {canDelete ? (
                         <td className="px-6 py-4 text-right">
                           <SupprimerLigneCommandeButton

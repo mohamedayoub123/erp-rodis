@@ -9,6 +9,7 @@ import { fetchStocksBatch } from "@/app/depots/transfer-order/stock-lots";
 import { VerifierStockTable } from "@/app/depots/transfer-order/verifier-stock-table";
 import { autoCreateTransferOrdersFromProgrammeLigneAction } from "./actions";
 import { estCategorieArrondie } from "@/app/depots/transfer-order/repartition";
+import { round } from "@/lib/arrondi";
 
 type ProgrammeLigneRow = {
   article_id: number | null;
@@ -39,11 +40,6 @@ type ArticleMpRow = {
   unite: string | null;
   categorie: string | null;
 };
-
-function round(value: number, decimals = 3) {
-  const factor = 10 ** decimals;
-  return Math.round(value * factor) / factor;
-}
 
 // Meme calcul que /production/programme/[numero]/stock (Programme MB), mais
 // adapte a programme_lignes : pas de vrac_article_id/qt_vrac stockes ici, le

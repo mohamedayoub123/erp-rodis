@@ -4,6 +4,7 @@ import { supabaseServer } from "@/lib/supabase-server";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { COMPTE_STOCK_MP, COMPTE_STOCK_PRODUIT_FINI, COMPTE_EN_COURS_PRODUCTION } from "@/lib/comptabilite";
+import { formaterNombre } from "@/lib/formats";
 
 type CompteRow = { id: number; code: string; libelle: string; classe: number };
 type LigneRow = { compte_id: number; debit: number; credit: number };
@@ -49,10 +50,6 @@ async function fetchAllLignes(): Promise<LigneRow[]> {
   }
 
   return rows;
-}
-
-function formatMontant(value: number) {
-  return value.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
 }
 
 // Classes du plan comptable OHADA (comptes_comptables.classe, 1 chiffre) -
@@ -144,19 +141,19 @@ export default async function BalancePage({ searchParams }: { searchParams: Sear
             <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">
               Valeur totale du stock MP
             </p>
-            <p className="mt-2 text-2xl font-black text-slate-900">{formatMontant(soldeStockMp)}</p>
+            <p className="mt-2 text-2xl font-black text-slate-900">{formaterNombre(soldeStockMp)}</p>
           </div>
           <div className="rounded-[1.75rem] border border-black/5 bg-white p-6 shadow-[0_18px_40px_rgba(15,23,42,0.06)]">
             <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">
               En-cours de production
             </p>
-            <p className="mt-2 text-2xl font-black text-slate-900">{formatMontant(soldeEnCours)}</p>
+            <p className="mt-2 text-2xl font-black text-slate-900">{formaterNombre(soldeEnCours)}</p>
           </div>
           <div className="rounded-[1.75rem] border border-black/5 bg-white p-6 shadow-[0_18px_40px_rgba(15,23,42,0.06)]">
             <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">
               Valeur totale du stock Produit fini
             </p>
-            <p className="mt-2 text-2xl font-black text-slate-900">{formatMontant(soldeStockPf)}</p>
+            <p className="mt-2 text-2xl font-black text-slate-900">{formaterNombre(soldeStockPf)}</p>
           </div>
         </section>
 
@@ -227,12 +224,12 @@ export default async function BalancePage({ searchParams }: { searchParams: Sear
                           {row.code} - {row.libelle}
                         </Link>
                       </td>
-                      <td className="px-6 py-4 text-slate-600">{row.debit > 0 ? formatMontant(row.debit) : "-"}</td>
-                      <td className="px-6 py-4 text-slate-600">{row.credit > 0 ? formatMontant(row.credit) : "-"}</td>
+                      <td className="px-6 py-4 text-slate-600">{row.debit > 0 ? formaterNombre(row.debit) : "-"}</td>
+                      <td className="px-6 py-4 text-slate-600">{row.credit > 0 ? formaterNombre(row.credit) : "-"}</td>
                       <td
                         className={`px-6 py-4 font-semibold ${row.solde >= 0 ? "text-slate-900" : "text-red-700"}`}
                       >
-                        {formatMontant(row.solde)}
+                        {formaterNombre(row.solde)}
                       </td>
                     </tr>
                   ))
@@ -241,10 +238,10 @@ export default async function BalancePage({ searchParams }: { searchParams: Sear
               <tfoot className="bg-slate-50">
                 <tr>
                   <td className="px-6 py-4 font-semibold text-slate-900">Total</td>
-                  <td className="px-6 py-4 font-semibold text-slate-900">{formatMontant(totalDebit)}</td>
-                  <td className="px-6 py-4 font-semibold text-slate-900">{formatMontant(totalCredit)}</td>
+                  <td className="px-6 py-4 font-semibold text-slate-900">{formaterNombre(totalDebit)}</td>
+                  <td className="px-6 py-4 font-semibold text-slate-900">{formaterNombre(totalCredit)}</td>
                   <td className="px-6 py-4 font-semibold text-slate-900">
-                    {formatMontant(totalDebit - totalCredit)}
+                    {formaterNombre(totalDebit - totalCredit)}
                   </td>
                 </tr>
               </tfoot>

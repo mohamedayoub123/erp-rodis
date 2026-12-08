@@ -7,12 +7,7 @@ import { fetchQuantitesProduitesParArticleSurPeriode, type CoutReelPeriode } fro
 import { fetchCoutsParCartonProduitsFinis } from "@/lib/prix-revient";
 import { familyRank, articleTypeRank, articleContenanceFromName } from "@/lib/gamme-families";
 import { CoutReelTable, type CoutReelArticleRow } from "./cout-reel-table";
-
-function currentMonthRange() {
-  const now = new Date();
-  const from = new Date(now.getFullYear(), now.getMonth(), 1);
-  return { fromIso: from.toISOString().slice(0, 10), toIso: now.toISOString().slice(0, 10) };
-}
+import { currentMonthRange } from "@/lib/dates";
 
 export default async function CoutReelListePage() {
   noStore();

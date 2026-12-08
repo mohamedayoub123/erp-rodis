@@ -4,6 +4,7 @@ import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { matchesArticleSearch } from "@/lib/article-search";
 import { SearchableFilterInput } from "@/app/_components/searchable-filter-input";
+import { formaterNombre } from "@/lib/formats";
 
 type StockActuelPfRpcRow = {
   article_id: number;
@@ -47,10 +48,6 @@ async function fetchStockActuelPf() {
   }
 
   return { rows, error: null };
-}
-
-function formatNumber(value: number) {
-  return value.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
 }
 
 type SearchParams = Promise<{ article?: string; code?: string; categorie?: string }>;
@@ -183,7 +180,7 @@ export default async function StockActuelPfPage({ searchParams }: { searchParams
                               : "bg-emerald-100 text-emerald-800"
                           }`}
                         >
-                          {formatNumber(row.stock_actuel)}
+                          {formaterNombre(row.stock_actuel)}
                         </span>
                       </td>
                     </tr>

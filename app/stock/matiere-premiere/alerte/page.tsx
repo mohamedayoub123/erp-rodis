@@ -18,6 +18,7 @@ import { fetchAgregatsMpParArticle } from "@/lib/mp-agregats";
 import { lireStockMpDepotE, type StockMpDepotRow } from "@/lib/lot-balances-mp";
 import { lireTransferOrdersEnCoursDepot, type TransferOrderEnCours, type TransferOrdersArticle } from "@/lib/transfer-orders-en-cours";
 import { VoirToutBanner } from "@/app/_components/voir-tout-banner";
+import { formaterNombre } from "@/lib/formats";
 
 type ArticleMpRow = {
   id: number;
@@ -234,10 +235,6 @@ function couleurAlerte(stock: number, consommation3Mois: number, aUnBc: boolean,
   if (!(stock <= consommation3Mois)) return null;
   if (aUnImport) return "vert";
   return aUnBc ? "jaune" : "orange";
-}
-
-function formatNumber(value: number) {
-  return value.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
 }
 
 // categorie / sous_famille : plusieurs valeurs possibles (?categorie=A&categorie=B) - voir MultiSelectFilter.
@@ -691,13 +688,13 @@ export default async function StockAlerteMpPage({
                       </td>
                       <td className="px-6 py-4">
                         <span className="rounded-full bg-red-100 px-3 py-1 text-xs font-semibold text-red-800">
-                          {formatNumber(alerte.stock_actuel)}
+                          {formaterNombre(alerte.stock_actuel)}
                         </span>
                         {alerte.to_deduits > 0 ? (
                           // Ce qui a ete retire du stock du Depot E : les TO qui en partent et ne l'ont pas encore sorti
                           <details className="mt-1">
                             <summary className="cursor-pointer whitespace-nowrap text-xs font-semibold text-sky-700">
-                              Depot E {formatNumber(alerte.stock_depot_e)} - TO {formatNumber(alerte.to_deduits)}
+                              Depot E {formaterNombre(alerte.stock_depot_e)} - TO {formaterNombre(alerte.to_deduits)}
                             </summary>
                             <ul className="mt-1 space-y-1 text-xs text-slate-700">
                               {alerte.tos.map((to) => (
@@ -705,7 +702,7 @@ export default async function StockAlerteMpPage({
                                   <Link href={to.href} className="font-semibold text-sky-700 hover:underline">
                                     {to.code}
                                   </Link>{" "}
-                                  : {formatNumber(to.quantite)} <span className="text-slate-500">{to.detail}</span>
+                                  : {formaterNombre(to.quantite)} <span className="text-slate-500">{to.detail}</span>
                                 </li>
                               ))}
                             </ul>
@@ -714,7 +711,7 @@ export default async function StockAlerteMpPage({
                       </td>
                       <td
                         title={`${
-                          alerte.jours_stock === null ? "" : `${formatNumber(Math.round(alerte.jours_stock))} jours - `
+                          alerte.jours_stock === null ? "" : `${formaterNombre(Math.round(alerte.jours_stock))} jours - `
                         }Stock (Depot E moins TO) x 365 / consommation des 12 derniers mois (1 mois = 30 jours)`}
                         className="whitespace-nowrap px-6 py-4 font-semibold text-slate-900"
                       >
@@ -722,24 +719,24 @@ export default async function StockAlerteMpPage({
                       </td>
                       <td className="px-6 py-4 text-slate-600">{alerte.unite || "-"}</td>
                       <td className="px-6 py-4 font-semibold text-sky-700">
-                        {formatNumber(alerte.consommation_1_mois)}
+                        {formaterNombre(alerte.consommation_1_mois)}
                       </td>
                       <td className="px-6 py-4 font-semibold text-sky-700">
-                        {formatNumber(alerte.consommation_3_mois)}
+                        {formaterNombre(alerte.consommation_3_mois)}
                       </td>
                       <td className="px-6 py-4 font-semibold text-sky-700">
-                        {formatNumber(alerte.consommation_6_mois)}
+                        {formaterNombre(alerte.consommation_6_mois)}
                       </td>
                       <td className="px-6 py-4 font-semibold text-sky-700">
-                        {formatNumber(alerte.consommation_12_mois)}
+                        {formaterNombre(alerte.consommation_12_mois)}
                       </td>
                       <td className="px-6 py-4 font-semibold text-emerald-700">
-                        {formatNumber(alerte.entree_12_mois)}
+                        {formaterNombre(alerte.entree_12_mois)}
                       </td>
                       <td className="px-6 py-4 font-semibold text-emerald-700">
-                        {formatNumber(alerte.entree_3_mois)}
+                        {formaterNombre(alerte.entree_3_mois)}
                       </td>
-                      <td className="px-6 py-4 text-slate-600">{formatNumber(alerte.min_stock)}</td>
+                      <td className="px-6 py-4 text-slate-600">{formaterNombre(alerte.min_stock)}</td>
                       <td className="px-6 py-4 text-slate-600">
                         {alerte.bcRefs.length === 0 ? (
                           "-"
@@ -754,7 +751,7 @@ export default async function StockAlerteMpPage({
                                   {ref.code}
                                 </Link>{" "}
                                 - <span className="whitespace-nowrap font-semibold">Date BC: {ref.date ? formatDate(ref.date) : "-"}</span> - Qte
-                                commandee: {formatNumber(ref.quantite)} - 4D: {ref.nDoss4d || "-"} / ERP: {ref.nDossErp || "-"}
+                                commandee: {formaterNombre(ref.quantite)} - 4D: {ref.nDoss4d || "-"} / ERP: {ref.nDossErp || "-"}
                               </li>
                             ))}
                           </ul>
@@ -779,7 +776,7 @@ export default async function StockAlerteMpPage({
                                 >
                                   4D: {ref.nDoss4d || "-"} / ERP: {ref.nDossErp || "-"}
                                 </Link>{" "}
-                                - Qte importee: {formatNumber(ref.qteImportee)} - Arrivee prevue:{" "}
+                                - Qte importee: {formaterNombre(ref.qteImportee)} - Arrivee prevue:{" "}
                                 {ref.datePrevueReception ? formatDate(ref.datePrevueReception) : "-"}
                               </li>
                             ))}
@@ -787,7 +784,7 @@ export default async function StockAlerteMpPage({
                         )}
                       </td>
                       <td className="px-6 py-4 text-slate-600">
-                        {formatNumber(alerte.consommation_12_mois / 12)} / mois
+                        {formaterNombre(alerte.consommation_12_mois / 12)} / mois
                       </td>
                       <td className="px-6 py-4 text-slate-600">{alerte.utilisation_produit || "-"}</td>
                     </tr>
