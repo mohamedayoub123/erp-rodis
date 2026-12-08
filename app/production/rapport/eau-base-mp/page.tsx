@@ -127,12 +127,16 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
 
             <div className="flex flex-col gap-2 sm:items-end">
               <div className="flex flex-wrap items-center gap-3">
-                <BoutonExportPdf nomFichier={`Cout de production - ${dateDebut} au ${dateFin}`} label="Télécharger en PDF" modeImpression={false} />
+                <BoutonExportPdf
+                  nomFichier={`Cout de production - ${dateDebut} au ${dateFin}`}
+                  label="Télécharger en PDF"
+                  miseEnPage={{ bloc: ".rapport-pdf", page: ".rp-page" }}
+                />
                 <BackButton href="/production/rapport" label="Retour rapports" />
                 <RefreshButton />
               </div>
               <p className="max-w-md text-xs text-slate-500 sm:text-right">
-                Dans la fenêtre qui s&apos;ouvre, choisir « Enregistrer au format PDF ». Le PDF reprend les chiffres enregistrés.
+                Le fichier se télécharge directement, en A4 vertical. Il reprend les chiffres enregistrés.
               </p>
             </div>
           </div>

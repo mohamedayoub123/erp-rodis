@@ -88,6 +88,8 @@ const STYLE = `
 .rapport-pdf table.rp-detail td { padding-top: 1.2mm; padding-bottom: 1.2mm; }
 .rapport-pdf table.rp-detail tr.rp-groupe td { padding-top: 2.2mm; }
 .rapport-pdf tfoot td { background: #0b3b5c; color: #fff; font-weight: 800; border: none; padding: 2.4mm 2.2mm; }
+.rapport-pdf thead tr { background: #e8f1fa; }
+.rapport-pdf tfoot tr { background: #0b3b5c; }
 .rapport-pdf .rp-pied { display: flex; justify-content: space-between; margin-top: auto; padding-top: 3mm; color: #94a3b8; font-size: 9px; }
 `;
 
