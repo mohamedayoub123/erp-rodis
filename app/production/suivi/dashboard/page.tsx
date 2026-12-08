@@ -9,12 +9,12 @@ import { SearchableFilterInput } from "@/app/_components/searchable-filter-input
 import { vracLabelFromName } from "@/lib/gamme-families";
 import { matchesArticleSearch } from "@/lib/article-search";
 import { deleteCodeProgressAction } from "../../suivi-production/actions-suppression";
+import { deleteProgrammeLigneDashboardAction } from "../actions-suppression-programme";
 import {
-  deleteProgrammeLigneDashboardAction,
   markCartonTermineAction,
   markEmballageTermineAction,
   markVracTermineAction,
-} from "../actions";
+} from "../actions-fin-programme";
 import { canDeletePageUser, canWritePageUser, getCurrentStockUser, getDashboardProductionUser, isAdminUser } from "@/lib/stock-auth";
 import { peutDemanderAutorisation } from "@/lib/autorisations-regles";
 import { cleChoix, lireTousLesChoix, type ChoixCodeVrac } from "@/lib/conditionnement-codes-vrac";
@@ -27,7 +27,12 @@ import { QuantiteVracCell } from "./quantite-vrac-cell";
 import { SingleDayFilter } from "./single-day-filter";
 import { SEUIL_FIN_PROGRAMME_CARTONS } from "./quantites-fin-programme";
 import { DeleteProgrammeLigneButton } from "./delete-programme-ligne-button";
-import { computeProduitParCode, formatDate, pdLabelsForNumeroLot, type ProgrammeLigneRow } from "../data";
+import {
+  computeProduitParCode,
+  formatDate,
+  pdLabelsForNumeroLot,
+} from "../calcul";
+import { type ProgrammeLigneRow } from "../data";
 import { fetchDashboardData, type CodeTermineStage } from "./dashboard-data";
 
 function RestantBadge({ restant, prevuIsNull }: { restant: number; prevuIsNull?: boolean }) {

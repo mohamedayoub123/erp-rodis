@@ -2,7 +2,8 @@ import { notFound } from "next/navigation";
 import { unstable_noStore as noStore } from "next/cache";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
-import { buildPdLabelByCode, fetchAllProgrammeLignes, formatQty, pdLabelsForNumeroLot } from "../../data";
+import { buildPdLabelByCode, fetchAllProgrammeLignes } from "../../data";
+import { formatQty, pdLabelsForNumeroLot } from "../../calcul";
 
 function formatDateLong(value: string) {
   const date = new Date(`${value}T00:00:00`);

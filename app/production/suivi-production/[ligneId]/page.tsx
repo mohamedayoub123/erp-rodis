@@ -4,7 +4,7 @@ import { supabaseServer } from "@/lib/supabase-server";
 import { canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
-import { formatDate } from "../../suivi/data";
+import { formatDate } from "../../suivi/calcul";
 import { saveConditionnementRapportAction } from "../actions-conditionnement";
 import { SubmitButton } from "@/app/_components/submit-button";
 import { TimeTextInput } from "@/app/_components/time-text-input";

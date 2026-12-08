@@ -1,11 +1,7 @@
 // Les quantites des lignes de programme, code par code (numero de lot). Utilise par les rapports de production (Ecarts,
 // Balance matiere, Carton, Carton mensuel, Carton par gamme, Dechets), par Suivi par etape et par les indicateurs PR4.
-import {
-  computeProduitParCode,
-  splitLigneIntoDisplayRows,
-  type CodeTermineRow,
-  type ProgrammeLigneRow,
-} from "@/app/production/suivi/data";
+import { computeProduitParCode, splitLigneIntoDisplayRows } from "@/app/production/suivi/calcul";
+import { type CodeTermineRow, type ProgrammeLigneRow } from "@/app/production/suivi/data";
 
 export type Statut = "Termine" | "Termine Manuel" | "En cours" | "Pas commence";
 

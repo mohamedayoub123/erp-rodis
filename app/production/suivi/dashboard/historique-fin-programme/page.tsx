@@ -9,9 +9,10 @@ import { SubmitButton } from "@/app/_components/submit-button";
 import { formatDate } from "@/lib/format-date";
 import { matchesArticleSearch } from "@/lib/article-search";
 import { SearchableFilterInput } from "@/app/_components/searchable-filter-input";
-import { buildPdLabelByCode, pdLabelsForNumeroLot } from "../../data";
+import { buildPdLabelByCode } from "../../data";
+import { pdLabelsForNumeroLot } from "../../calcul";
 import { lireQuantitesParCode, SEUIL_FIN_PROGRAMME_CARTONS, type LigneQuantites } from "../quantites-fin-programme";
-import { unmarkCartonTermineAction } from "../../actions";
+import { unmarkCartonTermineAction } from "../../actions-fin-programme";
 
 type CodeTermineRow = {
   id: number;

@@ -13,9 +13,8 @@ import {
   fetchAllEmballageEntries,
   fetchAllProgrammeLignes,
   fetchAllVracEntries,
-  formatDate,
-  formatQty,
 } from "../../suivi/data";
+import { formatDate, formatQty } from "../../suivi/calcul";
 import { StatutBadge } from "@/app/_components/statut-production-badge";
 import { ilYaTroisMois } from "@/lib/dates";
 import { clesCodesTermines, type Statut } from "@/lib/repartition-par-code";

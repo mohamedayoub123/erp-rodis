@@ -8,9 +8,10 @@ import { SubmitButton } from "@/app/_components/submit-button";
 import { formatDate } from "@/lib/format-date";
 import { matchesArticleSearch } from "@/lib/article-search";
 import { SearchableFilterInput } from "@/app/_components/searchable-filter-input";
-import { buildPdLabelByCode, pdLabelsForNumeroLot } from "../../data";
+import { buildPdLabelByCode } from "../../data";
+import { pdLabelsForNumeroLot } from "../../calcul";
 import { lireQuantitesParCode, type LigneQuantites } from "../quantites-fin-programme";
-import { unmarkEmballageTermineAction } from "../../actions";
+import { unmarkEmballageTermineAction } from "../../actions-fin-programme";
 
 type CodeTermineRow = {
   id: number;

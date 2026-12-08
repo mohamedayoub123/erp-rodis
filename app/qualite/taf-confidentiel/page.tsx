@@ -6,7 +6,7 @@ import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { SearchableFilterInput } from "@/app/_components/searchable-filter-input";
 import { canWritePageUser, getCurrentStockUser, getNcTafProcessusAutorisesUser } from "@/lib/stock-auth";
-import { formatDate } from "../../production/suivi/data";
+import { formatDate } from "../../production/suivi/calcul";
 import { AuditTable, type AuditColumn, type AuditRow, type AttachmentFile } from "../audit-table";
 import { TafCorrectionEntries } from "./correction-entries";
 import {

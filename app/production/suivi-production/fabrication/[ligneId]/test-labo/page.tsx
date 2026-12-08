@@ -4,7 +4,7 @@ import { supabaseServer } from "@/lib/supabase-server";
 import { canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
-import { formatDate } from "../../../../suivi/data";
+import { formatDate } from "../../../../suivi/calcul";
 import { vracLabelFromName } from "@/lib/gamme-families";
 import { resolveVracArticleId } from "@/lib/vrac-article";
 import { TestLaboForm } from "./test-labo-form";

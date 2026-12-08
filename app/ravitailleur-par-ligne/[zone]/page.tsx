@@ -5,7 +5,7 @@ import { deleteAllDispatcherLignesAction } from "../dispatcher-actions";
 import { canDeletePageUser, canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { DeleteIconButton } from "@/app/_components/delete-icon-button";
-import { formatDate } from "../../production/suivi/data";
+import { formatDate } from "../../production/suivi/calcul";
 import { ZonePrintButton } from "@/app/_components/zone-print-button";
 import { DispatcherRowEditor } from "../dispatcher-row-editor";
 import { fetchConditionnementZones } from "@/lib/machines-conditionnement";

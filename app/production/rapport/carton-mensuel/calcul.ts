@@ -2,8 +2,8 @@ import {
   fetchAllCartonEntries,
   fetchAllCodeTermineRows,
   fetchAllProgrammeLignes,
-  groupCartonEntriesByLigne,
 } from "../../suivi/data";
+import { groupCartonEntriesByLigne } from "../../suivi/calcul";
 import { cartonParCode, clesCodesTermines, statutEtape } from "@/lib/repartition-par-code";
 
 // Rapport Carton mensuel : par mois (date programme), total carton commande vs total carton reellement fabrique, et

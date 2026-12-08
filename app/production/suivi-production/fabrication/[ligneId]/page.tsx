@@ -6,7 +6,7 @@ import { canWritePageUser, getCurrentStockUser, isAdminUser } from "@/lib/stock-
 import { configFicheDirect } from "@/lib/fiche-direct-salle";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
-import { formatDate } from "../../../suivi/data";
+import { formatDate } from "../../../suivi/calcul";
 import { formatDateTime } from "@/lib/format-date";
 import { vracLabelFromName } from "@/lib/gamme-families";
 import { FabricationForm } from "./fabrication-form";

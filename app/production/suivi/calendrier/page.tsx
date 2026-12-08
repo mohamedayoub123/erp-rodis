@@ -2,7 +2,8 @@ import Link from "next/link";
 import { unstable_noStore as noStore } from "next/cache";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
-import { fetchAllProgrammeLignes, formatQty, type ProgrammeLigneRow } from "../data";
+import { fetchAllProgrammeLignes, type ProgrammeLigneRow } from "../data";
+import { formatQty } from "../calcul";
 
 const MOIS_LABELS = [
   "Janvier",

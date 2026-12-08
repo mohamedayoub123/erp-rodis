@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { validerBatchAction, fetchBesoinArticleInfoAction } from "../../../actions";
+import { validerBatchAction, fetchBesoinArticleInfoAction } from "../../../actions-besoin";
 import { ProduitPickerField } from "@/app/production/suivi-production/produit-picker-field";
 
 type LotOption = { numeroLot: string; solde: number };

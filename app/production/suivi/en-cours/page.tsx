@@ -7,16 +7,18 @@ import { supabaseServer } from "@/lib/supabase-server";
 import { formatDateTime } from "@/lib/format-date";
 import {
   buildPdLabelByCode,
-  computeProduitParCode,
   fetchAllCartonEntries,
   fetchAllCodeTermineRows,
   fetchAllEmballageEntries,
   fetchAllProgrammeLignes,
   fetchAllVracEntries,
+} from "../data";
+import {
+  computeProduitParCode,
   groupCartonEntriesByLigne,
   pdLabelsForNumeroLot,
   splitLigneIntoDisplayRows,
-} from "../data";
+} from "../calcul";
 import { StatutBadge } from "@/app/_components/statut-production-badge";
 import { clesCodesTermines, ligneOwnCodes, statutEtape } from "@/lib/repartition-par-code";
 

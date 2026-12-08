@@ -8,10 +8,12 @@ import {
   fetchAllCartonEntries,
   fetchAllCodeTermineRows,
   fetchAllProgrammeLignes,
+} from "../../suivi/data";
+import {
   formatDate,
   groupCartonEntriesByLigne,
   pdLabelsForNumeroLot,
-} from "../../suivi/data";
+} from "../../suivi/calcul";
 import { StatutBadge } from "@/app/_components/statut-production-badge";
 import { ilYaTroisMois } from "@/lib/dates";
 import { cartonParCode, clesCodesTermines, statutEtape } from "@/lib/repartition-par-code";
@@ -19,7 +21,7 @@ import { cartonParCode, clesCodesTermines, statutEtape } from "@/lib/repartition
 // Rapport Carton : par code, carton COMMANDE (prevu) vs carton REELLEMENT
 // fabrique, avec des KPI globaux sur toute la selection filtree. Copie
 // adaptee de la logique deja utilisee par Rapport Balance Matiere/Ecarts
-// (meme fichier suivi/data.ts), simplifiee ici au carton seul (pas de vrac,
+// (meme dossier app/production/suivi), simplifiee ici au carton seul (pas de vrac,
 // pas de conversion en kg) - demande explicite d'une page dediee juste pour
 // suivre commande vs fabrique en unites.
 // Positif = surplus (fabrique plus que commande), negatif = manque - meme

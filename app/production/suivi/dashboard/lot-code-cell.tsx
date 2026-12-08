@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import { SubmitButton } from "@/app/_components/submit-button";
 import type { ResultatRenommage } from "@/lib/renommer-code-ligne";
-import { renameLotCodeAction } from "../actions";
+import { renameLotCodeAction } from "../actions-code-lot";
 
 // Rendu uniquement pour un admin (voir renameLotCodeAction) - les autres
 // utilisateurs voient le code en texte simple directement dans la page.

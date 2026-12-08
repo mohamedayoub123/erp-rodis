@@ -6,7 +6,7 @@ import { ChoixNomField } from "../../choix-nom-field";
 import { CLE_PAGE_NOMS_CONDITIONNEMENT, URL_PAGE_NOMS_CONDITIONNEMENT, lireNomsConditionnement } from "@/lib/noms-conditionnement";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
-import { formatDate } from "@/app/production/suivi/data";
+import { formatDate } from "@/app/production/suivi/calcul";
 import { saveConditionnementParLigneAction } from "../../../actions-conditionnement";
 import { lireBlocagesConditionnement } from "../../../controles";
 import { chercherAutorisation } from "@/lib/autorisations";

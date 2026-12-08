@@ -11,9 +11,8 @@ import {
   fetchAllProgrammeLignes,
   fetchAllVracEntries,
   fetchArticleKgFactorsByIds,
-  formatDate,
-  formatQty,
 } from "../../suivi/data";
+import { formatDate, formatQty } from "../../suivi/calcul";
 import { StatutBadge } from "@/app/_components/statut-production-badge";
 import { ilYaTroisMois } from "@/lib/dates";
 import { clesCodesTermines } from "@/lib/repartition-par-code";

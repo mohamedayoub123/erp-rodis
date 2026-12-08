@@ -1,8 +1,8 @@
 // Lignes du Rapport Balance Matiere : par code, la masse qui est ENTREE dans le process (vrac fabrique, deja en kg)
 // comparee a la masse qui en est SORTIE (carton fabrique converti en kg), avec le statut du code. Aucune lecture de la
 // base ici (voir page.tsx). La repartition par code est dans lib/balance-matiere.ts, partagee avec les indicateurs PR4.
+import { pdLabelsForNumeroLot } from "../../suivi/calcul";
 import {
-  pdLabelsForNumeroLot,
   type ArticleKgFactor,
   type CartonEntryRow,
   type EmballageEntryRow,

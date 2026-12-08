@@ -10,10 +10,12 @@ import {
   fetchAllCodeTermineRows,
   fetchAllProgrammeLignes,
   fetchArticleKgFactorsByIds,
+} from "../../suivi/data";
+import {
   formatDate,
   groupCartonEntriesByLigne,
   pdLabelsForNumeroLot,
-} from "../../suivi/data";
+} from "../../suivi/calcul";
 import { StatutBadge } from "@/app/_components/statut-production-badge";
 import { ilYaTroisMois } from "@/lib/dates";
 import { cartonParCode, clesCodesTermines, statutEtape } from "@/lib/repartition-par-code";

@@ -9,8 +9,8 @@ import {
   fetchAllProgrammeLignes,
   fetchAllVracEntries,
   fetchArticleKgFactorsByIds,
-  groupCartonEntriesByLigne,
 } from "../../../../production/suivi/data";
+import { groupCartonEntriesByLigne } from "../../../../production/suivi/calcul";
 import { fetchDechetsByLigneCode, fetchPoidsReelByLigneCode } from "../../../../production/rapport/lectures";
 import { CHAMPS_ARRET } from "@/lib/arrets";
 import { calculerBasesBalance, cartonEnKg, etapesBalance } from "@/lib/balance-matiere";

@@ -1,5 +1,5 @@
 import { supabaseServer } from "@/lib/supabase-server";
-import { computeProduitParCode } from "../data";
+import { computeProduitParCode } from "../calcul";
 
 // Quantites prevue et FAITE d'un code, pour les pages "Historique Fin programme" (Fabrication = vrac en kg,
 // Conditionnement = cartons). Meme calcul que le Dashboard : une ligne decoupee en plusieurs lots (numero_lot = "AA1, AA2")

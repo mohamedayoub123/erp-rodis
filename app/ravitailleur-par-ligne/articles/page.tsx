@@ -3,7 +3,7 @@ import { supabaseServer } from "@/lib/supabase-server";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { SimplePrintButton } from "@/app/_components/simple-print-button";
-import { formatDate } from "../../production/suivi/data";
+import { formatDate } from "../../production/suivi/calcul";
 import { matchesArticleSearch } from "@/lib/article-search";
 import { RavitailleurArticlesFilterForm } from "./filter-form";
 

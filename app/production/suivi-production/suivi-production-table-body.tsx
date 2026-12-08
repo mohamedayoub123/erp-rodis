@@ -2,20 +2,9 @@
 
 import { Fragment, useState } from "react";
 import Link from "next/link";
+import { formatDate } from "../suivi/calcul";
 import type { DisplayRow } from "./types-liste";
 import { DeleteRowButton } from "./delete-row-button";
-
-// Copie locale (pas importee de ../suivi/data, qui importe supabaseServer -
-// casserait le bundle client) - meme logique que formatDate ailleurs dans
-// l'appli.
-function formatDate(value: string | null) {
-  if (!value) return "-";
-  const date = new Date(value);
-  const day = String(date.getDate()).padStart(2, "0");
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const year = date.getFullYear();
-  return `${day}-${month}-${year}`;
-}
 
 function formatDateTime(value: string | null) {
   if (!value) return "-";

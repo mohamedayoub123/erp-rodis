@@ -1,6 +1,6 @@
 // Entete commune aux ecrans « une zone » et « toutes les zones » : dates, PL, remarques, nombre de programmes par
 // chaine, et le rappel des lignes restees sans code.
-import { formatDate } from "@/app/production/suivi/data";
+import { formatDate } from "@/app/production/suivi/calcul";
 
 export function ResumeProgrammes({
   dates,

@@ -7,7 +7,7 @@ import { RefreshButton } from "@/app/_components/refresh-button";
 import { SimplePrintButton } from "@/app/_components/simple-print-button";
 import { formatDate } from "@/lib/format-date";
 import { vracLabelFromName } from "@/lib/gamme-families";
-import { fetchBesoinArticleInfoAction } from "../../../actions";
+import { fetchBesoinArticleInfoAction } from "../../../actions-besoin";
 import { BesoinRowsEditor } from "./besoin-rows-editor";
 import { round } from "@/lib/arrondi";
 

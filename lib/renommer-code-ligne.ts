@@ -2,7 +2,7 @@ import { supabaseServer } from "@/lib/supabase-server";
 import { formatDate } from "@/lib/format-date";
 
 // Dashboard Production > N Lot (bouton OK, admin) : un meme code peut etre sur PLUSIEURS lignes de programme (un lot partage entre 2 chaines,
-// ou 2 programmes differents). La personne choisit alors : TOUTES les lignes (cascadeRenameProductionCode, app/production/suivi/actions.ts) ou
+// ou 2 programmes differents). La personne choisit alors : TOUTES les lignes (cascadeRenameProductionCode, app/production/suivi/renommer-code-partout.ts) ou
 // CETTE ligne seulement (renommerCodeSurUneLigne) - les autres lignes gardent leur code, leurs saisies et leur PD.
 
 export type LigneAvecCode = {

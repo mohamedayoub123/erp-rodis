@@ -5,6 +5,8 @@ import {
   groupCartonEntriesByLigne,
   pdLabelsForNumeroLot,
   splitLigneIntoDisplayRows,
+} from "../../suivi/calcul";
+import {
   type CartonEntryRow,
   type EmballageEntryRow,
   type ProgrammeLigneRow,

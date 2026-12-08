@@ -12,7 +12,7 @@ import {
   enregistrerLotsUtilisesPourEcriture,
   supprimerEcriturePourSource,
 } from "@/lib/comptabilite";
-import { cascadeRenameProductionCode } from "@/app/production/suivi/actions";
+import { cascadeRenameProductionCode } from "@/app/production/suivi/renommer-code-partout";
 import { cleChoix, lireChoixLigneCode } from "@/lib/conditionnement-codes-vrac";
 
 // Note d'un lot d'Entree Production dont le numero de lot est un code vrac choisi au Conditionnement : garde le code du programme et la ligne,

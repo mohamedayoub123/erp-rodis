@@ -9,9 +9,8 @@ import {
   fetchAllCartonEntries,
   fetchAllProgrammeLignes,
   fetchArticleGammeInfoByIds,
-  formatDate,
-  groupCartonEntriesByLigne,
 } from "../../suivi/data";
+import { formatDate, groupCartonEntriesByLigne } from "../../suivi/calcul";
 import { ilYaTroisMois } from "@/lib/dates";
 import { cartonParCode } from "@/lib/repartition-par-code";
 

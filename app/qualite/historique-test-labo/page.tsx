@@ -4,7 +4,7 @@ import { supabaseServer } from "@/lib/supabase-server";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { SearchableFilterInput } from "@/app/_components/searchable-filter-input";
-import { formatDate } from "../../production/suivi/data";
+import { formatDate } from "../../production/suivi/calcul";
 import { formatDateTime } from "@/lib/format-date";
 import { matchesArticleSearch } from "@/lib/article-search";
 import { getCurrentStockUser, isAdminUser } from "@/lib/stock-auth";

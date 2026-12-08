@@ -6,6 +6,8 @@ import {
   computeProduitParCode,
   groupCartonEntriesByLigne,
   splitLigneIntoDisplayRows,
+} from "@/app/production/suivi/calcul";
+import {
   type ArticleKgFactor,
   type CartonEntryRow,
   type EmballageEntryRow,

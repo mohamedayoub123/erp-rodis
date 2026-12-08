@@ -4,7 +4,7 @@ import { supabaseServer } from "@/lib/supabase-server";
 import { BackButton } from "@/app/_components/back-button";
 import { SubmitButton } from "@/app/_components/submit-button";
 import { canViewPageUser, canWritePageUser, getCurrentStockUser, getNcTafProcessusAutorisesUser } from "@/lib/stock-auth";
-import { formatDate } from "../../../production/suivi/data";
+import { formatDate } from "../../../production/suivi/calcul";
 import { StatutBadge } from "../../statut-badge";
 import {
   updateNcConfidentielDetailAction,
