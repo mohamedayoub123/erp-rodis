@@ -8,28 +8,31 @@ import { SANS_HISTORIQUE, remplaceeParExcel, type HistoriqueProduction } from "@
 // sans le detail des articles. Les dechets ne sont pas comptes (voir Rapport Dechets). De janvier a aout 2026, les cartons viennent de
 // l'historique Excel (voir lib/historique-production.ts), avec la meme formule ajustee a leur nombre de pieces par carton.
 
-export type GroupeConditionnement = "Contenants" | "Fermetures" | "Habillage et emballage" | "Autre";
+export type GroupeConditionnement = "Articles de conditionnement plastique" | "Articles de conditionnement cosmétique";
 
-// Ordre d'affichage
+const PLASTIQUE: GroupeConditionnement = "Articles de conditionnement plastique";
+const COSMETIQUE: GroupeConditionnement = "Articles de conditionnement cosmétique";
+
+// Ordre d'affichage (le verre est range avec le cosmetique : il s'achete a la piece)
 const TYPES = [
-  ["flacon", "Flacon", "Contenants"],
-  ["flacon_pet", "Flacon PET", "Contenants"],
-  ["flacon_verre", "Flacon en verre", "Contenants"],
-  ["pot", "Pot", "Contenants"],
-  ["pot_pet", "Pot PET", "Contenants"],
-  ["tube", "Tube vide", "Contenants"],
-  ["capsule", "Capsule", "Fermetures"],
-  ["pompe", "Pompe", "Fermetures"],
-  ["spray", "Spray", "Fermetures"],
-  ["pipette", "Pipette", "Fermetures"],
-  ["bille", "Bille roll-on", "Fermetures"],
-  ["sleeve", "Sleeve", "Habillage et emballage"],
-  ["etiquette", "Étiquette", "Habillage et emballage"],
-  ["flyer", "Flyer", "Habillage et emballage"],
-  ["etui", "Étui", "Habillage et emballage"],
-  ["dispenseur", "Dispenseur", "Habillage et emballage"],
-  ["carton", "Carton", "Habillage et emballage"],
-  ["autre", "Autre", "Autre"],
+  ["flacon", "Flacon", PLASTIQUE],
+  ["flacon_pet", "Flacon PET", PLASTIQUE],
+  ["pot", "Pot", PLASTIQUE],
+  ["pot_pet", "Pot PET", PLASTIQUE],
+  ["capsule", "Capsule", PLASTIQUE],
+  ["flacon_verre", "Flacon en verre", COSMETIQUE],
+  ["tube", "Tube vide", COSMETIQUE],
+  ["pompe", "Pompe", COSMETIQUE],
+  ["spray", "Spray", COSMETIQUE],
+  ["pipette", "Pipette", COSMETIQUE],
+  ["bille", "Bille roll-on", COSMETIQUE],
+  ["sleeve", "Sleeve", COSMETIQUE],
+  ["etiquette", "Étiquette", COSMETIQUE],
+  ["flyer", "Flyer", COSMETIQUE],
+  ["etui", "Étui", COSMETIQUE],
+  ["dispenseur", "Dispenseur", COSMETIQUE],
+  ["carton", "Carton", COSMETIQUE],
+  ["autre", "Autre", COSMETIQUE],
 ] as const;
 
 export type CleConditionnement = (typeof TYPES)[number][0];

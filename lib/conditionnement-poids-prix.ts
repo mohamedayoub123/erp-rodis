@@ -1,14 +1,23 @@
-// Poids ou prix d'UNE piece de chaque type d'article de conditionnement, saisi par l'utilisateur sur le rapport
-// "Eau / Base / MP par type" (comme les % eau / base). Fichier sans acces a la base : utilise par la page, l'action ET le tableau.
+// Poids et prix de chaque type d'article de conditionnement, saisis par l'utilisateur sur le rapport "Eau / Base / MP par type"
+// (comme les % eau / base). Fichier sans acces a la base : utilise par la page, l'action ET le tableau.
 
-export type Mesure = "poids" | "prix";
+// poids = grammes d'une piece ; prixKg = FCFA d'1 kg de matiere ; prix = FCFA d'une piece
+export type Mesure = "poids" | "prixKg" | "prix";
+export const MESURES: Mesure[] = ["poids", "prixKg", "prix"];
 
-// Les types ranges en "article de conditionnement plastique" dans l'ERP se comptent en poids (grammes par piece) ;
-// les autres (cosmetique et verre) en prix (FCFA par piece)
+export const UNITES: Record<Mesure, string> = { poids: "g", prixKg: "FCFA le kg", prix: "FCFA la piece" };
+
+// Les types ranges en "article de conditionnement plastique" dans l'ERP se comptent en poids puis au prix du kg de matiere ;
+// les autres (cosmetique et verre) au prix de la piece
 const TYPES_AU_POIDS = new Set(["flacon", "flacon_pet", "pot", "pot_pet", "capsule"]);
 
-export function mesureDuType(cle: string): Mesure {
-  return TYPES_AU_POIDS.has(cle) ? "poids" : "prix";
+export function estPlastique(cle: string): boolean {
+  return TYPES_AU_POIDS.has(cle);
+}
+
+// Les cases d'un type
+export function mesuresDuType(cle: string): Mesure[] {
+  return estPlastique(cle) ? ["poids", "prixKg"] : ["prix"];
 }
 
 // Valeurs enregistrees, par type
@@ -30,9 +39,9 @@ export function lireValeurUnitaire(saisie: string | number | null | undefined): 
 }
 
 export function poidsPrixDesReglages(donnees: Record<string, unknown>): PoidsPrix {
-  const resultat: PoidsPrix = { poids: {}, prix: {} };
+  const resultat: PoidsPrix = { poids: {}, prixKg: {}, prix: {} };
   const brut = donnees[CLE_POIDS_PRIX] as Partial<Record<Mesure, Record<string, unknown>>> | undefined;
-  for (const mesure of ["poids", "prix"] as const) {
+  for (const mesure of MESURES) {
     for (const [cle, valeur] of Object.entries(brut?.[mesure] ?? {})) {
       if (typeof valeur === "number" && Number.isFinite(valeur) && valeur >= 0) resultat[mesure][cle] = valeur;
     }

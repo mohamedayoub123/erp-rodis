@@ -13,7 +13,7 @@ import { SectionConditionnementUtilise } from "./conditionnement-utilise";
 // Rapport Eau / Base / MP par type : pour chaque type de produit (lait hydratant, lait clarifiant, serum, huile...), on saisit le % d'eau
 // et le % de base ; le reste est la MP. Le rapport applique ces pourcentages au vrac saisi dans la Fabrication sur la periode choisie.
 // En dessous : les articles de conditionnement utilises (cartons fabriques sur la periode x Recette Conditionnement), un total par type,
-// avec le poids (plastique) ou le prix (cosmetique, verre) d'une piece a saisir comme les pourcentages.
+// avec des cases a saisir comme les pourcentages : poids d'une piece et prix du kg de matiere (plastique), prix d'une piece (le reste).
 // Du 1er janvier au 31 aout 2026, le vrac et les cartons viennent du fichier Excel de suivi de production (en aout, il remplace l'ERP).
 
 type SearchParams = Promise<{ date_debut?: string; date_fin?: string }>;
@@ -61,12 +61,12 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
     canVoirPrixUser(currentUser),
     lireReglages().then(
       (r) => ({ poidsPrix: poidsPrixDesReglages(r.donnees), erreur: null as string | null }),
-      (e: Error) => ({ poidsPrix: { poids: {}, prix: {} } as PoidsPrix, erreur: e.message })
+      (e: Error) => ({ poidsPrix: { poids: {}, prixKg: {}, prix: {} } as PoidsPrix, erreur: e.message })
     ),
   ]);
 
   // Sans le droit "voir les prix", les prix enregistres ne sont pas envoyes au navigateur
-  const poidsPrix: PoidsPrix = voirPrix ? reglages.poidsPrix : { poids: reglages.poidsPrix.poids, prix: {} };
+  const poidsPrix: PoidsPrix = voirPrix ? reglages.poidsPrix : { poids: reglages.poidsPrix.poids, prixKg: {}, prix: {} };
   const toutDansExcel = dateDebut >= DEBUT_HISTORIQUE && dateFin <= FIN_HISTORIQUE;
 
   return (

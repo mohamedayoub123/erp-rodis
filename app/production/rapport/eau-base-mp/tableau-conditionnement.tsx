@@ -2,12 +2,14 @@
 
 import { useState, useTransition } from "react";
 import { ExportExcelButton } from "@/app/_components/export-excel-button";
-import { lireValeurUnitaire, mesureDuType, type PoidsPrix } from "@/lib/conditionnement-poids-prix";
+import { estPlastique, lireValeurUnitaire, mesuresDuType, type Mesure, type PoidsPrix } from "@/lib/conditionnement-poids-prix";
 import type { ConditionnementUtilise } from "@/lib/conditionnement-utilise";
 import { enregistrerPoidsPrixAction } from "./actions";
 
-// Tableau des articles de conditionnement utilises : quantite par type, puis le poids (plastique) ou le prix (le reste) d'une piece,
-// a remplir comme les pourcentages. Les totaux se recalculent pendant la frappe.
+// Articles de conditionnement utilises : un tableau pour le plastique et un pour le cosmetique, quantite par type et des cases a remplir
+// comme les pourcentages. Plastique : poids d'une piece et prix du kg de matiere (cout = poids total x prix du kg). Cosmetique :
+// prix d'une piece.
+// Les totaux se recalculent pendant la frappe.
 
 type Ligne = ConditionnementUtilise["lignes"][number];
 
@@ -18,9 +20,9 @@ function formater(valeur: number, decimales = 0): string {
 const texte = (valeur: number | undefined) => (valeur === undefined ? "" : String(valeur).replace(".", ","));
 const arrondi = (valeur: number) => Math.round(valeur * 10) / 10;
 
-const ENTETE = "px-4 py-3 font-semibold";
+const ENTETE = "px-4 py-3 text-right font-semibold";
 const CASE = "border-t border-slate-100 px-4 py-2";
-const CASE_GROUPE = "border-t border-slate-200 px-4 py-2 text-right text-xs font-semibold tabular-nums";
+const CASE_CHIFFRE = "border-t border-slate-100 px-4 py-2 text-right text-base tabular-nums";
 const CASE_TOTAL = "border-t border-slate-300 bg-slate-100 px-4 py-3 text-right text-base tabular-nums";
 
 export function TableauConditionnement({
@@ -45,38 +47,54 @@ export function TableauConditionnement({
   const [message, setMessage] = useState<{ ok: boolean; message: string } | null>(null);
   const [enCours, demarrer] = useTransition();
 
+  // Une case = un type et une mesure
+  const cleCase = (cle: string, mesure: Mesure) => `${cle}|${mesure}`;
+
   const calculees = lignes.map((ligne) => {
-    const mesure = mesureDuType(ligne.cle);
-    const saisie = modifications[ligne.cle] ?? texte(enregistres[mesure][ligne.cle]);
-    const valeur = lireValeurUnitaire(saisie);
-    const invalide = valeur !== null && Number.isNaN(valeur);
-    const connue = valeur !== null && !invalide;
+    const cases = Object.fromEntries(
+      mesuresDuType(ligne.cle).map((mesure) => {
+        const saisie = modifications[cleCase(ligne.cle, mesure)] ?? texte(enregistres[mesure][ligne.cle]);
+        const lue = lireValeurUnitaire(saisie);
+        const invalide = lue !== null && Number.isNaN(lue);
+        return [mesure, { saisie, invalide, valeur: invalide ? null : lue }];
+      })
+    ) as Partial<Record<Mesure, { saisie: string; invalide: boolean; valeur: number | null }>>;
+    const poids = cases.poids?.valeur ?? null;
+    const prixKg = voirPrix ? (cases.prixKg?.valeur ?? null) : null;
+    const prix = voirPrix ? (cases.prix?.valeur ?? null) : null;
+    // Poids en grammes par piece : total en kg
+    const kg = poids === null ? null : (ligne.quantite * poids) / 1000;
     return {
       ligne,
-      mesure,
-      saisie,
-      invalide,
-      valeur: connue ? valeur : null,
-      // Poids en grammes par piece : total en kg
-      kg: connue && mesure === "poids" ? (ligne.quantite * valeur) / 1000 : null,
-      montant: connue && mesure === "prix" && voirPrix ? ligne.quantite * valeur : null,
+      plastique: estPlastique(ligne.cle),
+      cases,
+      invalide: Object.values(cases).some((c) => c.invalide),
+      kg,
+      matiere: kg === null || prixKg === null ? null : kg * prixKg,
+      montant: prix === null ? null : ligne.quantite * prix,
     };
   });
 
-  const somme = (liste: typeof calculees) => ({
+  type Calculee = (typeof calculees)[number];
+  const additionner = (liste: Calculee[], champ: "kg" | "matiere" | "montant") =>
+    liste.some((c) => c[champ] !== null) ? liste.reduce((somme, c) => somme + (c[champ] ?? 0), 0) : null;
+  const somme = (liste: Calculee[]) => ({
     quantite: liste.reduce((t, c) => t + c.ligne.quantite, 0),
-    kg: liste.some((c) => c.kg !== null) ? liste.reduce((t, c) => t + (c.kg ?? 0), 0) : null,
-    montant: liste.some((c) => c.montant !== null) ? liste.reduce((t, c) => t + (c.montant ?? 0), 0) : null,
+    // Pieces absentes d'un total parce qu'une case est vide
+    sansKg: liste.filter((c) => c.kg === null).reduce((t, c) => t + c.ligne.quantite, 0),
+    sansMatiere: liste.filter((c) => c.matiere === null).reduce((t, c) => t + c.ligne.quantite, 0),
+    sansMontant: liste.filter((c) => c.montant === null).reduce((t, c) => t + c.ligne.quantite, 0),
+    kg: additionner(liste, "kg"),
+    matiere: additionner(liste, "matiere"),
+    montant: additionner(liste, "montant"),
   });
   const totaux = somme(calculees);
-  const groupes = [...new Set(lignes.map((l) => l.groupe))].map((groupe) => {
-    const liste = calculees.filter((c) => c.ligne.groupe === groupe);
-    return { groupe, liste, ...somme(liste) };
+  const totalPrix = totaux.matiere === null && totaux.montant === null ? null : (totaux.matiere ?? 0) + (totaux.montant ?? 0);
+  // Un tableau par titre (plastique, cosmetique)
+  const blocs = [...new Set(lignes.map((l) => l.groupe))].map((titre) => {
+    const liste = calculees.filter((c) => c.ligne.groupe === titre);
+    return { titre, liste, plastique: liste[0].plastique, ...somme(liste) };
   });
-  const sansValeur = (mesure: "poids" | "prix") =>
-    calculees.filter((c) => c.mesure === mesure && c.valeur === null).reduce((t, c) => t + c.ligne.quantite, 0);
-  const sansPoids = sansValeur("poids");
-  const sansPrix = sansValeur("prix");
 
   const colonnesExport = [
     { label: "Groupe", key: "groupe" },
@@ -86,20 +104,25 @@ export function TableauConditionnement({
     { label: "Poids total (kg)", key: "poidsTotal" },
     ...(voirPrix
       ? [
+          { label: "Prix d'1 kg de matiere (FCFA)", key: "prixKg" },
+          { label: "Prix de la matiere (FCFA)", key: "prixMatiere" },
           { label: "Prix d'une piece (FCFA)", key: "prixPiece" },
-          { label: "Prix total (FCFA)", key: "prixTotal" },
+          { label: "Prix des pieces (FCFA)", key: "prixTotal" },
         ]
       : []),
   ];
+  const entier = (valeur: number | null) => (valeur === null ? "" : Math.round(valeur));
   const exportRows = [
     ...calculees.map((c) => ({
       groupe: c.ligne.groupe,
       type: c.ligne.libelle,
       quantite: Math.round(c.ligne.quantite),
-      poidsPiece: c.mesure === "poids" ? (c.valeur ?? "") : "",
+      poidsPiece: c.cases.poids?.valeur ?? "",
       poidsTotal: c.kg === null ? "" : arrondi(c.kg),
-      prixPiece: c.mesure === "prix" && voirPrix ? (c.valeur ?? "") : "",
-      prixTotal: c.montant === null ? "" : Math.round(c.montant),
+      prixKg: voirPrix ? (c.cases.prixKg?.valeur ?? "") : "",
+      prixMatiere: entier(c.matiere),
+      prixPiece: voirPrix ? (c.cases.prix?.valeur ?? "") : "",
+      prixTotal: entier(c.montant),
     })),
     {
       groupe: "",
@@ -107,16 +130,24 @@ export function TableauConditionnement({
       quantite: Math.round(total),
       poidsPiece: "",
       poidsTotal: totaux.kg === null ? "" : arrondi(totaux.kg),
+      prixKg: "",
+      prixMatiere: entier(totaux.matiere),
       prixPiece: "",
-      prixTotal: totaux.montant === null ? "" : Math.round(totaux.montant),
+      prixTotal: entier(totaux.montant),
     },
   ];
 
   function enregistrer(evenement: React.FormEvent) {
     evenement.preventDefault();
-    const aEnvoyer = lignes.filter((l) => modifications[l.cle] !== undefined && modifications[l.cle] !== envoyees[l.cle]);
-    const envoi = aEnvoyer.map((l) => ({ cle: l.cle as string, libelle: l.libelle as string, valeur: modifications[l.cle] }));
-    const photo = Object.fromEntries(aEnvoyer.map((l) => [l.cle, modifications[l.cle]]));
+    const envoi = lignes.flatMap((l) =>
+      mesuresDuType(l.cle)
+        .filter((mesure) => {
+          const cle = cleCase(l.cle, mesure);
+          return modifications[cle] !== undefined && modifications[cle] !== envoyees[cle];
+        })
+        .map((mesure) => ({ cle: l.cle as string, libelle: l.libelle as string, mesure, valeur: modifications[cleCase(l.cle, mesure)] }))
+    );
+    const photo = Object.fromEntries(envoi.map((e) => [cleCase(e.cle, e.mesure), e.valeur]));
     demarrer(async () => {
       try {
         const resultat = await enregistrerPoidsPrixAction(envoi);
@@ -128,33 +159,44 @@ export function TableauConditionnement({
     });
   }
 
-  // Case a remplir d'une ligne (poids ou prix d'une piece)
-  const champ = (c: (typeof calculees)[number]) => (
-    <input
-      type="text"
-      inputMode="decimal"
-      aria-label={`${c.mesure === "poids" ? "Poids" : "Prix"} d'une piece - ${c.ligne.libelle}`}
-      value={c.saisie}
-      readOnly={!peutModifier}
-      onChange={(e) => {
-        const valeur = e.target.value;
-        setMessage(null);
-        setModifications((actuelles) => ({ ...actuelles, [c.ligne.cle]: valeur }));
-      }}
-      className={`w-24 rounded-xl border px-3 py-1.5 text-right text-sm text-slate-900 outline-none ${
-        c.invalide ? "border-red-400 bg-red-50" : "border-slate-200 focus:border-slate-500"
-      } ${peutModifier ? "" : "bg-slate-50"}`}
-    />
-  );
+  const noms: Record<Mesure, string> = { poids: "Poids d'une piece", prixKg: "Prix d'1 kg de matiere", prix: "Prix d'une piece" };
+  // Case a remplir d'une ligne
+  const champ = (c: Calculee, mesure: Mesure) => {
+    const etat = c.cases[mesure];
+    if (!etat) return <span className="text-slate-300">—</span>;
+    return (
+      <input
+        type="text"
+        inputMode="decimal"
+        aria-label={`${noms[mesure]} - ${c.ligne.libelle}`}
+        value={etat.saisie}
+        readOnly={!peutModifier}
+        onChange={(e) => {
+          const valeur = e.target.value;
+          setMessage(null);
+          setModifications((actuelles) => ({ ...actuelles, [cleCase(c.ligne.cle, mesure)]: valeur }));
+        }}
+        className={`w-24 rounded-xl border px-3 py-1.5 text-right text-sm text-slate-900 outline-none ${
+          etat.invalide ? "border-red-400 bg-red-50" : "border-slate-200 focus:border-slate-500"
+        } ${peutModifier ? "" : "bg-slate-50"}`}
+      />
+    );
+  };
+  const manque = (pieces: number) =>
+    pieces > 0 ? <p className="text-xs font-semibold text-orange-700">sans {formater(pieces)} pièces (case vide)</p> : null;
   const vide = <span className="text-slate-300">—</span>;
+  // Total d'une colonne, avec les pieces qui n'y sont pas
+  const totalColonne = (valeur: number | null, unite: string, sans: number, decimales = 0) => (
+    <td className={CASE_TOTAL}>
+      {valeur === null ? "—" : `${formater(valeur, decimales)} ${unite}`}
+      {valeur === null ? null : manque(sans)}
+    </td>
+  );
 
   return (
     <form onSubmit={enregistrer}>
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-3">
-        <p className="text-sm text-slate-600">
-          Total par type, en pièces. Remplis le poids d&apos;une pièce en grammes (plastique)
-          {voirPrix ? " et le prix d'une pièce en FCFA (cosmétique et verre)" : ""}.
-        </p>
+        <p className="text-sm text-slate-600">Total par type, en pièces. Les cases remplies servent pour toutes les périodes.</p>
         <div className="flex items-center gap-3">
           {message ? (
             <span role="status" className={`text-sm font-semibold ${message.ok ? "text-emerald-700" : "text-red-700"}`}>
@@ -170,80 +212,95 @@ export function TableauConditionnement({
         </div>
       </div>
 
-      <div className="overflow-x-auto">
-        <table className="min-w-full border-separate border-spacing-0 text-left text-sm">
-          <thead className="text-slate-950">
-            <tr>
-              <th className={`bg-slate-50 ${ENTETE}`}>Article de conditionnement</th>
-              <th className={`bg-slate-50 text-right ${ENTETE}`}>Quantité utilisée</th>
-              <th className={`bg-amber-50 text-right text-amber-900 ${ENTETE}`}>Poids d&apos;une pièce (g)</th>
-              <th className={`bg-amber-50 text-right text-amber-900 ${ENTETE}`}>Poids total (kg)</th>
-              {voirPrix ? (
-                <>
-                  <th className={`bg-emerald-50 text-right text-emerald-900 ${ENTETE}`}>Prix d&apos;une pièce (FCFA)</th>
-                  <th className={`bg-emerald-50 text-right text-emerald-900 ${ENTETE}`}>Prix total (FCFA)</th>
-                </>
-              ) : null}
-            </tr>
-          </thead>
-          {groupes.map((g) => (
-            <tbody key={g.groupe}>
-              <tr className="bg-sky-50 text-sky-900">
-                <td className="border-t border-slate-200 px-4 py-2 text-xs font-semibold uppercase tracking-[0.12em]">{g.groupe}</td>
-                <td className={CASE_GROUPE}>{formater(g.quantite)}</td>
-                <td className={CASE_GROUPE} />
-                <td className={CASE_GROUPE}>{g.kg === null ? "" : formater(g.kg, 1)}</td>
-                {voirPrix ? (
-                  <>
-                    <td className={CASE_GROUPE} />
-                    <td className={CASE_GROUPE}>{g.montant === null ? "" : formater(g.montant)}</td>
-                  </>
-                ) : null}
-              </tr>
-              {g.liste.map((c) => (
-                <tr key={c.ligne.cle}>
-                  <td className={`${CASE} font-semibold`}>
-                    {c.ligne.libelle}
-                    {c.invalide ? <p className="text-xs font-semibold text-red-700">nombre invalide</p> : null}
-                  </td>
-                  <td className={`${CASE} text-right text-base tabular-nums`}>{formater(c.ligne.quantite)}</td>
-                  <td className={`${CASE} text-right`}>{c.mesure === "poids" ? champ(c) : vide}</td>
-                  <td className={`${CASE} text-right text-base tabular-nums`}>{c.kg === null ? vide : formater(c.kg, 1)}</td>
-                  {voirPrix ? (
+      {blocs.map((bloc) => (
+        <div key={bloc.titre}>
+          <h3 className="border-t border-slate-200 bg-sky-100 px-5 py-3 text-sm font-black uppercase tracking-[0.1em] text-sky-900">
+            {bloc.titre}
+          </h3>
+          <div className="overflow-x-auto">
+            <table className="min-w-full border-separate border-spacing-0 text-left text-sm">
+              <thead className="text-slate-950">
+                <tr>
+                  <th className="bg-slate-50 px-4 py-3 font-semibold">Article</th>
+                  <th className={`bg-slate-50 ${ENTETE}`}>Quantité utilisée</th>
+                  {bloc.plastique ? (
                     <>
-                      <td className={`${CASE} text-right`}>{c.mesure === "prix" ? champ(c) : vide}</td>
-                      <td className={`${CASE} text-right text-base tabular-nums`}>{c.montant === null ? vide : formater(c.montant)}</td>
+                      <th className={`bg-amber-50 text-amber-900 ${ENTETE}`}>Poids d&apos;une pièce (g)</th>
+                      <th className={`bg-amber-50 text-amber-900 ${ENTETE}`}>Poids total (kg)</th>
+                      {voirPrix ? (
+                        <>
+                          <th className={`bg-emerald-50 text-emerald-900 ${ENTETE}`}>Prix d&apos;1 kg de matière (FCFA)</th>
+                          <th className={`bg-emerald-50 text-emerald-900 ${ENTETE}`}>Prix de la matière (FCFA)</th>
+                        </>
+                      ) : null}
+                    </>
+                  ) : voirPrix ? (
+                    <>
+                      <th className={`bg-emerald-50 text-emerald-900 ${ENTETE}`}>Prix d&apos;une pièce (FCFA)</th>
+                      <th className={`bg-emerald-50 text-emerald-900 ${ENTETE}`}>Prix total (FCFA)</th>
                     </>
                   ) : null}
                 </tr>
-              ))}
-            </tbody>
-          ))}
-          <tfoot className="font-bold text-slate-950">
-            <tr>
-              <td className="border-t border-slate-300 bg-slate-100 px-4 py-3">TOTAL</td>
-              <td className={CASE_TOTAL}>{formater(total)}</td>
-              <td className={CASE_TOTAL} />
-              <td className={CASE_TOTAL}>
-                {totaux.kg === null ? "—" : `${formater(totaux.kg, 1)} kg`}
-                {totaux.kg !== null && sansPoids > 0 ? (
-                  <p className="text-xs font-semibold text-orange-700">sans {formater(sansPoids)} pièces (case vide)</p>
-                ) : null}
-              </td>
-              {voirPrix ? (
-                <>
-                  <td className={CASE_TOTAL} />
-                  <td className={CASE_TOTAL}>
-                    {totaux.montant === null ? "—" : `${formater(totaux.montant)} FCFA`}
-                    {totaux.montant !== null && sansPrix > 0 ? (
-                      <p className="text-xs font-semibold text-orange-700">sans {formater(sansPrix)} pièces (case vide)</p>
+              </thead>
+              <tbody>
+                {bloc.liste.map((c) => (
+                  <tr key={c.ligne.cle}>
+                    <td className={`${CASE} font-semibold`}>
+                      {c.ligne.libelle}
+                      {c.invalide ? <p className="text-xs font-semibold text-red-700">nombre invalide</p> : null}
+                    </td>
+                    <td className={CASE_CHIFFRE}>{formater(c.ligne.quantite)}</td>
+                    {bloc.plastique ? (
+                      <>
+                        <td className={`${CASE} text-right`}>{champ(c, "poids")}</td>
+                        <td className={CASE_CHIFFRE}>{c.kg === null ? vide : formater(c.kg, 1)}</td>
+                        {voirPrix ? (
+                          <>
+                            <td className={`${CASE} text-right`}>{champ(c, "prixKg")}</td>
+                            <td className={CASE_CHIFFRE}>{c.matiere === null ? vide : formater(c.matiere)}</td>
+                          </>
+                        ) : null}
+                      </>
+                    ) : voirPrix ? (
+                      <>
+                        <td className={`${CASE} text-right`}>{champ(c, "prix")}</td>
+                        <td className={CASE_CHIFFRE}>{c.montant === null ? vide : formater(c.montant)}</td>
+                      </>
                     ) : null}
-                  </td>
-                </>
-              ) : null}
-            </tr>
-          </tfoot>
-        </table>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot className="font-bold text-slate-950">
+                <tr>
+                  <td className="border-t border-slate-300 bg-slate-100 px-4 py-3">TOTAL</td>
+                  <td className={CASE_TOTAL}>{formater(bloc.quantite)}</td>
+                  {bloc.plastique ? (
+                    <>
+                      <td className={CASE_TOTAL} />
+                      {totalColonne(bloc.kg, "kg", bloc.sansKg, 1)}
+                      {voirPrix ? (
+                        <>
+                          <td className={CASE_TOTAL} />
+                          {totalColonne(bloc.matiere, "FCFA", bloc.sansMatiere)}
+                        </>
+                      ) : null}
+                    </>
+                  ) : voirPrix ? (
+                    <>
+                      <td className={CASE_TOTAL} />
+                      {totalColonne(bloc.montant, "FCFA", bloc.sansMontant)}
+                    </>
+                  ) : null}
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+      ))}
+
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-300 bg-slate-950 px-5 py-4 text-white">
+        <span className="font-black">TOTAL DU CONDITIONNEMENT : {formater(total)} pièces</span>
+        {voirPrix && totalPrix !== null ? <span className="text-lg font-black">{formater(totalPrix)} FCFA</span> : null}
       </div>
     </form>
   );

@@ -6,7 +6,7 @@ import { canVoirPrixUser, canWritePageUser, getCurrentStockUser } from "@/lib/st
 import { logAudit } from "@/lib/audit-log";
 import { erreurPourcentages, lirePourcentage, type Pourcentages } from "@/lib/composition-vrac";
 import { CLE_COMPOSITION, TABLE_REGLAGES, lireReglages, pourcentagesDesReglages } from "@/lib/composition-vrac-donnees";
-import { CLE_POIDS_PRIX, lireValeurUnitaire, mesureDuType, poidsPrixDesReglages, type Mesure } from "@/lib/conditionnement-poids-prix";
+import { CLE_POIDS_PRIX, UNITES, lireValeurUnitaire, mesuresDuType, poidsPrixDesReglages, type Mesure } from "@/lib/conditionnement-poids-prix";
 import { CLES_CONDITIONNEMENT } from "@/lib/conditionnement-utilise";
 
 // Enregistre les % eau / % base des types envoyes. Les types non envoyes (et les autres reglages de la table) ne changent pas.
@@ -69,10 +69,10 @@ export async function enregistrerPourcentagesVracAction(
   return { ok: true, message: `Enregistre (${changements.length} type${changements.length > 1 ? "s" : ""}).` };
 }
 
-// Enregistre le poids (plastique) ou le prix (cosmetique, verre) d'une piece des types envoyes ; une case videe efface la valeur.
-// Les autres types (et les autres reglages de la table) ne changent pas.
+// Enregistre les cases envoyees (poids d'une piece et prix du kg de matiere pour le plastique, prix d'une piece pour le reste) ;
+// une case videe efface la valeur. Les autres cases (et les autres reglages de la table) ne changent pas.
 export async function enregistrerPoidsPrixAction(
-  saisies: { cle: string; libelle: string; valeur: string }[]
+  saisies: { cle: string; libelle: string; mesure: Mesure; valeur: string }[]
 ): Promise<{ ok: true; message: string } | { ok: false; message: string }> {
   const currentUser = await getCurrentStockUser();
   if (!(await canWritePageUser(currentUser, "productionRapportCompositionVrac"))) {
@@ -85,8 +85,9 @@ export async function enregistrerPoidsPrixAction(
     const cle = String(saisie?.cle ?? "");
     if (!CLES_CONDITIONNEMENT.includes(cle)) return { ok: false, message: "Type d'article invalide." };
     const libelle = String(saisie?.libelle ?? cle).slice(0, 60);
-    const mesure = mesureDuType(cle);
-    if (mesure === "prix" && !voirPrix) return { ok: false, message: "Cet utilisateur ne peut pas modifier les prix. Rien n'est enregistre." };
+    const mesure = mesuresDuType(cle).find((m) => m === saisie.mesure);
+    if (!mesure) return { ok: false, message: "Case invalide." };
+    if (mesure !== "poids" && !voirPrix) return { ok: false, message: "Cet utilisateur ne peut pas modifier les prix. Rien n'est enregistre." };
     const valeur = lireValeurUnitaire(saisie.valeur);
     if (valeur !== null && Number.isNaN(valeur)) return { ok: false, message: `${libelle} : nombre invalide. Rien n'est enregistre.` };
     nouvelles.push({ cle, libelle, mesure, valeur });
@@ -100,13 +101,13 @@ export async function enregistrerPoidsPrixAction(
   }
 
   const avant = poidsPrixDesReglages(reglages.donnees);
-  const apres = { poids: { ...avant.poids }, prix: { ...avant.prix } };
+  const apres = { poids: { ...avant.poids }, prixKg: { ...avant.prixKg }, prix: { ...avant.prix } };
   const changements: string[] = [];
   for (const { cle, libelle, mesure, valeur } of nouvelles) {
     if ((avant[mesure][cle] ?? null) === valeur) continue;
     if (valeur === null) delete apres[mesure][cle];
     else apres[mesure][cle] = valeur;
-    changements.push(`${libelle} : ${mesure} ${valeur ?? "-"} ${mesure === "poids" ? "g" : "FCFA"}`);
+    changements.push(`${libelle} : ${valeur ?? "-"} ${UNITES[mesure]}`);
   }
   if (changements.length === 0) return { ok: true, message: "Aucun changement." };
 
@@ -127,5 +128,5 @@ export async function enregistrerPoidsPrixAction(
   });
 
   revalidatePath("/production/rapport/eau-base-mp");
-  return { ok: true, message: `Enregistre (${changements.length} type${changements.length > 1 ? "s" : ""}).` };
+  return { ok: true, message: `Enregistre (${changements.length} case${changements.length > 1 ? "s" : ""}).` };
 }
