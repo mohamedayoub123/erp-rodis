@@ -89,7 +89,7 @@ export default async function PlanificationPage({
               <p className="text-sm font-semibold uppercase tracking-[0.16em] text-sky-700">ERP Rodis</p>
               <h1 className="mt-2 text-3xl font-black tracking-tight text-slate-900">Planification automatique</h1>
               <p className="mt-2 max-w-3xl text-sm text-slate-600">
-                D&apos;abord les manques des commandes (la plus ancienne en premier), sur toutes les chaines libres ; le stock passe
+                D&apos;abord les manques des commandes (la plus ancienne en premier, sans les commandes Stand), sur toutes les chaines libres ; le stock passe
                 ensuite : un produit dont le reste apres toutes les livraisons arrive au Min remonte au Max. Vrac par 50 kg. Journees
                 de 8 h par chaine, du lundi au vendredi. Un produit sans ses articles de conditionnement n&apos;est pas programme.
               </p>

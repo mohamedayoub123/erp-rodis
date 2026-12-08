@@ -4,8 +4,14 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { creerProgrammesAction, type JourCree } from "./actions";
 import type { LignePlanifiee } from "@/lib/planification-calcul";
+import { depuisCartons, depuisVrac, lireQuantite, type QuantitesChoisies } from "@/lib/planification-quantites";
 
 const format = (valeur: number) => valeur.toLocaleString("fr-FR", { maximumFractionDigits: 0 });
+const MINUTES_JOURNEE = 8 * 60;
+
+type Champ = "cartons" | "vrac";
+// La derniere case ecrite commande ; l'autre suit. enCours : on est encore en train d'ecrire.
+type Saisie = { champ: Champ; texte: string; enCours: boolean };
 
 export function nomDuJour(date: string): string {
   return new Date(`${date}T12:00:00Z`).toLocaleDateString("fr-FR", {
@@ -17,7 +23,8 @@ export function nomDuJour(date: string): string {
   });
 }
 
-// La proposition, journee par journee : on decoche ce qu'on ne veut pas, puis "Creer le PL" (jamais cree tout seul).
+// La proposition, journee par journee : on change les Cartons ou le Vrac, on decoche ce qu'on ne veut pas, puis
+// "Creer le PL" (jamais cree tout seul).
 export function Proposition({
   lignes,
   fabrications,
@@ -28,6 +35,7 @@ export function Proposition({
   peutCreer: boolean;
 }) {
   const [decochees, setDecochees] = useState<Set<string>>(new Set());
+  const [saisies, setSaisies] = useState<Record<string, Saisie>>({});
   const [crees, setCrees] = useState<Record<string, JourCree>>({});
   const [message, setMessage] = useState<{ ok: boolean; texte: string } | null>(null);
   const [enCours, demarrer] = useTransition();
@@ -35,6 +43,82 @@ export function Proposition({
   const dates = [...new Set(lignes.map((ligne) => ligne.date))];
   const choisies = (date: string) => lignes.filter((ligne) => ligne.date === date && !decochees.has(ligne.cle));
   const restantes = dates.filter((date) => !crees[date]?.ok && choisies(date).length > 0);
+  // Une preparation = un vrac : toutes ses contenances partagent le Min
+  const lignesDuVrac = (ligne: LignePlanifiee) => lignes.filter((l) => l.cleVrac === ligne.cleVrac);
+
+  // Les quantites qui partiront dans le PL : celles ecrites, sinon celles proposees
+  function quantites(ligne: LignePlanifiee): QuantitesChoisies {
+    const saisie = saisies[ligne.cle];
+    const valeur = saisie ? lireQuantite(saisie.texte) : 0;
+    if (!saisie || !(valeur > 0)) return { cartons: ligne.cartons, vrac: ligne.vrac, note: ligne.note };
+    return saisie.champ === "cartons"
+      ? depuisCartons(valeur, ligne, lignesDuVrac(ligne).length === 1)
+      : depuisVrac(valeur, ligne);
+  }
+
+  function ecrire(cle: string, champ: Champ, texte: string) {
+    setSaisies((courant) => ({ ...courant, [cle]: { champ, texte, enCours: true } }));
+  }
+
+  // En quittant la case : la valeur est arrondie ; une case vide revient a la proposition
+  function quitter(cle: string) {
+    setSaisies((courant) => {
+      const saisie = courant[cle];
+      if (!saisie?.enCours) return courant;
+      const suivant = { ...courant };
+      if (lireQuantite(saisie.texte) > 0) suivant[cle] = { ...saisie, enCours: false };
+      else delete suivant[cle];
+      return suivant;
+    });
+  }
+
+  function remettre(cle: string) {
+    setSaisies((courant) => {
+      const suivant = { ...courant };
+      delete suivant[cle];
+      return suivant;
+    });
+  }
+
+  // Ce qui merite un coup d'oeil sur une ligne changee a la main
+  function alertes(ligne: LignePlanifiee): string[] {
+    const messages: string[] = [];
+    const parCarton = (l: LignePlanifiee) => l.minutes / l.cartons;
+    const minutes = choisies(ligne.date)
+      .filter((l) => l.machineId === ligne.machineId)
+      .reduce((somme, l) => somme + quantites(l).cartons * parCarton(l), ligne.minutesDejaPrises);
+    if (minutes > MINUTES_JOURNEE + 1) {
+      messages.push(`Chaine chargee a ${(minutes / 60).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} h ce jour (plus de 8 h)`);
+    }
+    const preparation = lignesDuVrac(ligne)
+      .filter((l) => !decochees.has(l.cle))
+      .reduce((somme, l) => somme + quantites(l).vrac, 0);
+    if (ligne.vracMin && preparation < ligne.vracMin) {
+      messages.push(`Ce vrac fait ${format(preparation)} kg en tout : sous le Min d'une preparation (${format(ligne.vracMin)} kg)`);
+    }
+    return messages;
+  }
+
+  function caseQuantite(ligne: LignePlanifiee, champ: Champ, valeur: number, bloquee: boolean) {
+    const saisie = saisies[ligne.cle];
+    return (
+      <input
+        type="text"
+        inputMode={champ === "cartons" ? "numeric" : "decimal"}
+        value={saisie?.enCours && saisie.champ === champ ? saisie.texte : String(valeur)}
+        disabled={bloquee}
+        onChange={(event) => ecrire(ligne.cle, champ, event.target.value)}
+        onBlur={() => quitter(ligne.cle)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") event.currentTarget.blur();
+        }}
+        aria-label={`${champ === "cartons" ? "Cartons" : "Vrac (kg)"} de ${ligne.nom} sur ${ligne.chaine}`}
+        className={`w-[4.25rem] rounded-lg border px-2 py-1 text-sm font-bold text-slate-900 outline-none disabled:border-transparent disabled:bg-transparent ${
+          saisie ? "border-amber-400 bg-amber-50" : "border-slate-200"
+        }`}
+      />
+    );
+  }
 
   function creer(aCreer: string[]) {
     const question =
@@ -51,11 +135,9 @@ export function Proposition({
             lignes: choisies(date).map((l) => ({
               machineId: l.machineId,
               articleId: l.articleId,
-              cartons: l.cartons,
-              vrac: l.vrac,
+              ...quantites(l),
               fabricationId: l.fabricationId,
               plateforme: l.plateforme,
-              note: l.note,
             })),
           }))
         );
@@ -87,7 +169,9 @@ export function Proposition({
           >
             {enCours ? "Creation..." : `Creer les ${restantes.length} PL`}
           </button>
-          <span className="text-xs text-slate-500">Les PL sont enregistres sans Dispatch : le Dispatch reste a toi.</span>
+          <span className="text-xs text-slate-500">
+            Tu peux changer les Cartons ou le Vrac avant. Les PL sont enregistres sans Dispatch : le Dispatch reste a toi.
+          </span>
           {message ? <span className={`text-sm font-semibold ${message.ok ? "text-emerald-700" : "text-red-700"}`}>{message.texte}</span> : null}
         </div>
       ) : null}
@@ -100,7 +184,7 @@ export function Proposition({
             <summary className="cursor-pointer px-5 py-4 text-sm font-bold capitalize text-slate-900">
               {nomDuJour(date)}
               <span className="ml-2 font-normal normal-case text-slate-500">
-                {duJour.length} ligne{duJour.length > 1 ? "s" : ""}, {format(duJour.reduce((s, l) => s + l.cartons, 0))} cartons
+                {duJour.length} ligne{duJour.length > 1 ? "s" : ""}, {format(duJour.reduce((s, l) => s + quantites(l).cartons, 0))} cartons
               </span>
               {cree?.ok ? <span className="ml-2 font-semibold normal-case text-emerald-700">{cree.code} cree</span> : null}
             </summary>
@@ -109,20 +193,24 @@ export function Proposition({
                 <table className="min-w-full text-left text-sm">
                   <thead className="bg-slate-50 text-slate-500">
                     <tr>
-                      <th className="px-3 py-3 font-semibold"></th>
-                      <th className="px-3 py-3 font-semibold">Chaine</th>
-                      <th className="px-3 py-3 font-semibold">Produit</th>
-                      <th className="px-3 py-3 font-semibold">Cartons</th>
-                      <th className="px-3 py-3 font-semibold">Possible en 8 h</th>
-                      <th className="px-3 py-3 font-semibold">Vrac (kg)</th>
-                      <th className="px-3 py-3 font-semibold">Fabrication</th>
-                      <th className="px-3 py-3 font-semibold">Pour</th>
+                      <th className="px-2 py-3 font-semibold"></th>
+                      <th className="px-2 py-3 font-semibold">Chaine</th>
+                      <th className="px-2 py-3 font-semibold">Produit</th>
+                      <th className="px-2 py-3 font-semibold">Cartons</th>
+                      <th className="px-2 py-3 font-semibold">Possible en 8 h</th>
+                      <th className="px-2 py-3 font-semibold">Vrac (kg)</th>
+                      <th className="px-2 py-3 font-semibold">Fabrication</th>
+                      <th className="px-2 py-3 font-semibold">Pour</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {duJour.map((ligne) => (
+                    {duJour.map((ligne) => {
+                      const choix = quantites(ligne);
+                      const modifiee = Boolean(saisies[ligne.cle]);
+                      const bloquee = !peutCreer || Boolean(cree?.ok);
+                      return (
                       <tr key={ligne.cle} className={`border-t border-slate-100 ${decochees.has(ligne.cle) ? "opacity-40" : ""}`}>
-                        <td className="px-3 py-2">
+                        <td className="px-2 py-2">
                           <input
                             type="checkbox"
                             checked={!decochees.has(ligne.cle)}
@@ -132,10 +220,10 @@ export function Proposition({
                             className="h-4 w-4"
                           />
                         </td>
-                        <td className="whitespace-nowrap px-3 py-2 text-slate-700">
+                        <td className="whitespace-nowrap px-2 py-2 text-slate-700">
                           {ligne.zone} - {ligne.chaine}
                         </td>
-                        <td className="min-w-[15rem] px-3 py-2 font-semibold text-slate-900">
+                        <td className="min-w-[13rem] px-2 py-2 font-semibold text-slate-900">
                           {ligne.nom}
                           {ligne.motif === "stock" ? (
                             <p className="text-xs font-normal text-slate-500">
@@ -146,15 +234,27 @@ export function Proposition({
                               cartons (Min {format(ligne.stockMin)}, Max {format(ligne.stockMax)})
                             </p>
                           ) : null}
-                          {ligne.note ? <p className="text-xs font-semibold text-amber-700">{ligne.note}</p> : null}
+                          {choix.note ? <p className="text-xs font-semibold text-amber-700">{choix.note}</p> : null}
+                          {modifiee && !bloquee ? (
+                            <>
+                              {alertes(ligne).map((message) => (
+                                <p key={message} className="text-xs font-semibold text-red-600">
+                                  {message}
+                                </p>
+                              ))}
+                              <button type="button" onClick={() => remettre(ligne.cle)} className="block text-left text-xs font-semibold text-sky-700 underline">
+                                Remettre la proposition ({format(ligne.cartons)} cartons, {format(ligne.vrac)} kg)
+                              </button>
+                            </>
+                          ) : null}
                         </td>
-                        <td className="px-3 py-2 font-bold text-slate-900">{format(ligne.cartons)}</td>
-                        <td className="px-3 py-2 text-slate-500">{format(ligne.cartonsPossibles)}</td>
-                        <td className="px-3 py-2 text-slate-700">{format(ligne.vrac)}</td>
-                        <td className="whitespace-nowrap px-3 py-2 text-slate-600">
+                        <td className="px-2 py-2">{caseQuantite(ligne, "cartons", choix.cartons, bloquee)}</td>
+                        <td className="px-2 py-2 text-slate-500">{format(ligne.cartonsPossibles)}</td>
+                        <td className="px-2 py-2">{caseQuantite(ligne, "vrac", choix.vrac, bloquee)}</td>
+                        <td className="whitespace-nowrap px-2 py-2 text-slate-600">
                           {ligne.fabricationId ? `${fabrications[ligne.fabricationId] ?? "-"} (${ligne.plateforme})` : "-"}
                         </td>
-                        <td className="px-3 py-2">
+                        <td className="px-2 py-2">
                           <span
                             className={`rounded-full px-2 py-1 text-xs font-semibold ${
                               ligne.motif === "commande" ? "bg-red-50 text-red-700" : "bg-sky-50 text-sky-700"
@@ -164,7 +264,8 @@ export function Proposition({
                           </span>
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

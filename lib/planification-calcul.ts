@@ -3,9 +3,9 @@
 // Le Min / Max de stock se regarde sur ce qui reste une fois TOUTES les commandes livrees (stockApresCommandes).
 // Une commande prend toutes les chaines libres qui savent la faire, pour finir au plus vite : le stock ne passe que sur
 // le temps qui reste. Les articles de conditionnement d'une commande en attente sont gardes pour elle.
-// Les formats d'un meme vrac se partagent une preparation ; le vrac est par 50 kg (lib/vrac-par-50.ts) et respecte le
-// Min / Max (kg). Un produit sans stock vise (Max = 0) garde le besoin en cartons : le reste du vrac est a recuperer.
-// S'il manque un article de conditionnement, le produit n'est pas planifie.
+// UNE preparation par vrac : le Min (kg) se partage entre toutes les contenances de ce vrac, sur les memes journees.
+// Le vrac est par 50 kg (lib/vrac-par-50.ts). Un produit sans stock vise (Max = 0) garde le besoin en cartons : le reste
+// du vrac est a recuperer. S'il manque un article de conditionnement, le produit n'est pas planifie.
 
 import { HEURES_PAR_JOUR, type LimitesKg } from "@/lib/machine-capacite";
 import { MARQUE_RECUPERATION } from "@/lib/marque-recuperation";
@@ -22,7 +22,7 @@ export type ProduitAPlanifier = {
   articleId: number;
   nom: string;
   type: string;
-  cleVrac: string;
+  cleVrac: string; // les contenances d'un meme vrac ont la meme
   contenance: number | null;
   piecesParCarton: number | null;
   stockMin: number;
@@ -61,6 +61,12 @@ export type LignePlanifiee = {
   resteApresLivraison: number; // stock + programmes en cours - toutes les commandes (negatif = il manque)
   stockMin: number;
   stockMax: number;
+  // Pour changer les quantites a l'ecran (lib/planification-quantites.ts)
+  cleVrac: string;
+  kgCarton: number;
+  vracMin: number | null;
+  vracMax: number | null;
+  minutesDejaPrises: number; // chaine deja occupee ce jour par les programmes enregistres
 };
 
 export type RaisonNonPlanifie = "composants" | "chaine" | "fiche" | "recette" | "delai";
@@ -75,7 +81,7 @@ export type NonPlanifie = {
 };
 
 export type EntreesPlanification = {
-  produits: ProduitAPlanifier[];
+  produits: ProduitAPlanifier[]; // a produire, et les autres contenances de leurs vracs
   chaines: ChaineConditionnement[];
   stockComposants: Map<number, number>; // disponible
   nomsComposants: Map<number, string>;
@@ -98,7 +104,19 @@ export function stockApresCommandes(produit: ProduitAPlanifier): number {
 }
 
 type Candidat = { produit: ProduitAPlanifier; besoin: number };
-type Quantite = { produit: ProduitAPlanifier; besoin: number; cartons: number; vrac: number; note: string | null; recuperation: boolean };
+type Quantite = {
+  produit: ProduitAPlanifier;
+  motif: Motif;
+  besoin: number; // 0 : contenance ajoutee pour partager le Min d'une preparation
+  cartons: number;
+  vrac: number;
+  note: string | null;
+  recuperation: boolean;
+};
+// La cuve et les limites d'une preparation de vrac : celles de sa plus grosse contenance
+type Cuve = { fabricationId: number | null; plateforme: string; min: number | null; max: number | null };
+type Part = { date: string; machineId: number; capacite: number; vrac: number; cartons: number; minutes: number };
+type Essai = { parts: Part[]; resteVrac: number; resteCartons: number; fin: number; premiere: number };
 
 const kgDuCarton = (produit: ProduitAPlanifier) => (produit.contenance ?? 0) * (produit.piecesParCarton ?? 0);
 
@@ -112,13 +130,19 @@ function arrondirPar50(quantites: Quantite[], bornes: { plancher: number; plafon
 }
 
 export function calculerPlanification(entrees: EntreesPlanification): { lignes: LignePlanifiee[]; nonPlanifies: NonPlanifie[] } {
-  const disponible = new Map(entrees.stockComposants);
+  let disponible = new Map(entrees.stockComposants);
   const charge = new Map(entrees.minutesPrises);
   const chaineParId = new Map(entrees.chaines.map((chaine) => [chaine.id, chaine]));
   const lignes: LignePlanifiee[] = [];
   const nonPlanifies: NonPlanifie[] = [];
   const dejaPlanifie = new Map<number, number>();
   const bloques = new Set<number>();
+  // Ce qui est deja prevu pour chaque vrac : ses journees et sa cuve
+  const preparationDuVrac = new Map<string, { dates: Set<string>; cuve: Cuve }>();
+  const contenancesDuVrac = new Map<string, ProduitAPlanifier[]>();
+  for (const produit of entrees.produits) {
+    contenancesDuVrac.set(produit.cleVrac, [...(contenancesDuVrac.get(produit.cleVrac) ?? []), produit]);
+  }
 
   // Cartons faisables avec les articles de conditionnement encore disponibles
   const cartonsPossiblesComposants = (produit: ProduitAPlanifier) =>
@@ -131,6 +155,7 @@ export function calculerPlanification(entrees: EntreesPlanification): { lignes: 
       disponible.set(composant.mpId, (disponible.get(composant.mpId) ?? 0) - composant.parCarton * cartons);
     }
   };
+  const prevu = (produit: ProduitAPlanifier) => dejaPlanifie.get(produit.articleId) ?? 0;
 
   function probleme({ produit, besoin }: Candidat): { raison: RaisonNonPlanifie; details: string[] } | null {
     if (!produit.contenance || produit.contenance <= 0 || !produit.piecesParCarton || produit.piecesParCarton <= 0) {
@@ -164,29 +189,71 @@ export function calculerPlanification(entrees: EntreesPlanification): { lignes: 
     return null;
   }
 
-  // Une preparation de vrac pour tous les formats du groupe : cartons et kg de chacun
-  function preparer(groupe: Candidat[], motif: Motif): Quantite[] {
+  // Les contenances de ce vrac qui peuvent encore monter vers leur Max : la plus proche de son Min en premier
+  function contenancesAvecPlace(cleVrac: string, dansLeGroupe: Map<number, number>) {
+    return (contenancesDuVrac.get(cleVrac) ?? [])
+      .filter((produit) => produit.stockMax > 0 && !bloques.has(produit.articleId))
+      .filter((produit) => probleme({ produit, besoin: 1 }) === null)
+      .map((produit) => {
+        const sousLeMax = produit.stockMax - stockApresCommandes(produit) - prevu(produit) - (dansLeGroupe.get(produit.articleId) ?? 0);
+        return { produit, place: Math.max(0, Math.min(entierInf(sousLeMax), cartonsPossiblesComposants(produit))) };
+      })
+      .filter((contenance) => contenance.place > 0)
+      .sort(
+        (a, b) =>
+          stockApresCommandes(a.produit) - a.produit.stockMin - (stockApresCommandes(b.produit) - b.produit.stockMin) ||
+          a.produit.articleId - b.produit.articleId
+      );
+  }
+
+  function cuveDe(groupe: Candidat[]): { cuve: Cuve; reference: ProduitAPlanifier } {
+    const kg = (c: Candidat) => c.besoin * kgDuCarton(c.produit);
+    const { produit } = groupe.reduce((a, b) => (kg(b) > kg(a) ? b : a));
+    const { min, max } = produit.limites;
+    return { reference: produit, cuve: { fabricationId: produit.fabricationId, plateforme: produit.plateforme, min, max } };
+  }
+
+  // Une preparation de vrac pour toutes les contenances du groupe : cartons et kg de chacune. Reserve les articles.
+  function preparer(groupe: Candidat[], motif: Motif, cuve: Cuve, reference: ProduitAPlanifier): Quantite[] {
     const total = groupe.reduce((somme, c) => somme + c.besoin * kgDuCarton(c.produit), 0);
-    const { min, max } = groupe[0].produit.limites;
+    const { min, max } = cuve;
     const bornes = bornesPar50(total, { min, max });
     const preparations = bornes ? bornes.preparations : max && max > 0 ? Math.max(1, entierSup(total / max)) : 1;
     const supplement = min && min > 0 ? Math.max(0, preparations * min - total) : 0;
 
-    const quantites: Quantite[] = groupe.map(({ produit, besoin }) => ({
+    const nouvelle = (produit: ProduitAPlanifier, sonMotif: Motif, besoin: number): Quantite => ({
       produit,
+      motif: sonMotif,
       besoin,
       cartons: besoin,
       vrac: besoin * kgDuCarton(produit),
       note: null,
       recuperation: false,
-    }));
+    });
+    const quantites = groupe.map(({ produit, besoin }) => nouvelle(produit, motif, besoin));
 
-    // Le supplement du Min va aux produits avec un stock vise (Max) ; sinon au plus gros, qui le laisse a recuperer
-    if (supplement > EPS) {
+    // Le Min n'est pas atteint : le reste va aux contenances de ce vrac qui sont sous leur Max ; s'il n'y a plus de
+    // place, aux produits avec un stock vise ; sinon au plus gros, qui le laisse en vrac a recuperer
+    let reste = supplement;
+    if (reste > EPS) {
+      const dansLeGroupe = new Map(groupe.map((c) => [c.produit.articleId, c.besoin]));
+      for (const { produit, place } of contenancesAvecPlace(reference.cleVrac, dansLeGroupe)) {
+        if (reste <= EPS) break;
+        const donne = Math.min(reste, place * kgDuCarton(produit));
+        let q = quantites.find((candidate) => candidate.produit.articleId === produit.articleId);
+        if (!q) {
+          q = nouvelle(produit, "stock", 0);
+          quantites.push(q);
+        }
+        q.vrac += donne;
+        reste -= donne;
+      }
+    }
+    if (reste > EPS) {
       const stockes = quantites.filter((q) => q.produit.stockMax > 0);
       const preneurs = stockes.length > 0 ? stockes : [quantites.reduce((a, b) => (b.vrac > a.vrac ? b : a))];
       const poids = preneurs.reduce((somme, q) => somme + q.vrac, 0);
-      for (const q of preneurs) q.vrac += (supplement * q.besoin * kgDuCarton(q.produit)) / poids;
+      for (const q of preneurs) q.vrac += (reste * q.vrac) / poids;
     }
     if (bornes) arrondirPar50(quantites, bornes);
 
@@ -200,34 +267,42 @@ export function calculerPlanification(entrees: EntreesPlanification): { lignes: 
       reserver(q.produit, ecart); // negatif : rend les articles des cartons qu'on ne fait pas
       q.recuperation = remplis > q.cartons;
 
-      const besoinTexte = `${motif === "commande" ? "Manque commandes" : "Besoin stock"} ${nombre(q.besoin)} cartons`;
+      const besoinTexte = `${q.motif === "commande" ? "Manque commandes" : "Besoin stock"} ${nombre(q.besoin)} cartons`;
       if (q.recuperation) {
         // La ligne garde ses cartons au Dispatch (lib/marque-recuperation.ts)
         q.note = `Besoin ${nombre(q.cartons)} cartons : ${MARQUE_RECUPERATION} (${nombre(q.vrac - q.cartons * parCarton)} kg)`;
+      } else if (q.besoin === 0) {
+        q.note = `Meme vrac que ${reference.nom} : partage le Min de ${nombre(min ?? 0)} kg`;
       } else if (q.cartons > q.besoin) {
-        const stockFinal = stockApresCommandes(q.produit) + (dejaPlanifie.get(q.produit.articleId) ?? 0) + q.cartons;
+        const stockFinal = stockApresCommandes(q.produit) + prevu(q.produit) + q.cartons;
         const depasse = q.produit.stockMax > 0 ? Math.round(stockFinal - q.produit.stockMax) : 0;
         q.note =
           `${besoinTexte}, ${supplement > EPS ? "preparation complete" : `vrac par ${PAS_VRAC} kg`}` +
           (depasse > 0 ? ` (depasse le Max de ${nombre(depasse)})` : "");
       }
     }
-    return quantites;
+    return quantites.filter((q) => q.cartons > 0);
   }
 
-  // Remplit journee apres journee les chaines donnees, sans rien reserver. Chaque ligne prend un multiple de 50 kg et
-  // jamais moins que le Min d'une preparation (sauf si la journee entiere de la chaine ne le permet pas).
-  function remplir(quantite: Quantite, chaines: ProduitAPlanifier["chaines"]) {
+  // Remplit les journees demandees avec les chaines donnees, sans rien reserver. Chaque ligne prend un multiple de 50 kg,
+  // et au moins "minimumKg" quand elle est seule a faire sa preparation.
+  function remplir(
+    quantite: Quantite,
+    chaines: ProduitAPlanifier["chaines"],
+    minimumKg: number,
+    journees: number[]
+  ): Essai {
     const { produit, recuperation } = quantite;
     const pieces = produit.piecesParCarton as number;
     const parCarton = kgDuCarton(produit);
     const par50 = Math.abs(quantite.vrac - parPasProche(quantite.vrac)) < EPS;
     let vracReste = quantite.vrac;
     let cartonsReste = quantite.cartons;
-    let fin = Number.POSITIVE_INFINITY;
-    const parts: { date: string; machineId: number; capacite: number; vrac: number; cartons: number; minutes: number }[] = [];
+    let fin = 0;
+    const parts: Part[] = [];
 
-    for (let index = 0; index < entrees.jours.length && vracReste > EPS; index++) {
+    for (const index of journees) {
+      if (vracReste <= EPS) break;
       const date = entrees.jours[index];
       const libres = [...chaines];
       while (vracReste > EPS && libres.length > 0) {
@@ -236,7 +311,7 @@ export function calculerPlanification(entrees: EntreesPlanification): { lignes: 
           const prises = charge.get(`${date}::${chaine.machineId}`) ?? 0;
           const parJour = entierInf((MINUTES_PAR_JOUR * chaine.capacite) / pieces) * parCarton;
           const pas = par50 && parJour >= PAS_VRAC ? PAS_VRAC : parCarton;
-          const minimum = Math.max(pas, parPasInferieur(Math.min(parPasSuperieur(produit.limites.min ?? 0, pas), parJour), pas));
+          const minimum = Math.max(pas, parPasInferieur(Math.min(parPasSuperieur(minimumKg, pas), parJour), pas));
           const tient = entierInf((Math.max(0, MINUTES_PAR_JOUR - prises) * chaine.capacite) / pieces);
 
           let vrac = tient >= aFaire ? vracReste : parPasInferieur(tient * parCarton, pas);
@@ -272,25 +347,26 @@ export function calculerPlanification(entrees: EntreesPlanification): { lignes: 
         libres.splice(libres.indexOf(choix.chaine), 1);
         vracReste -= choix.vrac;
         cartonsReste -= choix.cartons;
-        fin = index * MINUTES_PAR_JOUR + choix.prises + choix.minutes;
+        fin = Math.max(fin, index * MINUTES_PAR_JOUR + choix.prises + choix.minutes);
       }
     }
     const resteVrac = Math.max(0, vracReste);
     const resteCartons = resteVrac <= EPS ? 0 : recuperation ? cartonsReste : entierSup(resteVrac / parCarton);
-    return { parts, resteVrac, resteCartons, fin, premiere: chaines[0]?.machineId ?? 0 };
+    parts.sort((a, b) => a.date.localeCompare(b.date));
+    return { parts, resteVrac, resteCartons, fin: resteVrac <= EPS ? fin : Number.POSITIVE_INFINITY, premiere: chaines[0]?.machineId ?? 0 };
   }
 
-  function placer(quantite: Quantite, motif: Motif) {
-    const { produit } = quantite;
-    const chaines = produit.chaines.filter((chaine) => chaineParId.has(chaine.machineId) && chaine.capacite > 0);
-    // Commande : toutes les chaines a la fois pour finir au plus vite. Stock : une seule, celle qui termine le plus tot.
-    const essai =
-      motif === "commande"
-        ? remplir(quantite, chaines)
-        : chaines
-            .map((chaine) => remplir(quantite, [chaine]))
-            .sort((a, b) => a.resteVrac - b.resteVrac || a.fin - b.fin || a.premiere - b.premiere)[0];
+  // Commande : toutes les chaines a la fois pour finir au plus vite. Stock : une seule, celle qui termine le plus tot.
+  function essayer(quantite: Quantite, minimumKg: number, journees: number[]): Essai {
+    const chaines = quantite.produit.chaines.filter((chaine) => chaineParId.has(chaine.machineId) && chaine.capacite > 0);
+    if (quantite.motif === "commande") return remplir(quantite, chaines, minimumKg, journees);
+    return chaines
+      .map((chaine) => remplir(quantite, [chaine], minimumKg, journees))
+      .sort((a, b) => a.resteVrac - b.resteVrac || a.fin - b.fin || a.premiere - b.premiere)[0];
+  }
 
+  function enregistrer(quantite: Quantite, essai: Essai, cuve: Cuve) {
+    const { produit, motif } = quantite;
     // Moins que le besoin a cause des 50 kg : compte sur les cartons vraiment mis sur les lignes
     const faits = essai.parts.reduce((somme, part) => somme + part.cartons, 0);
     const deMoins = !quantite.recuperation && quantite.cartons < quantite.besoin ? quantite.besoin - faits : 0;
@@ -299,10 +375,14 @@ export function calculerPlanification(entrees: EntreesPlanification): { lignes: 
         ? `${motif === "commande" ? "Manque commandes" : "Besoin stock"} ${nombre(quantite.besoin)} cartons : vrac par ${PAS_VRAC} kg, ${nombre(deMoins)} de moins`
         : quantite.note;
 
+    const preparation = preparationDuVrac.get(produit.cleVrac) ?? { dates: new Set<string>(), cuve };
+    preparationDuVrac.set(produit.cleVrac, preparation);
+
     essai.parts.forEach((part, index) => {
       const chaine = chaineParId.get(part.machineId) as ChaineConditionnement;
       const cle = `${part.date}::${part.machineId}`;
       charge.set(cle, (charge.get(cle) ?? 0) + part.minutes);
+      preparation.dates.add(part.date);
       lignes.push({
         cle: `${cle}::${produit.articleId}::${motif}`,
         date: part.date,
@@ -314,8 +394,8 @@ export function calculerPlanification(entrees: EntreesPlanification): { lignes: 
         type: produit.type,
         cartons: part.cartons,
         vrac: arrondi2(part.vrac),
-        fabricationId: produit.fabricationId,
-        plateforme: produit.plateforme,
+        fabricationId: cuve.fabricationId,
+        plateforme: cuve.plateforme,
         minutes: part.minutes,
         cartonsPossibles: entierInf((MINUTES_PAR_JOUR * part.capacite) / (produit.piecesParCarton as number)),
         motif,
@@ -323,8 +403,13 @@ export function calculerPlanification(entrees: EntreesPlanification): { lignes: 
         resteApresLivraison: stockApresCommandes(produit),
         stockMin: produit.stockMin,
         stockMax: produit.stockMax,
+        cleVrac: produit.cleVrac,
+        kgCarton: kgDuCarton(produit),
+        vracMin: cuve.min,
+        vracMax: cuve.max,
+        minutesDejaPrises: entrees.minutesPrises.get(cle) ?? 0,
       });
-      dejaPlanifie.set(produit.articleId, (dejaPlanifie.get(produit.articleId) ?? 0) + part.cartons);
+      dejaPlanifie.set(produit.articleId, prevu(produit) + part.cartons);
     });
 
     if (essai.resteCartons > 0) {
@@ -337,6 +422,54 @@ export function calculerPlanification(entrees: EntreesPlanification): { lignes: 
         details: [`Les chaines sont pleines sur les ${entrees.jours.length} journees calculees`],
       });
     }
+  }
+
+  const toutesLesJournees = entrees.jours.map((_, index) => index);
+
+  // Les journees deja prevues pour ce vrac d'abord : les contenances se font ensemble
+  function journeesPour(cleVrac: string): number[] {
+    const dates = preparationDuVrac.get(cleVrac)?.dates;
+    if (!dates?.size) return toutesLesJournees;
+    return [...toutesLesJournees].sort((a, b) => Number(dates.has(entrees.jours[b])) - Number(dates.has(entrees.jours[a])) || a - b);
+  }
+
+  // Une preparation trop petite pour etre coupee en deux (moins de 2 fois le Min) se fait entiere le meme jour : la
+  // premiere journee ou toutes ses contenances tiennent, null s il n y en a pas
+  function journeeUnique(quantites: Quantite[], journees: number[]): number | null {
+    for (const index of journees) {
+      const avant = new Map(charge);
+      const tient = quantites.every((quantite) => {
+        const essai = essayer(quantite, 0, [index]);
+        if (essai.resteVrac > EPS) return false;
+        for (const part of essai.parts) {
+          const cle = `${part.date}::${part.machineId}`;
+          charge.set(cle, (charge.get(cle) ?? 0) + part.minutes);
+        }
+        return true;
+      });
+      charge.clear();
+      for (const [cle, minutes] of avant) charge.set(cle, minutes);
+      if (tient) return index;
+    }
+    return null;
+  }
+
+  // Stock d'un vrac deja prepare pour une commande : il se joint a cette preparation (pas de nouveau Min) quand une
+  // journee de la preparation a la place pour tout le besoin
+  function joindre(candidat: Candidat): boolean {
+    const preparation = preparationDuVrac.get(candidat.produit.cleVrac);
+    if (!preparation) return false;
+    const avant = new Map(disponible);
+    const cuve = { ...preparation.cuve, min: null };
+    const journees = toutesLesJournees.filter((index) => preparation.dates.has(entrees.jours[index]));
+    const [quantite] = preparer([candidat], "stock", cuve, candidat.produit);
+    const essai = quantite ? essayer(quantite, 0, journees) : null;
+    if (!quantite || !essai || essai.resteVrac > EPS) {
+      disponible = avant;
+      return false;
+    }
+    enregistrer(quantite, essai, preparation.cuve);
+    return true;
   }
 
   function passe(motif: Motif, besoinDe: (produit: ProduitAPlanifier) => number, ordre: (a: Candidat, b: Candidat) => number) {
@@ -371,17 +504,30 @@ export function calculerPlanification(entrees: EntreesPlanification): { lignes: 
       retenus.push(candidat);
     }
 
+    // Les commandes passent avant le stock : leurs articles de conditionnement deja la ne servent a rien d autre
+    if (motif === "commande") for (const { produit, besoin } of enAttente) reserver(produit, besoin);
+
     const groupes = new Map<string, Candidat[]>();
     for (const candidat of retenus) {
-      const { cleVrac, fabricationId, plateforme } = candidat.produit;
-      const cle = `${cleVrac}::${fabricationId ?? ""}::${plateforme}`;
+      const cle = candidat.produit.cleVrac;
       groupes.set(cle, [...(groupes.get(cle) ?? []), candidat]);
     }
-    for (const groupe of groupes.values()) {
-      for (const quantite of preparer(groupe, motif)) placer(quantite, motif);
+    for (const [cleVrac, membres] of groupes) {
+      const groupe = motif === "stock" ? membres.filter((candidat) => !joindre(candidat)) : membres;
+      if (groupe.length === 0) continue;
+      const { cuve, reference } = cuveDe(groupe);
+      const quantites = preparer(groupe, motif, cuve, reference);
+      // La preparation a une seule contenance : chaque journee doit atteindre le Min
+      const minimumKg = quantites.length === 1 ? (cuve.min ?? 0) : 0;
+      // Les commandes d'abord, puis les plus grosses
+      quantites.sort((a, b) => a.motif.localeCompare(b.motif) || b.vrac - a.vrac);
+      let journees = journeesPour(cleVrac);
+      if (cuve.min && quantites.reduce((somme, q) => somme + q.vrac, 0) < 2 * cuve.min) {
+        const seule = journeeUnique(quantites, journees);
+        if (seule !== null) journees = [seule];
+      }
+      for (const quantite of quantites) enregistrer(quantite, essayer(quantite, minimumKg, journees), cuve);
     }
-    // Les commandes passent avant le stock : leurs articles de conditionnement deja la ne servent pas au stock
-    if (motif === "commande") for (const { produit, besoin } of enAttente) reserver(produit, besoin);
   }
 
   passe("commande", manqueCommandes, (a, b) =>
@@ -391,7 +537,7 @@ export function calculerPlanification(entrees: EntreesPlanification): { lignes: 
     "stock",
     (produit) => {
       if (!(produit.stockMax > 0) || stockApresCommandes(produit) > produit.stockMin) return 0;
-      return Math.max(0, entierSup(produit.stockMax - stockApresCommandes(produit) - (dejaPlanifie.get(produit.articleId) ?? 0)));
+      return Math.max(0, entierSup(produit.stockMax - stockApresCommandes(produit) - prevu(produit)));
     },
     (a, b) =>
       stockApresCommandes(a.produit) - a.produit.stockMin - (stockApresCommandes(b.produit) - b.produit.stockMin) ||

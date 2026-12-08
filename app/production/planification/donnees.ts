@@ -114,7 +114,8 @@ export async function calculerProposition(debut: string): Promise<Proposition> {
         "id, nom_article, nature, type_article, gamme, min_stock, max_stock, contenance, piece_par_carton, cadence, quantite_recette_base, vrac_article_id, min_vrac, max_vrac_auto, vrac_max_manuel"
       ),
       lirePages<{ id: number; created_at: string | null }>((de, a) =>
-        supabaseServer.from("commandes").select("id, created_at").neq("statut", "LIVREE").order("id").range(de, a)
+        // Les commandes Stand sont en attente : on ne fabrique rien pour elles
+        supabaseServer.from("commandes").select("id, created_at").neq("statut", "LIVREE").neq("statut", "STAND").order("id").range(de, a)
       ),
       toutLire<MachineRow>("machines", "id, nom, zone, type, type_produit"),
       toutLire<{ machine_id: number; article_id: number; capacite: number | null }>("machine_produits", "machine_id, article_id, capacite"),
@@ -242,11 +243,16 @@ export async function calculerProposition(debut: string): Promise<Proposition> {
     (p) => manqueCommandes(p) > 0 || (p.stockMax > 0 && stockApresCommandes(p) <= p.stockMin && p.stockMax > stockApresCommandes(p))
   );
 
+  // Les autres contenances des memes vracs (avec un stock Max) peuvent prendre une partie du Min d'une preparation
+  const vracs = new Set(aProduire.map((p) => p.cleVrac));
+  const dejaRetenus = new Set(aProduire);
+  const candidats = [...aProduire, ...base.filter((p) => !dejaRetenus.has(p) && p.stockMax > 0 && vracs.has(p.cleVrac))];
+
   // Recettes : des produits a produire et des programmes en cours (leurs articles de conditionnement sont reserves)
   const enCoursCodes = avancement.filter((c) => c.articleId && c.cartonRestant > 0 && String(c.dateJour).slice(0, 10) >= limite);
   const idsRecettes = [
     ...new Set([
-      ...aProduire.map((p) => p.articleId),
+      ...candidats.map((p) => p.articleId),
       ...enCoursCodes.map((c) => c.articleId as number),
       ...nonConfirmees.map((l) => l.article_id as number),
     ]),
@@ -290,7 +296,7 @@ export async function calculerProposition(debut: string): Promise<Proposition> {
     })
   );
 
-  for (const produit of aProduire) {
+  for (const produit of candidats) {
     const article = articleParId.get(produit.articleId) as ArticleRow;
     const memes = [article, ...parNom.get(cle(article))!.filter((a) => a.id !== article.id)];
     produit.composants = memes.map((a) => composantsParArticle.get(a.id)).find(Boolean) ?? null;
@@ -357,7 +363,7 @@ export async function calculerProposition(debut: string): Promise<Proposition> {
   }
 
   const resultat = calculerPlanification({
-    produits: aProduire,
+    produits: candidats,
     chaines: chaines.map((machine) => ({ id: machine.id, zone: machine.zone || "-", nom: machine.nom })),
     stockComposants,
     nomsComposants: new Map([...conditionnement.values()].map((m) => [m.id, m.nom_article ?? `Article ${m.id}`])),
