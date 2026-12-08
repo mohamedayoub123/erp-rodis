@@ -426,7 +426,6 @@ export function RapportPdf({
             </tfoot>
           </table>
         </div>
-        {vrac.sansPctKg > 0 ? <p className="rp-alerte">{nombre(vrac.sansPctKg)} kg sans pourcentage : comptés dans le vrac, pas dans l&apos;eau, la base ni la MP.</p> : null}
         {typesProduits.length === 0 ? <p className="rp-alerte">Aucun vrac sur cette période.</p> : null}
         {pied(3)}
       </div>
