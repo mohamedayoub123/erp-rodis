@@ -8,7 +8,7 @@ import { SubmitButton } from "@/app/_components/submit-button";
 import { SearchableFilterInput } from "@/app/_components/searchable-filter-input";
 import { vracLabelFromName } from "@/lib/gamme-families";
 import { matchesArticleSearch } from "@/lib/article-search";
-import { deleteCodeProgressAction } from "../../suivi-production/actions";
+import { deleteCodeProgressAction } from "../../suivi-production/actions-suppression";
 import {
   deleteProgrammeLigneDashboardAction,
   markCartonTermineAction,

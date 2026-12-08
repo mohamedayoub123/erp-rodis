@@ -10,7 +10,7 @@ import { formatDate } from "../../../suivi/data";
 import { formatDateTime } from "@/lib/format-date";
 import { vracLabelFromName } from "@/lib/gamme-families";
 import { FabricationForm } from "./fabrication-form";
-import { messageSiTestLaboInvalide } from "../../actions";
+import { messageSiTestLaboInvalide } from "../../controles";
 import { chercherAutorisation } from "@/lib/autorisations";
 import { peutDemanderAutorisation } from "@/lib/autorisations-regles";
 import { fetchVracDepotB } from "@/lib/vrac-depot-b";

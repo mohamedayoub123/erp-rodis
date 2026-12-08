@@ -8,7 +8,7 @@ import { SOURCE_VRAC_PRODUCTION } from "@/lib/vrac-stock-depot-b";
 
 export const LIGNES_AFFICHEES = 150;
 
-// Meme recherche que le rapport Fabrication (suivi-production/actions.ts)
+// Meme recherche que le rapport Fabrication (suivi-production/actions-fabrication.ts)
 export async function lireIdDepotB(): Promise<number | null> {
   const { data } = await supabaseServer.from("depots").select("id").ilike("nom", "Depot B").maybeSingle();
   return (data as { id: number } | null)?.id ?? null;

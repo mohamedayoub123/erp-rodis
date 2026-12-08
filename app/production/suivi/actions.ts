@@ -17,7 +17,7 @@ import {
   type ResultatRenommage,
 } from "@/lib/renommer-code-ligne";
 import { preparerRenommageDUneLigne, preparerSuppression, regrouperApresEcriture } from "@/lib/regrouper-codes";
-import { supprimerToutesTracesProductionPourLigne } from "../suivi-production/actions";
+import { supprimerToutesTracesProductionPourLigne } from "../suivi-production/supprimer-traces";
 import { lireQuantitesParCode, SEUIL_FIN_PROGRAMME_CARTONS, type LigneQuantites } from "./dashboard/quantites-fin-programme";
 
 function revalidateSuiviPages() {

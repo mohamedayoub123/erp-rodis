@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { updateLigneZoneChaineAction } from "../../actions";
+import { updateLigneZoneChaineAction } from "../../actions-conditionnement";
 
 type Option = { zone: string; chaine: string };
 

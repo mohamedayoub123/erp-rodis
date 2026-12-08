@@ -48,7 +48,7 @@ function computeSoldeByArticleLot(
 }
 
 // Statut qualite d'un lot de vrac (Conforme / A recuperer), derive de la note posee au credit par
-// crediterVracFabrique (voir app/production/suivi-production/actions.ts) - "A detruire" ne credite JAMAIS le
+// crediterVracFabrique (voir app/production/suivi-production/actions-fabrication.ts) - "A detruire" ne credite JAMAIS le
 // stock (production_destruction_history a la place), donc un lot detruit n'apparait structurellement jamais ici
 // et ne peut pas etre choisi dans le picker "Code vrac recupere" de la Fabrication.
 function deriveVracStatusByLot(lots: LotRow[]): Map<string, string> {

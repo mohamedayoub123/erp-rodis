@@ -8,7 +8,7 @@ import { configFicheDirect } from "@/lib/fiche-direct-salle";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { formatDate } from "../../../suivi/data";
-import { saveEmballageRapportAction } from "../../actions";
+import { saveEmballageRapportAction } from "../../actions-emballage";
 import { DateJmaFormField } from "@/app/_components/date-jma-input";
 import { formatDateTime } from "@/lib/format-date";
 import { SubmitButton } from "@/app/_components/submit-button";

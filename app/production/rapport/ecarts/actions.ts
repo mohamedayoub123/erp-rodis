@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { supabaseServer } from "@/lib/supabase-server";
 import { canDeletePageUser, getCurrentStockUser } from "@/lib/stock-auth";
-import { supprimerToutesTracesProductionPourLigne } from "../../suivi-production/actions";
+import { supprimerToutesTracesProductionPourLigne } from "../../suivi-production/supprimer-traces";
 import { preparerSuppression } from "@/lib/regrouper-codes";
 
 // Retourne { ok:false, message } au lieu de "throw" - Next reduit le message

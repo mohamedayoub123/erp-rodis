@@ -152,7 +152,7 @@ type RapportCoutRow = {
 // production_carton_entries (migration add_conditionnement_fields_to_carton_entries.sql,
 // 2026-08-21) - jamais plus sur production_rapports (qui ne recoit plus que
 // date_fabrication_conditionnement/date_peremption depuis ce meme jour, voir
-// upsertRapport dans app/production/suivi-production/actions.ts). Un code
+// upsertRapport dans app/production/suivi-production/commun.ts). Un code
 // peut avoir PLUSIEURS fournees, chacune avec son propre horaire/journaliers/
 // date - jamais une seule valeur partagee comme avant.
 type CartonEntryTempsRow = {

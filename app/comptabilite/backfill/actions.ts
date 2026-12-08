@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { supabaseServer } from "@/lib/supabase-server";
 import { canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
-import { recalculerEcritureFabricationVrac } from "@/app/production/suivi-production/actions";
+import { recalculerEcritureFabricationVrac } from "@/lib/ecriture-fabrication-vrac";
 import { recalculerEcritureEntreeProduction } from "@/app/mouvements/produit-fini/entree-production/actions";
 import { recalculerEcritureAchatMp } from "@/app/stock/matiere-premiere/commande/actions";
 import { creerEcritureVente } from "@/lib/ecriture-vente";

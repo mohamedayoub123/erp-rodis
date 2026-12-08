@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { saveTestLaboAction, ajouterAjustementMpTestLaboAction } from "../../../actions";
+import { saveTestLaboAction, ajouterAjustementMpTestLaboAction } from "../../../actions-test-labo";
 import { ProduitPickerField } from "../../../produit-picker-field";
 import { fetchAvailableLotsAction } from "@/app/depots/transfer-order/actions";
 import { DateJmaFormField } from "@/app/_components/date-jma-input";

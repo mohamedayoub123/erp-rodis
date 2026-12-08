@@ -6,7 +6,7 @@ import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { DateJmaFormField } from "@/app/_components/date-jma-input";
 import { fetchConditionnementZoneChaineOptions } from "@/lib/machines-conditionnement";
-import { createManualEmballageEntryAction } from "../../actions";
+import { createManualEmballageEntryAction } from "../../actions-saisie-manuelle";
 import { ProduitPickerField } from "../../produit-picker-field";
 import { SubmitButton } from "@/app/_components/submit-button";
 import { TimeTextInput } from "@/app/_components/time-text-input";

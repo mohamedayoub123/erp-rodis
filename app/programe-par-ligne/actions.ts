@@ -12,7 +12,7 @@ import { limitesDuLot, limitesMachineFabrication, type LimitesKg, type MachineCa
 import { fetchCapacitesMachines } from "@/lib/machine-capacite-server";
 import { typeAccepte } from "@/lib/machine-type-produit";
 import { logAudit } from "@/lib/audit-log";
-import { supprimerToutesTracesProductionPourLigne } from "@/app/production/suivi-production/actions";
+import { supprimerToutesTracesProductionPourLigne } from "@/app/production/suivi-production/supprimer-traces";
 import { degrouperProgramme } from "@/lib/regrouper-codes";
 import {
   fetchAllArticleCodeRows,

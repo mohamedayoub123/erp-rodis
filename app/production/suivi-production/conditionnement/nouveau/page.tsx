@@ -8,7 +8,7 @@ import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { fetchConditionnementZoneChaineOptions } from "@/lib/machines-conditionnement";
 import { DatesFabricationPeremption } from "../dates-fabrication-peremption";
-import { createManualConditionnementEntryAction } from "../../actions";
+import { createManualConditionnementEntryAction } from "../../actions-saisie-manuelle";
 import { ProduitEtLotFields } from "./produit-lot-fields";
 import { lireLotsDepotBAction } from "../lots-depot-b-action";
 import { SubmitButton } from "@/app/_components/submit-button";

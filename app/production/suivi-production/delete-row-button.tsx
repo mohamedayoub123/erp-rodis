@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { deleteSuiviProductionRowAction } from "./actions";
+import { deleteSuiviProductionRowAction } from "./actions-suppression";
 
 export function DeleteRowButton({
   fabricationId,

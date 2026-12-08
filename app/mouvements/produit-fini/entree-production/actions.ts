@@ -23,7 +23,7 @@ const MOTIF_NOTE_CODE_PROGRAMME = /^Code programme (.+) \(ligne (\d+)\)$/;
 // Ecriture separee pour la consommation REELLE des articles de
 // conditionnement (sleeve/capsule/carton/flacon...) d'un code precis - bug
 // reel corrige : consommerCartonProportionnel
-// (app/production/suivi-production/actions.ts) deduit deja ce stock
+// (app/production/suivi-production/effets-conditionnement.ts) deduit deja ce stock
 // physiquement (vraies sorties MP) a chaque fournee, mais aucune ecriture ne
 // l'enregistrait jamais en comptabilite. Sans elle, l'ecriture
 // "entree_production" credite l'En-cours du cout complet (vrac +

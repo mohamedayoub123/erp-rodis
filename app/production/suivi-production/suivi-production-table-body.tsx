@@ -2,7 +2,7 @@
 
 import { Fragment, useState } from "react";
 import Link from "next/link";
-import type { DisplayRow } from "./page";
+import type { DisplayRow } from "./types-liste";
 import { DeleteRowButton } from "./delete-row-button";
 
 // Copie locale (pas importee de ../suivi/data, qui importe supabaseServer -

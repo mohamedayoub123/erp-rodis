@@ -1,5 +1,5 @@
 import { fetchEcrituresAffecteesParLot } from "@/lib/comptabilite";
-import { recalculerEcritureFabricationVrac } from "@/app/production/suivi-production/actions";
+import { recalculerEcritureFabricationVrac } from "@/lib/ecriture-fabrication-vrac";
 import {
   recalculerEcritureEntreeProduction,
   recalculerEcritureConditionnementMp,
