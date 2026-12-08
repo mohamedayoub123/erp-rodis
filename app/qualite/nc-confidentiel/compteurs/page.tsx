@@ -6,7 +6,7 @@ import { RefreshButton } from "@/app/_components/refresh-button";
 import { SubmitButton } from "@/app/_components/submit-button";
 import { DeleteIconButton } from "@/app/_components/delete-icon-button";
 import { canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
-import { upsertNumeroCompteurAction, deleteNumeroCompteurAction } from "../actions";
+import { upsertNumeroCompteurAction, deleteNumeroCompteurAction } from "../actions-compteurs";
 
 type CompteurDb = { audit: string; annee: number; prochain_numero: number; updated_at: string };
 
@@ -19,7 +19,7 @@ async function fetchCompteurs(): Promise<CompteurDb[]> {
   return (data ?? []) as CompteurDb[];
 }
 
-// Meme motif tolerant que synchroniserCompteursDepuisNumeros (actions.ts) -
+// Meme motif tolerant que synchroniserCompteursDepuisNumeros (numeros.ts) -
 // accepte "AI-1-2026-NC-033" (format historique) ET "AI.1.2026.1" (demande
 // explicite, plus court, sans "NC"), separateurs "-" ou "." indifferemment.
 // Duplique ici (pas importe) car actions.ts est un fichier "use server" qui

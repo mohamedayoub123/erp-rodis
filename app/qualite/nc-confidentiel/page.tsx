@@ -7,22 +7,27 @@ import { RefreshButton } from "@/app/_components/refresh-button";
 import { SearchableFilterInput } from "@/app/_components/searchable-filter-input";
 import { canWritePageUser, getCurrentStockUser, getNcTafProcessusAutorisesUser } from "@/lib/stock-auth";
 import { formatDate } from "../../production/suivi/calcul";
-import { AuditTable, type AuditColumn, type AuditRow, type AttachmentFile } from "../audit-table";
 import {
-  saveNcConfidentielBatchAction,
-  deleteNcConfidentielRowAction,
+  AuditTable,
+  type AuditColumn,
+  type AuditRow,
+} from "../audit-table";
+import { type AttachmentFile } from "../attachments-cell";
+import { saveNcConfidentielBatchAction, deleteNcConfidentielRowAction } from "./actions-lignes";
+import {
   createNcConfidentielUploadSlotAction,
   confirmNcConfidentielUploadAction,
   getNcConfidentielFileUrlAction,
   deleteNcConfidentielFileAction,
+} from "./actions-pieces";
+import {
   addNcEntryAction,
   updateNcEntryTextAction,
   createNcEntryUploadSlotAction,
   confirmNcEntryUploadAction,
   deleteNcEntryFileAction,
-  type CorrectionEntry,
-  type EntryField,
-} from "./actions";
+} from "./actions-suivi";
+import { type CorrectionEntry, type EntryField } from "./suivi-entrees";
 import { CorrectionEntries } from "./correction-entries";
 import { buildOptions } from "../options-filtres";
 
@@ -70,7 +75,7 @@ const COLUMNS: AuditColumn[] = [
   { key: "saisi_par", label: "Saisi par", readOnly: true },
   { key: "audit", label: "Audit" },
   // readOnly (numero) : genere automatiquement a la creation (voir
-  // genererProchainNumero dans actions.ts) - demande explicite, plus
+  // genererProchainNumero dans numeros.ts) - demande explicite, plus
   // modifiable a la main du tout, meme felicite.
   { key: "numero", label: "N°", readOnly: true },
   { key: "constat", label: "Constat", long: true },

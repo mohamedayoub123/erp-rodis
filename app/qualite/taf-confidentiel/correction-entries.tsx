@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import type { CorrectionEntry } from "./actions";
+import type { CorrectionEntry } from "./suivi-entrees";
 
 type AttachmentFile = { name: string; path: string };
 

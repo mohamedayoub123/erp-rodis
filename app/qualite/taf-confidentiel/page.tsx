@@ -7,22 +7,28 @@ import { RefreshButton } from "@/app/_components/refresh-button";
 import { SearchableFilterInput } from "@/app/_components/searchable-filter-input";
 import { canWritePageUser, getCurrentStockUser, getNcTafProcessusAutorisesUser } from "@/lib/stock-auth";
 import { formatDate } from "../../production/suivi/calcul";
-import { AuditTable, type AuditColumn, type AuditRow, type AttachmentFile } from "../audit-table";
-import { TafCorrectionEntries } from "./correction-entries";
 import {
-  type CorrectionEntry,
-  saveTafConfidentielBatchAction,
-  deleteTafConfidentielRowAction,
+  AuditTable,
+  type AuditColumn,
+  type AuditRow,
+} from "../audit-table";
+import { type AttachmentFile } from "../attachments-cell";
+import { TafCorrectionEntries } from "./correction-entries";
+import { type CorrectionEntry } from "./suivi-entrees";
+import { saveTafConfidentielBatchAction, deleteTafConfidentielRowAction } from "./actions-lignes";
+import {
   createTafConfidentielUploadSlotAction,
   confirmTafConfidentielUploadAction,
   getTafConfidentielFileUrlAction,
   deleteTafConfidentielFileAction,
+} from "./actions-pieces";
+import {
   addTafCorrectionEntryAction,
   updateTafCorrectionEntryTextAction,
   createTafCorrectionEntryUploadSlotAction,
   confirmTafCorrectionEntryUploadAction,
   deleteTafCorrectionEntryFileAction,
-} from "./actions";
+} from "./actions-suivi";
 import { buildOptions } from "../options-filtres";
 
 // Ces colonnes restent en lecture seule pour tout le monde, meme l'admin -
@@ -44,7 +50,7 @@ const ENTRY_COLUMN_SOURCE: Record<string, string> = { correction: "correction_en
 // d'une nouvelle ligne, et la date a laquelle elle passe reellement
 // CLOTUREE.
 // readOnly (Date/Date de realisation) : toujours calculees cote serveur
-// (voir actions.ts), jamais saisies a la main - meme felicite ne peut pas
+// (voir actions-lignes.ts), jamais saisies a la main - meme felicite ne peut pas
 // les corriger, contrairement aux colonnes de RESTRICTED_COLUMN_KEYS
 // ci-dessus. Demande explicite : uniquement de l'information vue, jamais un
 // champ ecrivable.
@@ -86,7 +92,7 @@ const COLUMNS: AuditColumn[] = [
   // Statut n'est plus choisi a la main nulle part - meme demande/logique
   // que NC Confidentiel (Statut correction/Statut AC) : deduit de T1-T4 ET
   // de la colonne Correction a chaque sauvegarde (voir computeStatutTaf,
-  // taf-confidentiel/actions.ts).
+  // taf-confidentiel/suivi-entrees.ts).
   { key: "statut", label: "Statut", readOnly: true },
   { key: "date_realisation", label: "Date de realisation", readOnly: true },
 ];

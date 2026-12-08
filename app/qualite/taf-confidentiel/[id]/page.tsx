@@ -6,16 +6,16 @@ import { SubmitButton } from "@/app/_components/submit-button";
 import { canViewPageUser, canWritePageUser, getCurrentStockUser, getNcTafProcessusAutorisesUser } from "@/lib/stock-auth";
 import { formatDate } from "../../../production/suivi/calcul";
 import { StatutBadge } from "../../statut-badge";
+import { updateTafConfidentielDetailAction } from "../actions-lignes";
 import {
-  updateTafConfidentielDetailAction,
   addTafCorrectionEntryAction,
   updateTafCorrectionEntryTextAction,
   createTafCorrectionEntryUploadSlotAction,
   confirmTafCorrectionEntryUploadAction,
-  getTafConfidentielFileUrlAction,
   deleteTafCorrectionEntryFileAction,
-  type CorrectionEntry,
-} from "../actions";
+} from "../actions-suivi";
+import { getTafConfidentielFileUrlAction } from "../actions-pieces";
+import { type CorrectionEntry } from "../suivi-entrees";
 import { TafCorrectionEntries } from "../correction-entries";
 
 type TafRow = {

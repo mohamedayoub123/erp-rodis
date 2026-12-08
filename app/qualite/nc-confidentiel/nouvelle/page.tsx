@@ -5,7 +5,7 @@ import { BackButton } from "@/app/_components/back-button";
 import { SubmitButton } from "@/app/_components/submit-button";
 import { SelectWithAddOption } from "@/app/_components/select-with-add-option";
 import { canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
-import { createNcConfidentielAction } from "../actions";
+import { createNcConfidentielAction } from "../actions-lignes";
 
 const CLASSE_OPTIONS = ["Majeure", "Mineure"];
 

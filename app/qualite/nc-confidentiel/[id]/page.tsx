@@ -6,16 +6,16 @@ import { SubmitButton } from "@/app/_components/submit-button";
 import { canViewPageUser, canWritePageUser, getCurrentStockUser, getNcTafProcessusAutorisesUser } from "@/lib/stock-auth";
 import { formatDate } from "../../../production/suivi/calcul";
 import { StatutBadge } from "../../statut-badge";
+import { updateNcConfidentielDetailAction } from "../actions-lignes";
 import {
-  updateNcConfidentielDetailAction,
   addNcEntryAction,
   updateNcEntryTextAction,
   createNcEntryUploadSlotAction,
   confirmNcEntryUploadAction,
-  getNcConfidentielFileUrlAction,
   deleteNcEntryFileAction,
-  type CorrectionEntry,
-} from "../actions";
+} from "../actions-suivi";
+import { getNcConfidentielFileUrlAction } from "../actions-pieces";
+import { type CorrectionEntry } from "../suivi-entrees";
 import { CorrectionEntries } from "../correction-entries";
 
 type NcRow = {

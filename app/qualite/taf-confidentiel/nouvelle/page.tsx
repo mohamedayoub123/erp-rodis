@@ -5,7 +5,7 @@ import { BackButton } from "@/app/_components/back-button";
 import { SubmitButton } from "@/app/_components/submit-button";
 import { SelectWithAddOption } from "@/app/_components/select-with-add-option";
 import { canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
-import { createTafConfidentielAction } from "../actions";
+import { createTafConfidentielAction } from "../actions-lignes";
 
 async function fetchDistinctValues(column: string): Promise<string[]> {
   const values = new Set<string>();

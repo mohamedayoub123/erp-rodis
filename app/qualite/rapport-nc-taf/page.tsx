@@ -126,7 +126,7 @@ function pctLabel(realise: number, total: number): string {
 }
 
 // "created_at" est un timestamp ISO, "date_realisation" une simple date
-// "YYYY-MM-DD" (voir actions.ts) - les 2 commencent par "YYYY-MM", donc
+// "YYYY-MM-DD" (voir nc/taf actions-lignes.ts) - les 2 commencent par "YYYY-MM", donc
 // meme extraction pour les 2.
 function moisKeyFromDate(value: string | null): string | null {
   const m = String(value || "").match(/^(\d{4})-(\d{2})/);
