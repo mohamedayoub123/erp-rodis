@@ -39,8 +39,9 @@ export type ProduitAPlanifier = {
   limites: LimitesKg; // kg d'une preparation
   fabricationId: number | null;
   plateforme: string;
-  // Quantite choisie dans le PDP : remplace le calcul des commandes et du stock Min / Max pour ce produit
-  voulus?: { cartons: number; motif: Motif };
+  // Quantite choisie dans le PDP : remplace le calcul des commandes et du stock Min / Max pour ce produit. "urgent" : les cartons qui
+  // couvrent le manque des commandes (sans lui, toute une quantite "commande" est urgente) ; le reste passe en stock.
+  voulus?: { cartons: number; motif: Motif; urgent?: number };
 };
 
 export type ChaineConditionnement = { id: number; zone: string; nom: string };
@@ -98,15 +99,21 @@ const arrondi2 = (valeur: number) => Math.round(valeur * 100) / 100;
 const entierSup = (valeur: number) => Math.ceil(valeur - EPS);
 const entierInf = (valeur: number) => Math.floor(valeur + EPS);
 
+// Cartons d'une quantite choisie dans le PDP qui couvrent le manque des commandes : passent avec les commandes, avant tout stock
+function cartonsUrgents(voulus: NonNullable<ProduitAPlanifier["voulus"]>): number {
+  return voulus.motif === "commande" ? Math.max(0, Math.min(voulus.cartons, voulus.urgent ?? voulus.cartons)) : 0;
+}
+
 export function manqueCommandes(produit: ProduitAPlanifier): number {
-  if (produit.voulus) return produit.voulus.motif === "commande" ? produit.voulus.cartons : 0;
+  if (produit.voulus) return cartonsUrgents(produit.voulus);
   return Math.max(0, entierSup(produit.commande - Math.max(0, produit.stock) - Math.max(0, produit.enCours)));
 }
 
 // Cartons a remettre en stock avant tout programme : jusqu'au Max quand le reste apres les commandes est au Min ou en dessous, et aussi
 // tant qu'un remplissage est commence (programmes en cours) et que le Max n'est pas atteint ; une fois au Max, on attend le Min.
 export function besoinStock(produit: ProduitAPlanifier, dejaPrevu: number): number {
-  if (produit.voulus) return produit.voulus.motif === "stock" ? Math.max(0, produit.voulus.cartons - dejaPrevu) : 0;
+  // Le reste de la quantite (apres les cartons urgents des commandes) passe en stock, apres toutes les commandes
+  if (produit.voulus) return produit.voulus.cartons > cartonsUrgents(produit.voulus) ? Math.max(0, produit.voulus.cartons - dejaPrevu) : 0;
   const reste = stockApresCommandes(produit);
   const enRemplissage = produit.enCours > 0 && reste < produit.stockMax;
   if (!(produit.stockMax > 0) || (reste > produit.stockMin && !enRemplissage)) return 0;

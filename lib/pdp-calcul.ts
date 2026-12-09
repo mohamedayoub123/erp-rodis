@@ -127,23 +127,34 @@ export function premierJourDuMois(mois: string, minimum: string): string {
   return date.toISOString().slice(0, 10);
 }
 
-// Lien PDP -> Planification automatique : "id-cartons-c,id-cartons-s" (c : manque de commande, s : stock)
-export type QuantiteVoulue = { cartons: number; motif: Motif };
+// Lien PDP -> Planification automatique : "id-cartons-c-urgent,id-cartons-s" (c : il y a un manque de commande, s : stock seulement).
+// Dans une quantite "c", seuls les cartons "urgent" (le manque des commandes, apres le stock) passent avec les commandes ; le reste
+// (la remontee vers le Max) passe apres, en stock. Sans "urgent" (ancien lien), toute la quantite est urgente.
+export type QuantiteVoulue = { cartons: number; motif: Motif; urgent?: number };
 
-export function ecrireQuantites(quantites: { articleId: number; cartons: number; motif: Motif }[]): string {
+export function ecrireQuantites(quantites: { articleId: number; cartons: number; motif: Motif; urgent?: number }[]): string {
   return quantites
     .filter((q) => q.cartons > 0)
-    .map((q) => `${q.articleId}-${Math.round(q.cartons)}-${q.motif === "commande" ? "c" : "s"}`)
+    .map((q) => {
+      const cartons = Math.round(q.cartons);
+      const urgent = q.urgent === undefined ? cartons : Math.max(0, Math.min(cartons, Math.round(q.urgent)));
+      return `${q.articleId}-${cartons}-${q.motif === "commande" ? "c" : "s"}${q.motif === "commande" && urgent < cartons ? `-${urgent}` : ""}`;
+    })
     .join(",");
 }
 
 export function lireQuantites(texte: string | null | undefined): Map<number, QuantiteVoulue> {
   const quantites = new Map<number, QuantiteVoulue>();
   for (const morceau of String(texte ?? "").split(",")) {
-    const trouve = /^(\d+)-(\d+)-([cs])$/.exec(morceau.trim());
+    const trouve = /^(\d+)-(\d+)-([cs])(?:-(\d+))?$/.exec(morceau.trim());
     if (!trouve) continue;
     const cartons = Number(trouve[2]);
-    if (cartons > 0) quantites.set(Number(trouve[1]), { cartons, motif: trouve[3] === "c" ? "commande" : "stock" });
+    if (cartons <= 0) continue;
+    const motif = trouve[3] === "c" ? "commande" : "stock";
+    quantites.set(
+      Number(trouve[1]),
+      motif === "commande" && trouve[4] !== undefined ? { cartons, motif, urgent: Math.min(cartons, Number(trouve[4])) } : { cartons, motif }
+    );
   }
   return quantites;
 }

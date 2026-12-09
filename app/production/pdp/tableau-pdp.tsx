@@ -131,7 +131,15 @@ export function TableauPdp({ mois, produits, commandes, moisDisponible, peutModi
   const lienDe = (liste: Ligne[]) =>
     `/production/planification?calculer=1&mois=${choisi}&pdp=` +
     encodeURIComponent(
-      ecrireQuantites(liste.map(({ produit, cellules }) => ({ articleId: produit.articleId, cartons: cellules[index].fabrique, motif: motifDuMois(cellules[index]) })))
+      ecrireQuantites(
+        liste.map(({ produit, cellules }) => ({
+          articleId: produit.articleId,
+          cartons: cellules[index].fabrique,
+          motif: motifDuMois(cellules[index]),
+          // Le manque des commandes (apres le stock) est urgent ; la remontee vers le Max passe ensuite, en stock
+          urgent: Math.max(0, Math.ceil(-cellules[index].reste)),
+        }))
+      )
     );
   const lien = lienDe(aLancer);
 
