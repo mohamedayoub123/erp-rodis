@@ -84,10 +84,11 @@ export function Proposition({
   function alertes(ligne: LignePlanifiee): string[] {
     const messages: string[] = [];
     const parCarton = (l: LignePlanifiee) => l.minutes / l.cartons;
-    const minutes = choisies(ligne.date)
-      .filter((l) => l.machineId === ligne.machineId)
-      .reduce((somme, l) => somme + quantites(l).cartons * parCarton(l), ligne.minutesDejaPrises);
-    if (minutes > MINUTES_JOURNEE + 1) {
+    const memeChaine = choisies(ligne.date).filter((l) => l.machineId === ligne.machineId);
+    const minutes = memeChaine.reduce((somme, l) => somme + quantites(l).cartons * parCarton(l), ligne.minutesDejaPrises);
+    // Les heures supplementaires prevues par la planification (vrac complet) ne sont pas une alerte
+    const prevues = memeChaine.reduce((somme, l) => somme + l.minutesSupplementaires, 0);
+    if (minutes > MINUTES_JOURNEE + prevues + 1) {
       messages.push(`Chaine chargee a ${(minutes / 60).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} h ce jour (plus de 8 h)`);
     }
     const preparation = lignesDuVrac(ligne)

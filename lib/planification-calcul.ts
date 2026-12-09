@@ -11,6 +11,7 @@
 
 import { HEURES_PAR_JOUR, type LimitesKg } from "@/lib/machine-capacite";
 import { MARQUE_RECUPERATION } from "@/lib/marque-recuperation";
+import { arrondirEnBatchs } from "@/lib/programme-auto-quantites";
 import { bornesPar50, PAS_VRAC, parPasInferieur, parPasProche, parPasSuperieur } from "@/lib/vrac-par-50";
 
 export const MINUTES_PAR_JOUR = HEURES_PAR_JOUR * 60;
@@ -72,6 +73,7 @@ export type LignePlanifiee = {
   vracMin: number | null;
   vracMax: number | null;
   minutesDejaPrises: number; // chaine deja occupee ce jour par les programmes enregistres
+  minutesSupplementaires: number; // minutes de cette ligne au-dela des 8 h (vrac complet : cartons en plus en heures supplementaires)
 };
 
 export type RaisonNonPlanifie = "composants" | "chaine" | "fiche" | "recette" | "delai";
@@ -140,16 +142,20 @@ type Cuve = { fabricationId: number | null; plateforme: string; min: number | nu
 // surplus : kg de vrac ajoutes pour completer une preparation (journee pleine en automatique), a recuperer apres les cartons
 type Part = { date: string; machineId: number; capacite: number; vrac: number; cartons: number; minutes: number; surplus: number };
 
-// Une chaine qui fait sa journee entiere en automatique (plateforme A) prepare des preparations pleines : le vrac monte au multiple du Max
-// d'une preparation quand il en manque peu (moins de 10 % du Max). Les cartons ne changent pas : le surplus reste en vrac a recuperer
-// (meme marque que les autres lignes, le Dispatch garde les cartons).
-const TOLERANCE_PREPARATION_PLEINE = 0.1;
+// Une chaine qui fait sa journee entiere en automatique (plateforme A) prepare des preparations pleines : meme regle que le programme par
+// ligne (arrondirEnBatchs : le nombre de batchs le plus proche), mais seulement vers le haut. Les cartons du vrac en plus se font en
+// heures supplementaires, au plus MINUTES_SUPPLEMENTAIRES_MAX par chaine et par jour, avec les articles encore disponibles ; ce qui n'a
+// pas de carton reste en vrac a recuperer.
+const MINUTES_SUPPLEMENTAIRES_MAX = 60;
 const MINUTES_JOURNEE_PLEINE = 470;
-function surplusPourPreparationPleine(produit: ProduitAPlanifier, vrac: number, finDeJournee: number): number {
+function surplusPourPreparationPleine(produit: ProduitAPlanifier, vrac: number, cartons: number, capacite: number, finDeJournee: number): number {
   const max = produit.limites.max;
   if (produit.plateforme !== "A" || !max || max <= 0 || finDeJournee < MINUTES_JOURNEE_PLEINE) return 0;
-  const complet = Math.ceil((vrac - EPS) / max) * max;
-  return complet > vrac + EPS && complet - vrac <= TOLERANCE_PREPARATION_PLEINE * max + EPS ? complet - vrac : 0;
+  const complet = arrondirEnBatchs(vrac, max).vrac;
+  if (!(complet > vrac + EPS)) return 0;
+  const cartonsEnPlus = entierSup(complet / kgDuCarton(produit)) - cartons;
+  const minutesEnPlus = (Math.max(0, cartonsEnPlus) * (produit.piecesParCarton as number)) / capacite;
+  return minutesEnPlus <= MINUTES_SUPPLEMENTAIRES_MAX + EPS ? complet - vrac : 0;
 }
 type Essai = { parts: Part[]; resteVrac: number; resteCartons: number; fin: number; premiere: number };
 
@@ -387,7 +393,7 @@ export function calculerPlanification(entrees: EntreesPlanification): { lignes: 
         );
         const choix = options[0];
         const { machineId, capacite } = choix.chaine;
-        const surplus = recuperation ? 0 : surplusPourPreparationPleine(produit, choix.vrac, choix.prises + choix.minutes);
+        const surplus = recuperation ? 0 : surplusPourPreparationPleine(produit, choix.vrac, choix.cartons, capacite, choix.prises + choix.minutes);
         parts.push({ date, machineId, capacite, vrac: choix.vrac, cartons: choix.cartons, minutes: choix.minutes, surplus });
         libres.splice(libres.indexOf(choix.chaine), 1);
         vracReste -= choix.vrac;
@@ -432,7 +438,26 @@ export function calculerPlanification(entrees: EntreesPlanification): { lignes: 
     essai.parts.forEach((part, index) => {
       const chaine = chaineParId.get(part.machineId) as ChaineConditionnement;
       const cle = `${part.date}::${part.machineId}`;
-      charge.set(cle, (charge.get(cle) ?? 0) + part.minutes);
+      // Vrac complet : les cartons que ce vrac en plus remplit se font en heures supplementaires, avec les articles encore disponibles
+      const parCarton = kgDuCarton(produit);
+      let cartons = part.cartons;
+      let minutes = part.minutes;
+      let minutesSupplementaires = 0;
+      const notesDeLigne: string[] = [];
+      if (part.surplus > EPS) {
+        const cartonsDuVrac = entierSup((part.vrac + part.surplus) / parCarton);
+        const enPlus = Math.max(0, Math.min(cartonsDuVrac - cartons, cartonsPossiblesComposants(produit)));
+        if (enPlus > 0) {
+          reserver(produit, enPlus);
+          cartons += enPlus;
+          minutesSupplementaires = (enPlus * (produit.piecesParCarton as number)) / part.capacite;
+          minutes += minutesSupplementaires;
+          notesDeLigne.push(`Preparation complete : ${nombre(enPlus)} cartons en plus en heures supplementaires (${nombre(minutesSupplementaires)} min)`);
+        }
+        const sansCarton = part.vrac + part.surplus - cartons * parCarton;
+        if (sansCarton >= parCarton - EPS) notesDeLigne.push(`${MARQUE_RECUPERATION} (${nombre(sansCarton)} kg)`);
+      }
+      charge.set(cle, (charge.get(cle) ?? 0) + minutes);
       preparation.dates.add(part.date);
       lignes.push({
         cle: `${cle}::${produit.articleId}::${motif}`,
@@ -443,20 +468,14 @@ export function calculerPlanification(entrees: EntreesPlanification): { lignes: 
         articleId: produit.articleId,
         nom: produit.nom,
         type: produit.type,
-        cartons: part.cartons,
+        cartons,
         vrac: arrondi2(part.vrac + part.surplus),
         fabricationId: cuve.fabricationId,
         plateforme: cuve.plateforme,
-        minutes: part.minutes,
+        minutes,
         cartonsPossibles: entierInf((MINUTES_PAR_JOUR * part.capacite) / (produit.piecesParCarton as number)),
         motif,
-        note:
-          [
-            part.surplus > EPS ? `Preparation complete : ${MARQUE_RECUPERATION} (${nombre(part.surplus)} kg)` : null,
-            index === essai.parts.length - 1 && essai.resteVrac <= EPS ? note : null,
-          ]
-            .filter(Boolean)
-            .join(" - ") || null,
+        note: [...notesDeLigne, index === essai.parts.length - 1 && essai.resteVrac <= EPS ? note : null].filter(Boolean).join(" - ") || null,
         resteApresLivraison: stockApresCommandes(produit),
         stockMin: produit.stockMin,
         stockMax: produit.stockMax,
@@ -465,8 +484,9 @@ export function calculerPlanification(entrees: EntreesPlanification): { lignes: 
         vracMin: cuve.min,
         vracMax: cuve.max,
         minutesDejaPrises: entrees.minutesPrises.get(cle) ?? 0,
+        minutesSupplementaires,
       });
-      dejaPlanifie.set(produit.articleId, prevu(produit) + part.cartons);
+      dejaPlanifie.set(produit.articleId, prevu(produit) + cartons);
     });
 
     if (essai.resteCartons > 0) {
