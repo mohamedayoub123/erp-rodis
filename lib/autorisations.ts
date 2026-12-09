@@ -6,6 +6,7 @@ import {
   estEncoreValable,
   perimetreDeSaisie,
   peutDemanderAutorisation,
+  peutDemanderPour,
   typesEnTexte,
   type Blocage,
   type Demande,
@@ -51,7 +52,7 @@ export async function chercherAutorisation(
 ): Promise<Reponse> {
   const refus: Reponse = { autorise: false, enregistre: false };
   const demandeur = String(contexte.utilisateur ?? "").trim().toLowerCase();
-  if (!peutDemanderAutorisation(demandeur) || blocages.length === 0) return refus;
+  if (!peutDemanderPour(contexte.etape, demandeur) || blocages.length === 0) return refus;
 
   const quantite = quantiteSaisie !== null && Number.isFinite(quantiteSaisie) && quantiteSaisie > 0 ? quantiteSaisie : null;
   const types = blocages.map((blocage) => blocage.type);

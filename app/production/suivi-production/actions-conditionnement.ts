@@ -2,11 +2,11 @@
 
 // Conditionnement : enregistrement d'une fournee (simple ou par ligne), zone et chaine.
 
-import { getCurrentStockUser, canWritePageUser } from "@/lib/stock-auth";
+import { getCurrentStockUser, canWritePageUser, isAdminUser } from "@/lib/stock-auth";
 import { supabaseServer } from "@/lib/supabase-server";
 import { revalidatePath } from "next/cache";
 import { verifierNomsConditionnement } from "@/lib/noms-conditionnement";
-import { controleSaisie } from "@/lib/autorisations";
+import { chercherAutorisation, consommerAutorisations, controleSaisie } from "@/lib/autorisations";
 import { redirect } from "next/navigation";
 import {
   lireBlocagesConditionnement,
@@ -14,8 +14,8 @@ import {
   dernierEntreeQuantiteIdentique,
   MESSAGE_DEJA_SIMPLE,
 } from "./controles";
-import { typeBlocageConditionnement } from "@/lib/autorisations-regles";
-import { fetchModesSaisieConditionnement, fetchInfosArticleLigne, MODE_PAR_LIGNE } from "@/lib/conditionnement-modes";
+import { AIDE_AUTORISATION, ETAPE_CHANGER_CHAINE, peutDemanderPour, typeBlocageConditionnement } from "@/lib/autorisations-regles";
+import { fetchModesSaisieConditionnement, fetchInfosArticleLigne, ligneADesReleves, MODE_PAR_LIGNE } from "@/lib/conditionnement-modes";
 import { parseOptionalNumber, parseOptionalText } from "@/lib/lire-formulaire";
 import { ajouterAnnees } from "@/lib/date-peremption";
 import { zoneChaineDeLaFiche } from "@/lib/zone-chaine-fiche";
@@ -446,27 +446,80 @@ export async function saveConditionnementParLigneAction(formData: FormData) {
 // La zone/chaine appartient a la ligne de programme (programme_lignes), pas
 // au rapport (production_rapports) - modification immediate independante du
 // Save du rapport, pour corriger une ligne saisie sur la mauvaise chaine.
-export async function updateLigneZoneChaineAction(ligneId: number, zone: string, chaine: string) {
-  const currentUser = await getCurrentStockUser();
+//
+// Entree par ligne : des que des releves sont saisis sur la ligne, seuls les admins changent la chaine. Un chef de ligne (ou Aziz)
+// demande l'autorisation d'un admin (panneau des autorisations), puis refait le changement. Renvoie {ok, message} : Next.js efface
+// le message d'une Error jetee depuis une Server Action en production.
+export async function updateLigneZoneChaineAction(
+  ligneId: number,
+  zone: string,
+  chaine: string
+): Promise<{ ok: boolean; message: string }> {
+  try {
+    const currentUser = await getCurrentStockUser();
 
-  if (!(await canWritePageUser(currentUser, "productionSuiviProductionConditionnement"))) {
-    throw new Error("Cet utilisateur ne peut pas modifier cette ligne.");
+    if (!(await canWritePageUser(currentUser, "productionSuiviProductionConditionnement"))) {
+      return { ok: false, message: "Cet utilisateur ne peut pas modifier cette ligne." };
+    }
+
+    if (!Number.isInteger(ligneId) || ligneId <= 0 || !zone || !chaine) {
+      return { ok: false, message: "Zone/chaine invalide." };
+    }
+
+    const { data: actuelleData, error: lectureErreur } = await supabaseServer
+      .from("programme_lignes")
+      .select("zone, chaine, numero_lot")
+      .eq("id", ligneId)
+      .maybeSingle();
+    if (lectureErreur) return { ok: false, message: lectureErreur.message };
+    const actuelle = actuelleData as { zone: string; chaine: string; numero_lot: string | null } | null;
+    if (!actuelle) return { ok: false, message: "Cette ligne n'existe plus. Recharge la page." };
+    if (actuelle.zone === zone && actuelle.chaine === chaine) return { ok: true, message: "Deja sur cette chaine." };
+
+    let autorisationId: number | null = null;
+    let autorisePar: string | null = null;
+    if (!isAdminUser(currentUser) && (await ligneADesReleves(ligneId))) {
+      const message =
+        "Des releves sont deja saisis sur cette ligne (Entree par ligne) : la chaine ne peut plus etre changee, sauf par un admin.";
+      if (!peutDemanderPour(ETAPE_CHANGER_CHAINE, currentUser)) return { ok: false, message };
+      const premierCode = (actuelle.numero_lot || "").split(",")[0]?.trim() ?? "";
+      const reponse = await chercherAutorisation(
+        {
+          utilisateur: currentUser,
+          etape: ETAPE_CHANGER_CHAINE,
+          code: "",
+          ligneId,
+          precision: `${zone}/${chaine}`,
+          titre: `Changer la chaine de ${actuelle.zone} / ${actuelle.chaine} vers ${zone} / ${chaine} (Entree par ligne)`,
+          url: `/production/suivi-production/conditionnement/${ligneId}/par-ligne${premierCode ? `?code=${encodeURIComponent(premierCode)}` : ""}`,
+        },
+        [{ type: ETAPE_CHANGER_CHAINE, message }],
+        null
+      );
+      if (!reponse.autorise) return { ok: false, message: reponse.enregistre ? `${message}${AIDE_AUTORISATION}` : message };
+      autorisationId = reponse.id;
+      autorisePar = reponse.decidePar;
+    }
+
+    const { error } = await supabaseServer.from("programme_lignes").update({ zone, chaine }).eq("id", ligneId);
+    if (error) return { ok: false, message: error.message };
+    if (autorisationId) await consommerAutorisations([autorisationId]);
+
+    await logAudit({
+      utilisateur: currentUser,
+      module: "Conditionnement",
+      action: "modification",
+      cible: `Ligne ${ligneId}`,
+      resume: `Ligne ${ligneId} : chaine changee de ${actuelle.zone} / ${actuelle.chaine} a ${zone} / ${chaine}${autorisePar ? ` (avec l'autorisation de ${autorisePar})` : ""}`,
+      avant: { zone: actuelle.zone, chaine: actuelle.chaine },
+      apres: { zone, chaine },
+    });
+
+    revalidatePath("/production/suivi-production");
+    revalidatePath(`/production/suivi-production/conditionnement/${ligneId}`);
+    revalidatePath("/production/suivi/dashboard");
+    return { ok: true, message: "Modifie." };
+  } catch (erreur) {
+    return { ok: false, message: erreur instanceof Error ? erreur.message : "Erreur pendant la modification." };
   }
-
-  if (!ligneId || !zone || !chaine) {
-    throw new Error("Zone/chaine invalide.");
-  }
-
-  const { error } = await supabaseServer
-    .from("programme_lignes")
-    .update({ zone, chaine })
-    .eq("id", ligneId);
-
-  if (error) {
-    throw new Error(error.message);
-  }
-
-  revalidatePath("/production/suivi-production");
-  revalidatePath(`/production/suivi-production/conditionnement/${ligneId}`);
-  revalidatePath("/production/suivi/dashboard");
 }

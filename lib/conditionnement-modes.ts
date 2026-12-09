@@ -53,6 +53,19 @@ export async function fetchModesSaisieConditionnement(
   return { simple: (sansMode.data ?? []).length > 0, parLigne: false, colonneAbsente: true };
 }
 
+// La ligne a-t-elle deja des releves saisis en Entree par ligne (toutes fournees, tous codes) ? Alors sa chaine est verrouillee pour
+// tout le monde sauf les admins (changer la chaine demande l'autorisation d'un admin). Colonne absente ou erreur de lecture : on ne
+// verrouille pas (comme avant).
+export async function ligneADesReleves(ligneId: number): Promise<boolean> {
+  const { data, error } = await supabaseServer
+    .from("production_carton_entries")
+    .select("id")
+    .eq("programme_ligne_id", ligneId)
+    .eq("mode_saisie", MODE_PAR_LIGNE)
+    .limit(1);
+  return !error && (data ?? []).length > 0;
+}
+
 export type InfosArticleLigne = {
   // Nb de pieces par carton (fiche Article Produit Fini) - null si inconnu.
   piecesParCarton: number | null;

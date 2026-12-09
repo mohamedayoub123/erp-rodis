@@ -7,6 +7,24 @@ export function peutDemanderAutorisation(username: string | null | undefined) {
   return !!username && COMPTES_QUI_PEUVENT_DEMANDER.has(username.trim().toLowerCase());
 }
 
+// Comptes des chefs de ligne ("chef de ling", "chef de ligne 2" ... "chef de ligne 12") : ils ne demandent l'autorisation que pour
+// changer la chaine d'une ligne deja saisie en Entree par ligne (etape ETAPE_CHANGER_CHAINE), pas pour les autres blocages.
+export const ETAPE_CHANGER_CHAINE = "changer_chaine";
+
+export function estChefDeLigne(username: string | null | undefined) {
+  return !!username && /^chef de (ling|ligne)( |$)/.test(username.trim().toLowerCase());
+}
+
+// Le compte peut-il demander l'autorisation pour cette etape ?
+export function peutDemanderPour(etape: string, username: string | null | undefined) {
+  return peutDemanderAutorisation(username) || (etape === ETAPE_CHANGER_CHAINE && estChefDeLigne(username));
+}
+
+// Le compte voit le panneau des autorisations (ses demandes et les reponses de l'admin)
+export function peutRecevoirAutorisations(username: string | null | undefined) {
+  return peutDemanderAutorisation(username) || estChefDeLigne(username);
+}
+
 const HEURE = 60 * 60 * 1000;
 // Une autorisation (ou un refus) reste valable 24 h ; un blocage jamais demande disparait apres 2 h
 const DUREE_REPONSE_MS = 24 * HEURE;
@@ -73,6 +91,7 @@ export function typeBlocageConditionnement(message: string) {
 
 // Ce que l'admin doit savoir avant de dire oui
 const ATTENTIONS: Record<string, string> = {
+  changer_chaine: "Des releves sont deja saisis sur cette ligne : ils restent comptes, seule la chaine de la ligne change.",
   a_detruire: 'Ce vrac est marque "A detruire".',
   double_saisie: "Verifie que les memes cartons ne seront pas comptes deux fois.",
   vrac: "Plus de cartons que le vrac disponible.",

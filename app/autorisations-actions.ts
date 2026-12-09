@@ -2,7 +2,7 @@
 
 import { getCurrentStockUser, isAdminUser } from "@/lib/stock-auth";
 import { annulerDemande, envoyerDemande, repondreDemande, type ResultatAction } from "@/lib/autorisations";
-import { peutDemanderAutorisation } from "@/lib/autorisations-regles";
+import { peutRecevoirAutorisations } from "@/lib/autorisations-regles";
 
 // Boutons du panneau des autorisations. Renvoient {ok, message} : Next.js efface le message d'une Error en production.
 
@@ -10,13 +10,13 @@ const SESSION_FERMEE: ResultatAction = { ok: false, message: "Session fermee : r
 
 export async function demanderAutorisationAction(id: number, motif: string): Promise<ResultatAction> {
   const utilisateur = await getCurrentStockUser();
-  if (!utilisateur || !peutDemanderAutorisation(utilisateur)) return SESSION_FERMEE;
+  if (!utilisateur || !peutRecevoirAutorisations(utilisateur)) return SESSION_FERMEE;
   return envoyerDemande(Number(id), utilisateur, String(motif ?? ""));
 }
 
 export async function annulerDemandeAction(id: number): Promise<ResultatAction> {
   const utilisateur = await getCurrentStockUser();
-  if (!utilisateur || !peutDemanderAutorisation(utilisateur)) return SESSION_FERMEE;
+  if (!utilisateur || !peutRecevoirAutorisations(utilisateur)) return SESSION_FERMEE;
   return annulerDemande(Number(id), utilisateur);
 }
 

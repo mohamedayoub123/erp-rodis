@@ -10,9 +10,9 @@ import { formatDate } from "@/app/production/suivi/calcul";
 import { saveConditionnementParLigneAction } from "../../../actions-conditionnement";
 import { lireBlocagesConditionnement } from "../../../controles";
 import { chercherAutorisation } from "@/lib/autorisations";
-import { peutDemanderAutorisation, typeBlocageConditionnement } from "@/lib/autorisations-regles";
+import { ETAPE_CHANGER_CHAINE, peutDemanderAutorisation, peutDemanderPour, typeBlocageConditionnement } from "@/lib/autorisations-regles";
 import { fetchConditionnementZoneChaineOptions } from "@/lib/machines-conditionnement";
-import { fetchInfosArticleLigne, fetchModesSaisieConditionnement } from "@/lib/conditionnement-modes";
+import { fetchInfosArticleLigne, fetchModesSaisieConditionnement, ligneADesReleves } from "@/lib/conditionnement-modes";
 import { LigneZoneChaineEditor } from "../zone-chaine-editor";
 import { ModeSaisieSwitch } from "../../mode-switch";
 import { DatesFabricationPeremption } from "../../dates-fabrication-peremption";
@@ -131,12 +131,15 @@ export default async function ConditionnementParLignePage({
   }
   const equipe = equipeData as EquipeInfo | null;
 
-  const [blocages, modesSaisie, infosArticle, avecVracEtCodePays] = await Promise.all([
+  const [blocages, modesSaisie, infosArticle, avecVracEtCodePays, aDesReleves] = await Promise.all([
     lireBlocagesConditionnement(ligne.id, code),
     fetchModesSaisieConditionnement(ligne.id, code, ligne.numero_lot),
     fetchInfosArticleLigne(ligne.id),
     colonnesVracEtCodePaysPresentes(),
+    ligneADesReleves(ligne.id),
   ]);
+  // Des releves sont saisis : la chaine ne se change plus que par un admin, ou avec son autorisation (lib/autorisations-regles.ts)
+  const chaineVerrouillee = aDesReleves && !isAdminUser(currentStockUser);
   const { piecesParCarton } = infosArticle;
   let erreurFabricationRequise: string | null = blocages[0] ?? null;
   let dejaSimple = modesSaisie.simple;
@@ -192,6 +195,8 @@ export default async function ConditionnementParLignePage({
                     zone={ligne.zone}
                     chaine={ligne.chaine}
                     options={zoneChaineOptions}
+                    verrouille={chaineVerrouillee}
+                    peutDemander={chaineVerrouillee && peutDemanderPour(ETAPE_CHANGER_CHAINE, currentStockUser)}
                   />
                 ) : (
                   <span className="font-semibold text-slate-900">
