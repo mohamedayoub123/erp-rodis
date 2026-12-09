@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import {
   calculerProduit,
   ecrireQuantites,
@@ -49,8 +49,19 @@ export function TableauPdp({ mois, produits, commandes, moisDisponible, peutModi
   );
   const [erreur, setErreur] = useState("");
   const [enCours, demarrer] = useTransition();
+  // Panneau "qui a commande ce produit ce mois-la" (clic sur le nombre des commandes)
+  const [detail, setDetail] = useState<{ articleId: number; mois: string } | null>(null);
 
   const index = mois.indexOf(choisi);
+
+  useEffect(() => {
+    if (!detail) return;
+    const surTouche = (evenement: KeyboardEvent) => {
+      if (evenement.key === "Escape") setDetail(null);
+    };
+    window.addEventListener("keydown", surTouche);
+    return () => window.removeEventListener("keydown", surTouche);
+  }, [detail]);
 
   const lignes: Ligne[] = useMemo(
     () =>
@@ -82,7 +93,23 @@ export function TableauPdp({ mois, produits, commandes, moisDisponible, peutModi
     [lignes, mois]
   );
 
-  const clients = useMemo(() => [...new Set(commandes.map((commande) => commande.client).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr")), [commandes]);
+  // Les clients qui ont une commande planifiee sur le mois affiche (sur "Tous les mois" : une commande n'importe quand) : ils passent en vert
+  // et en premier. Un client sans commande ce mois-la reste normal.
+  const clients = useMemo(() => {
+    const parClient = new Map<string, { commandes: number; cartons: number }>();
+    for (const commande of commandes) {
+      if (!commande.client) continue;
+      const fiche = parClient.get(commande.client) ?? { commandes: 0, cartons: 0 };
+      if (vue === "tous" || moisDeCommande(moisCommandes[commande.id], mois) === choisi) {
+        fiche.commandes += 1;
+        fiche.cartons += commande.cartons;
+      }
+      parClient.set(commande.client, fiche);
+    }
+    return [...parClient.entries()]
+      .map(([nom, fiche]) => ({ nom, ...fiche, vert: fiche.commandes > 0 }))
+      .sort((a, b) => Number(b.vert) - Number(a.vert) || a.nom.localeCompare(b.nom, "fr"));
+  }, [commandes, moisCommandes, mois, choisi, vue]);
 
   const visibles = useMemo(() => {
     const cherche = sansAccent(recherche.trim());
@@ -100,11 +127,31 @@ export function TableauPdp({ mois, produits, commandes, moisDisponible, peutModi
 
   const aLancer = visibles.filter(({ cellules }) => cellules[index].fabrique > 0);
   const totalALancer = aLancer.reduce((somme, { cellules }) => somme + cellules[index].fabrique, 0);
-  const lien =
+  // Lancer tout ce qui est affiche d'un coup, ou un seul produit (meme lien, un seul produit dedans)
+  const lienDe = (liste: Ligne[]) =>
     `/production/planification?calculer=1&mois=${choisi}&pdp=` +
     encodeURIComponent(
-      ecrireQuantites(aLancer.map(({ produit, cellules }) => ({ articleId: produit.articleId, cartons: cellules[index].fabrique, motif: motifDuMois(cellules[index]) })))
+      ecrireQuantites(liste.map(({ produit, cellules }) => ({ articleId: produit.articleId, cartons: cellules[index].fabrique, motif: motifDuMois(cellules[index]) })))
     );
+  const lien = lienDe(aLancer);
+
+  // Le panneau : les clients qui ont commande ce produit pour ce mois (un client qui a plusieurs commandes est additionne)
+  const clientsDuDetail = useMemo(() => {
+    const produitDetail = detail ? produits.find((produit) => produit.articleId === detail.articleId) : undefined;
+    if (!detail || !produitDetail) return null;
+    const proformas = new Map(commandes.map((commande) => [commande.id, commande.proforma]));
+    const parClient = new Map<string, { cartons: number; proformas: string[] }>();
+    for (const commande of produitDetail.commandes) {
+      if (moisDeCommande(moisCommandes[commande.commandeId], mois) !== detail.mois) continue;
+      const fiche = parClient.get(commande.client) ?? { cartons: 0, proformas: [] };
+      fiche.cartons += commande.cartons;
+      const proforma = proformas.get(commande.commandeId);
+      if (proforma && !fiche.proformas.includes(proforma)) fiche.proformas.push(proforma);
+      parClient.set(commande.client, fiche);
+    }
+    const liste = [...parClient.entries()].map(([nom, fiche]) => ({ nom, ...fiche })).sort((a, b) => b.cartons - a.cartons || a.nom.localeCompare(b.nom, "fr"));
+    return { produit: produitDetail, mois: detail.mois, liste, total: liste.reduce((somme, ligne) => somme + ligne.cartons, 0) };
+  }, [detail, produits, commandes, moisCommandes, mois]);
 
   const commandesVisibles = commandes.filter((commande) => !client || commande.client === client);
   const sansMois = commandes.filter((commande) => !moisCommandes[commande.id]).length;
@@ -125,6 +172,26 @@ export function TableauPdp({ mois, produits, commandes, moisDisponible, peutModi
 
   function ecrire(produit: ProduitPdp, m: string, texte: string) {
     setSaisies((courant) => ({ ...courant, [`${produit.articleId}|${m}`]: texte.replace(/[^\d\s]/g, "") }));
+  }
+
+  // Revient a la quantite proposee
+  function remettre(produit: ProduitPdp, m: string) {
+    setSaisies((courant) => {
+      const suivant = { ...courant };
+      delete suivant[`${produit.articleId}|${m}`];
+      return suivant;
+    });
+  }
+
+  // En quittant la case : une case vidée revient a la proposition (pendant qu'on ecrit, on peut l'effacer pour taper un autre nombre)
+  function quitter(produit: ProduitPdp, m: string) {
+    const cle = `${produit.articleId}|${m}`;
+    setSaisies((courant) => {
+      if (courant[cle] === undefined || courant[cle].trim() !== "") return courant;
+      const suivant = { ...courant };
+      delete suivant[cle];
+      return suivant;
+    });
   }
 
   return (
@@ -187,12 +254,20 @@ export function TableauPdp({ mois, produits, commandes, moisDisponible, peutModi
               className="w-64 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-normal text-slate-900"
             >
               <option value="">Tous les clients</option>
-              {clients.map((nom) => (
-                <option key={nom} value={nom}>
-                  {nom}
+              {clients.map(({ nom, commandes: nombre, vert }) => (
+                <option
+                  key={nom}
+                  value={nom}
+                  data-vert={vert ? "oui" : "non"}
+                  style={vert ? { color: "#047857", fontWeight: 700 } : { color: "#64748b" }}
+                >
+                  {vert ? `🟢 ${nom} (${nombre} commande${nombre > 1 ? "s" : ""})` : nom}
                 </option>
               ))}
             </select>
+            <span className="text-[11px] font-normal text-slate-500">
+              En vert : les clients qui ont commande {vue === "tous" ? "(tous les mois)" : `pour ${libelleMois(choisi)}`}.
+            </span>
           </label>
           <label className="flex items-center gap-2 rounded-2xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700">
             <input type="checkbox" checked={seulementBesoin} onChange={(event) => setSeulementBesoin(event.target.checked)} />
@@ -231,8 +306,12 @@ export function TableauPdp({ mois, produits, commandes, moisDisponible, peutModi
                   <th className={`${CASE} font-semibold`}>Commandes du mois</th>
                   {client ? <th className={`${CASE} font-semibold`}>Dont {client}</th> : null}
                   <th className={`${CASE} font-semibold`}>Reste apres commandes</th>
-                  <th className="px-3 py-3 text-right font-semibold">A fabriquer / je veux</th>
+                  <th className="px-3 py-3 text-right font-semibold">
+                    A fabriquer
+                    <span className="block text-[11px] font-normal">cartons, modifiable</span>
+                  </th>
                   <th className={`${CASE} font-semibold`}>Fin du mois</th>
+                  <th className="px-3 py-3 text-center font-semibold">Lancer</th>
                 </tr>
               </thead>
               <tbody>
@@ -252,36 +331,77 @@ export function TableauPdp({ mois, produits, commandes, moisDisponible, peutModi
                       <td className={CASE}>{produit.min ? f(produit.min) : "-"}</td>
                       <td className={CASE}>{produit.max ? f(produit.max) : "-"}</td>
                       <td className={`${CASE} ${cellule.debut < 0 ? "font-bold text-red-700" : ""}`}>{f(cellule.debut)}</td>
-                      <td className={CASE}>{cellule.commande ? f(cellule.commande) : "-"}</td>
+                      <td className={CASE}>
+                        {cellule.commande ? (
+                          <button
+                            type="button"
+                            onClick={() => setDetail({ articleId: produit.articleId, mois: choisi })}
+                            title="Voir les clients qui ont commande ce produit"
+                            className="font-bold text-sky-700 underline decoration-dotted underline-offset-4 hover:text-sky-900"
+                          >
+                            {f(cellule.commande)}
+                          </button>
+                        ) : (
+                          "-"
+                        )}
+                      </td>
                       {client ? <td className={CASE}>{duClient ? f(duClient) : "-"}</td> : null}
                       <td className={`${CASE} ${cellule.reste < 0 ? "font-bold text-red-700" : ""}`}>{f(cellule.reste)}</td>
                       <td className="px-3 py-1.5 text-right">
-                        <span className="inline-flex items-center justify-end gap-1.5">
-                          <span className={`tabular-nums font-bold ${cellule.propose > 0 ? "text-sky-800" : "text-slate-400"}`}>{f(cellule.propose)}</span>
-                          <span className="text-slate-400">/</span>
+                        <span className="inline-flex items-center justify-end gap-2">
+                          {cellule.saisi ? (
+                            <button
+                              type="button"
+                              onClick={() => remettre(produit, choisi)}
+                              title="Remettre la quantite proposee"
+                              className="text-xs font-semibold text-sky-700 underline"
+                            >
+                              Proposition : {f(cellule.propose)}
+                            </button>
+                          ) : null}
+                          {/* La case est remplie avec la quantite proposee : on la modifie si on veut autre chose */}
                           <input
                             type="text"
                             inputMode="numeric"
-                            value={saisies[cleSaisie] ?? ""}
+                            value={saisies[cleSaisie] ?? String(Math.round(cellule.propose))}
                             onChange={(event) => ecrire(produit, choisi, event.target.value)}
+                            onBlur={() => quitter(produit, choisi)}
+                            onFocus={(event) => event.currentTarget.select()}
                             onKeyDown={(event) => {
                               if (event.key === "Enter") event.currentTarget.blur();
                             }}
-                            placeholder="je veux"
-                            title="Ecris ici la quantite que tu veux fabriquer ce mois (vide = la proposition)"
-                            className={`w-24 rounded-lg border px-2 py-1 text-right text-sm tabular-nums ${
-                              cellule.saisi ? "border-amber-400 bg-amber-50 font-bold text-slate-900" : "border-slate-200 bg-white"
+                            aria-label={`Cartons a fabriquer : ${produit.nom}, ${libelleMois(choisi)}`}
+                            title={`Quantite proposee : ${f(cellule.propose)} cartons. Modifie-la pour fabriquer une autre quantite.`}
+                            className={`w-24 rounded-lg border px-2 py-1 text-right text-sm font-bold tabular-nums ${
+                              cellule.saisi
+                                ? "border-amber-400 bg-amber-50 text-slate-900"
+                                : cellule.propose > 0
+                                  ? "border-sky-200 bg-sky-50 text-sky-800"
+                                  : "border-slate-200 bg-white text-slate-400"
                             }`}
                           />
                         </span>
                       </td>
                       <td className={`${CASE} ${cellule.fin < 0 ? "font-bold text-red-700" : ""}`}>{f(cellule.fin)}</td>
+                      <td className="px-3 py-1.5 text-center">
+                        {peutPlanifier && cellule.fabrique > 0 ? (
+                          <Link
+                            href={lienDe([{ produit, cellules }])}
+                            title={`Lancer seulement ${produit.nom} : ${f(cellule.fabrique)} cartons`}
+                            className="rounded-xl bg-sky-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-600"
+                          >
+                            Lancer
+                          </Link>
+                        ) : (
+                          <span className="text-slate-300">-</span>
+                        )}
+                      </td>
                     </tr>
                   );
                 })}
                 {visibles.length === 0 ? (
                   <tr>
-                    <td colSpan={client ? 11 : 10} className="px-4 py-6 text-center text-sm text-slate-500">
+                    <td colSpan={client ? 12 : 11} className="px-4 py-6 text-center text-sm text-slate-500">
                       Aucun produit avec ces filtres.
                     </td>
                   </tr>
@@ -330,7 +450,16 @@ export function TableauPdp({ mois, produits, commandes, moisDisponible, peutModi
                     {cellules.map((cellule) => (
                       <td key={cellule.mois} className={`${CASE} ${cellule.saisi ? "bg-amber-50" : ""}`}>
                         <span className={cellule.fabrique > 0 ? "font-bold text-sky-800" : "text-slate-300"}>{f(cellule.fabrique)}</span>
-                        {cellule.commande > 0 ? <span className="block text-[11px] text-slate-500">cmd {f(cellule.commande)}</span> : null}
+                        {cellule.commande > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() => setDetail({ articleId: produit.articleId, mois: cellule.mois })}
+                            title="Voir les clients qui ont commande ce produit"
+                            className="block w-full text-right text-[11px] text-sky-700 underline decoration-dotted underline-offset-2 hover:text-sky-900"
+                          >
+                            cmd {f(cellule.commande)}
+                          </button>
+                        ) : null}
                       </td>
                     ))}
                     <td className={`${CASE} font-bold`}>{f(cellules.reduce((somme, cellule) => somme + cellule.fabrique, 0))}</td>
@@ -419,6 +548,69 @@ export function TableauPdp({ mois, produits, commandes, moisDisponible, peutModi
           </table>
         </div>
       </details>
+
+      {clientsDuDetail ? (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-900/40 p-4"
+          onClick={() => setDetail(null)}
+          role="presentation"
+        >
+          <div
+            role="dialog"
+            aria-label={`Clients qui ont commande ${clientsDuDetail.produit.nom}`}
+            onClick={(evenement) => evenement.stopPropagation()}
+            className="flex max-h-[80vh] w-full max-w-xl flex-col overflow-hidden rounded-[1.5rem] border border-black/5 bg-white shadow-[0_22px_60px_rgba(15,23,42,0.3)]"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-sky-700">Commandes de {libelleMois(clientsDuDetail.mois)}</p>
+                <p className="mt-1 text-lg font-black text-slate-900">{clientsDuDetail.produit.nom}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetail(null)}
+                className="rounded-full px-3 py-1 text-sm font-bold text-slate-500 hover:bg-slate-100"
+                aria-label="Fermer"
+              >
+                Fermer
+              </button>
+            </div>
+            <div className="overflow-auto">
+              <table className="min-w-full text-left text-sm">
+                <thead className="bg-slate-50 text-slate-500">
+                  <tr>
+                    <th className="px-5 py-2 font-semibold">Client</th>
+                    <th className="px-3 py-2 font-semibold">Proforma</th>
+                    <th className="px-5 py-2 text-right font-semibold">Cartons</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {clientsDuDetail.liste.map((ligne) => (
+                    <tr key={ligne.nom} className="border-t border-slate-100">
+                      <td className="px-5 py-2 font-semibold text-slate-900">{ligne.nom || "-"}</td>
+                      <td className="px-3 py-2 text-slate-600">{ligne.proformas.length > 0 ? ligne.proformas.join(", ") : "-"}</td>
+                      <td className="px-5 py-2 text-right font-bold tabular-nums text-slate-900">{f(ligne.cartons)}</td>
+                    </tr>
+                  ))}
+                  {clientsDuDetail.liste.length === 0 ? (
+                    <tr>
+                      <td colSpan={3} className="px-5 py-6 text-center text-sm text-slate-500">
+                        Aucune commande pour ce mois.
+                      </td>
+                    </tr>
+                  ) : (
+                    <tr className="border-t-2 border-slate-300 bg-slate-50 font-bold">
+                      <td className="px-5 py-2">Total</td>
+                      <td />
+                      <td className="px-5 py-2 text-right tabular-nums">{f(clientsDuDetail.total)}</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
