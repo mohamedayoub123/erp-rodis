@@ -4,6 +4,7 @@ import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { SearchableFilterInput } from "@/app/_components/searchable-filter-input";
 import { supabaseServer } from "@/lib/supabase-server";
+import { decouper } from "@/lib/decouper";
 import { formatDateTime } from "@/lib/format-date";
 import {
   buildPdLabelByCode,
@@ -54,19 +55,23 @@ async function fetchDateSaisieMaps(
         : "date_saisie_emballage";
 
   const rows: RapportDateRow[] = [];
-  let from = 0;
   const pageSize = 1000;
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("production_rapports")
-      .select(`programme_ligne_id, code, ${column}`)
-      .in("programme_ligne_id", ligneIds)
-      .range(from, from + pageSize - 1);
-    if (error) break;
-    const chunk = (data ?? []) as unknown as RapportDateRow[];
-    rows.push(...chunk);
-    if (chunk.length < pageSize) break;
-    from += pageSize;
+  // Par paquets : toute la liste d'un coup (2 500 numeros et plus) = adresse de requete trop longue, lecture en erreur et dates de saisie perdues
+  const PAQUET_LIGNES = 500;
+  for (const paquet of decouper(ligneIds, PAQUET_LIGNES)) {
+    let from = 0;
+    while (true) {
+      const { data, error } = await supabaseServer
+        .from("production_rapports")
+        .select(`programme_ligne_id, code, ${column}`)
+        .in("programme_ligne_id", paquet)
+        .range(from, from + pageSize - 1);
+      if (error) break;
+      const chunk = (data ?? []) as unknown as RapportDateRow[];
+      rows.push(...chunk);
+      if (chunk.length < pageSize) break;
+      from += pageSize;
+    }
   }
 
   for (const row of rows) {
