@@ -365,6 +365,7 @@ export async function calculerProposition(debut: string, voulus?: Map<number, Qu
   const jours = joursDuMois.length > 0 ? joursDuMois : joursDeTravail(debut, NOMBRE_DE_JOURS);
   const chaineParNom = new Map(chaines.map((machine) => [cleChaine(machine.zone, machine.nom), machine.id]));
   const minutesPrises = new Map<string, number>();
+  const detailsPris = new Map<string, string[]>();
   const journees = new Set(jours);
   for (const ligne of lignesRecentes) {
     if (!journees.has(ligne.date_jour) || ligne.programme_termine || !ligne.article_id) continue;
@@ -377,6 +378,8 @@ export async function calculerProposition(debut: string, voulus?: Map<number, Qu
     if (!machineId || !capacite || !pieces) continue;
     const cleJour = `${ligne.date_jour}::${machineId}`;
     minutesPrises.set(cleJour, (minutesPrises.get(cleJour) ?? 0) + (Number(ligne.qt_carton ?? 0) * pieces) / capacite);
+    const nomPris = String(articleParId.get(ligne.article_id)?.nom_article ?? "").trim();
+    detailsPris.set(cleJour, [...(detailsPris.get(cleJour) ?? []), `${nomPris} ${Math.round(Number(ligne.qt_carton ?? 0)).toLocaleString("fr-FR")} ct`]);
   }
 
   const resultat = calculerPlanification({
@@ -386,6 +389,7 @@ export async function calculerProposition(debut: string, voulus?: Map<number, Qu
     nomsComposants: new Map([...conditionnement.values()].map((m) => [m.id, m.nom_article ?? `Article ${m.id}`])),
     jours,
     minutesPrises,
+    detailsPris,
   });
 
   return {

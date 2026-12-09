@@ -73,6 +73,7 @@ export type LignePlanifiee = {
   vracMin: number | null;
   vracMax: number | null;
   minutesDejaPrises: number; // chaine deja occupee ce jour par les programmes enregistres
+  dejaProgramme: string[]; // ces programmes : produit et cartons (pour que l'ecran dise ce qui remplit deja la chaine)
   minutesSupplementaires: number; // minutes de cette ligne au-dela des 8 h (vrac complet : cartons en plus en heures supplementaires)
 };
 
@@ -94,6 +95,7 @@ export type EntreesPlanification = {
   nomsComposants: Map<number, string>;
   jours: string[]; // journees de travail, dans l'ordre
   minutesPrises: Map<string, number>; // "date::machineId" -> minutes deja programmees
+  detailsPris?: Map<string, string[]>; // "date::machineId" -> programmes deja enregistres (produit et cartons), pour l'affichage
 };
 
 const nombre = (valeur: number) => Math.round(valeur).toLocaleString("fr-FR");
@@ -484,6 +486,7 @@ export function calculerPlanification(entrees: EntreesPlanification): { lignes: 
         vracMin: cuve.min,
         vracMax: cuve.max,
         minutesDejaPrises: entrees.minutesPrises.get(cle) ?? 0,
+        dejaProgramme: entrees.detailsPris?.get(cle) ?? [],
         minutesSupplementaires,
       });
       dejaPlanifie.set(produit.articleId, prevu(produit) + cartons);

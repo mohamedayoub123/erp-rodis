@@ -254,7 +254,8 @@ export function Proposition({
                           {format(ligne.cartonsPossibles)}
                           {ligne.minutesDejaPrises > 0 ? (
                             <span className="block text-[11px] font-semibold text-amber-700" title="Des programmes existent deja sur cette chaine ce jour-la">
-                              deja {format(ligne.minutesDejaPrises)} min programmees, il reste {format(Math.max(0, MINUTES_JOURNEE - ligne.minutesDejaPrises))} min
+                              Chaine deja chargee ce jour-la : {ligne.dejaProgramme.length > 0 ? ligne.dejaProgramme.join(" + ") + " = " : ""}
+                              {format(ligne.minutesDejaPrises)} min. Il reste {format(Math.max(0, MINUTES_JOURNEE - ligne.minutesDejaPrises))} min
                             </span>
                           ) : null}
                         </td>
