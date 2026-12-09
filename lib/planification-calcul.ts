@@ -152,9 +152,11 @@ type Part = { date: string; machineId: number; capacite: number; vrac: number; c
 // pas de carton reste en vrac a recuperer.
 const MINUTES_SUPPLEMENTAIRES_MAX = 60;
 const MINUTES_JOURNEE_PLEINE = 470;
-function surplusPourPreparationPleine(produit: ProduitAPlanifier, vrac: number, cartons: number, capacite: number, finDeJournee: number): number {
-  const max = produit.limites.max;
-  if (produit.plateforme !== "A" || !max || max <= 0 || finDeJournee < MINUTES_JOURNEE_PLEINE) return 0;
+// Plateforme et Max sont ceux de la CUVE de la preparation (celle du produit de reference du vrac, partagee par toutes ses contenances),
+// pas ceux du produit : une contenance de plateforme M dans une preparation de plateforme A monte aussi au batch entier.
+function surplusPourPreparationPleine(produit: ProduitAPlanifier, cuve: Cuve, vrac: number, cartons: number, capacite: number, finDeJournee: number): number {
+  const max = cuve.max;
+  if (cuve.plateforme !== "A" || !max || max <= 0 || finDeJournee < MINUTES_JOURNEE_PLEINE) return 0;
   const complet = arrondirEnBatchs(vrac, max).vrac;
   if (!(complet > vrac + EPS)) return 0;
   const cartonsEnPlus = entierSup(complet / kgDuCarton(produit)) - cartons;
@@ -341,9 +343,11 @@ export function calculerPlanification(entrees: EntreesPlanification): { lignes: 
     chaines: ProduitAPlanifier["chaines"],
     minimumKg: number,
     journees: number[],
-    maxChaines = Number.POSITIVE_INFINITY
+    maxChaines = Number.POSITIVE_INFINITY,
+    cuveDeLaPreparation?: Cuve
   ): Essai {
     const { produit, recuperation } = quantite;
+    const cuve = cuveDeLaPreparation ?? { fabricationId: produit.fabricationId, plateforme: produit.plateforme, min: produit.limites.min, max: produit.limites.max };
     const pieces = produit.piecesParCarton as number;
     const parCarton = kgDuCarton(produit);
     const par50 = Math.abs(quantite.vrac - parPasProche(quantite.vrac)) < EPS;
@@ -402,7 +406,7 @@ export function calculerPlanification(entrees: EntreesPlanification): { lignes: 
         );
         const choix = options[0];
         const { machineId, capacite } = choix.chaine;
-        const surplus = recuperation ? 0 : surplusPourPreparationPleine(produit, choix.vrac, choix.cartons, capacite, choix.prises + choix.minutes);
+        const surplus = surplusPourPreparationPleine(produit, cuve, choix.vrac, choix.cartons, capacite, choix.prises + choix.minutes);
         parts.push({ date, machineId, capacite, vrac: choix.vrac, cartons: choix.cartons, minutes: choix.minutes, surplus });
         libres.splice(libres.indexOf(choix.chaine), 1);
         prisCeJour++;
@@ -420,9 +424,9 @@ export function calculerPlanification(entrees: EntreesPlanification): { lignes: 
   // Commande (et stock lie a une preparation deja prevue) : toutes les chaines qui savent faire le produit travaillent en meme temps, la
   // premiere journee ; on ne passe a une 2eme journee que si elles ne suffisent pas. Un petit besoin qu'une seule chaine finit dans la
   // journee reste sur une seule chaine. Le stock normal passe par tourDeRole.
-  function essayer(quantite: Quantite, minimumKg: number, journees: number[]): Essai {
+  function essayer(quantite: Quantite, minimumKg: number, journees: number[], cuve?: Cuve): Essai {
     const chaines = quantite.produit.chaines.filter((chaine) => chaineParId.has(chaine.machineId) && chaine.capacite > 0);
-    return remplir(quantite, chaines, minimumKg, journees);
+    return remplir(quantite, chaines, minimumKg, journees, Number.POSITIVE_INFINITY, cuve);
   }
 
   // reporter : le reste (s'il y en a) n'est pas encore "non programme" : il sera repris par le 2eme tour du stock (chaines restees libres).
@@ -531,7 +535,7 @@ export function calculerPlanification(entrees: EntreesPlanification): { lignes: 
           if (p.fini || sansPlace.has(p)) continue;
           const dejaCeJour = prises.get(p) ?? new Set<number>();
           const chaines = p.quantite.produit.chaines.filter((chaine) => chaineParId.has(chaine.machineId) && chaine.capacite > 0 && !dejaCeJour.has(chaine.machineId));
-          const essai = chaines.length > 0 ? remplir(p.reste, chaines, p.minimumKg, [index], 1) : null;
+          const essai = chaines.length > 0 ? remplir(p.reste, chaines, p.minimumKg, [index], 1, p.cuve) : null;
           if (!essai || essai.parts.length === 0) {
             sansPlace.add(p); // les chaines ne se vident pas dans la journee : inutile de reessayer
             continue;
@@ -591,7 +595,7 @@ export function calculerPlanification(entrees: EntreesPlanification): { lignes: 
     const cuve = { ...preparation.cuve, min: null };
     const journees = toutesLesJournees.filter((index) => preparation.dates.has(entrees.jours[index]));
     const [quantite] = preparer([candidat], "stock", cuve, candidat.produit);
-    const essai = quantite ? essayer(quantite, 0, journees) : null;
+    const essai = quantite ? essayer(quantite, 0, journees, cuve) : null;
     if (!quantite || !essai || essai.resteVrac > EPS) {
       disponible = avant;
       return false;
@@ -680,7 +684,7 @@ export function calculerPlanification(entrees: EntreesPlanification): { lignes: 
       const auTour = motif === "stock" && !petite && !preparationDuVrac.get(cleVrac)?.dates.size;
       for (const quantite of quantites) {
         if (!auTour) {
-          enregistrer(quantite, essayer(quantite, minimumKg, journees), cuve);
+          enregistrer(quantite, essayer(quantite, minimumKg, journees, cuve), cuve);
           continue;
         }
         const resteCartons = quantite.recuperation ? quantite.cartons : entierSup(quantite.vrac / kgDuCarton(quantite.produit));
