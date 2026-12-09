@@ -92,7 +92,7 @@ export function AlertePlanification() {
       {attente.length > 0 ? (
         <div>
           <p className="text-sm font-bold text-red-700">
-            Manque d&apos;articles de conditionnement : {attente.length} produit{attente.length > 1 ? "s" : ""} pas programme
+            Manque d&apos;articles de conditionnement : {attente.length} produit{attente.length > 1 ? "s" : ""} pas entierement programme
             {attente.length > 1 ? "s" : ""}
           </p>
           <Noms produits={attente} />

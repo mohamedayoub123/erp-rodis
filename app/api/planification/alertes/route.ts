@@ -18,9 +18,12 @@ export async function GET() {
   const unSeulParArticle = (produits: { articleId: number; nom: string }[]) => [
     ...new Map(produits.map((p) => [p.articleId, { articleId: p.articleId, nom: p.nom }])).values(),
   ];
+  // Cartons proposes par produit : un produit programme pour une partie seulement (articles en manque) les voit grandir quand des articles rentrent
+  const cartonsProposes = new Map<number, number>();
+  for (const ligne of proposition.lignes) cartonsProposes.set(ligne.articleId, (cartonsProposes.get(ligne.articleId) ?? 0) + ligne.cartons);
   const reponse: ReponseAlertes = {
     bloques: unSeulParArticle(proposition.nonPlanifies.filter((p) => p.raison === "composants")),
-    prets: unSeulParArticle(proposition.lignes),
+    prets: unSeulParArticle(proposition.lignes).map((produit) => ({ ...produit, cartons: cartonsProposes.get(produit.articleId) ?? 0 })),
   };
   return NextResponse.json(reponse, { headers: { "Cache-Control": "no-store" } });
 }

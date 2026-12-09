@@ -6,7 +6,8 @@
 // de conditionnement d'une commande en attente sont gardes pour elle.
 // UNE preparation par vrac : le Min (kg) se partage entre toutes les contenances de ce vrac, sur les memes journees.
 // Le vrac est par 50 kg (lib/vrac-par-50.ts). Un produit sans stock vise (Max = 0) garde le besoin en cartons : le reste
-// du vrac est a recuperer. S'il manque un article de conditionnement, le produit n'est pas planifie.
+// du vrac est a recuperer. S'il manque des articles de conditionnement, on programme ce que ceux qui sont en stock permettent ;
+// le reste est signale (non planifie : composants) et reprogramme au calcul suivant, quand des articles sont rentres.
 
 import { HEURES_PAR_JOUR, type LimitesKg } from "@/lib/machine-capacite";
 import { MARQUE_RECUPERATION } from "@/lib/marque-recuperation";
@@ -151,6 +152,8 @@ export function calculerPlanification(entrees: EntreesPlanification): { lignes: 
   const nonPlanifies: NonPlanifie[] = [];
   const dejaPlanifie = new Map<number, number>();
   const bloques = new Set<number>();
+  // Produits programmes pour une partie seulement (articles de conditionnement en manque) : cartons restant a programmer
+  const resteArticles = new Map<number, number>();
   // Ce qui est deja prevu pour chaque vrac : ses journees et sa cuve
   const preparationDuVrac = new Map<string, { dates: Set<string>; cuve: Cuve }>();
   const contenancesDuVrac = new Map<string, ProduitAPlanifier[]>();
@@ -314,12 +317,19 @@ export function calculerPlanification(entrees: EntreesPlanification): { lignes: 
     let cartonsReste = quantite.cartons;
     let fin = 0;
     const parts: Part[] = [];
+    // Jamais un carton de plus que ce qui est reserve : chaque morceau arrondi au carton du dessus pourrait sinon depasser de quelques
+    // cartons les articles de conditionnement (et fausser ce qui reste pour les produits suivants)
+    const plafonne = !recuperation;
 
     for (const index of journees) {
       if (vracReste <= EPS) break;
       const date = entrees.jours[index];
       const libres = [...chaines];
       while (vracReste > EPS && libres.length > 0) {
+        if (plafonne && cartonsReste <= 0) {
+          vracReste = 0; // ce qui reste du vrac ne fait plus un carton : il est a recuperer
+          break;
+        }
         const aFaire = recuperation ? cartonsReste : entierSup(vracReste / parCarton);
         const options = libres.flatMap((chaine) => {
           const prises = charge.get(`${date}::${chaine.machineId}`) ?? 0;
@@ -340,7 +350,7 @@ export function calculerPlanification(entrees: EntreesPlanification): { lignes: 
             if (vrac < minimum - EPS) return [];
           }
           const remplis = entierSup(vrac / parCarton);
-          const cartons = !recuperation ? remplis : tout ? cartonsReste : Math.min(remplis, cartonsReste);
+          const cartons = plafonne ? Math.min(remplis, cartonsReste) : !recuperation ? remplis : tout ? cartonsReste : Math.min(remplis, cartonsReste);
           const minutes = (cartons * pieces) / chaine.capacite;
           // Pas de produit commence pour quelques minutes en fin de journee
           if (!tout && minutes < MINUTES_MINIMUM) return [];
@@ -382,10 +392,18 @@ export function calculerPlanification(entrees: EntreesPlanification): { lignes: 
     // Moins que le besoin a cause des 50 kg : compte sur les cartons vraiment mis sur les lignes
     const faits = essai.parts.reduce((somme, part) => somme + part.cartons, 0);
     const deMoins = !quantite.recuperation && quantite.cartons < quantite.besoin ? quantite.besoin - faits : 0;
-    const note =
+    const noteDeBase =
       deMoins > 0
         ? `${motif === "commande" ? "Manque commandes" : "Besoin stock"} ${nombre(quantite.besoin)} cartons : vrac par ${PAS_VRAC} kg, ${nombre(deMoins)} de moins`
         : quantite.note;
+    const manqueArticles = resteArticles.get(produit.articleId);
+    const note =
+      [
+        noteDeBase,
+        manqueArticles ? `Articles de conditionnement : programme pour ce qui est disponible, reste ${nombre(manqueArticles)} cartons a leur arrivee` : null,
+      ]
+        .filter(Boolean)
+        .join(" - ") || null;
 
     const preparation = preparationDuVrac.get(produit.cleVrac) ?? { dates: new Set<string>(), cuve };
     preparationDuVrac.set(produit.cleVrac, preparation);
@@ -501,15 +519,34 @@ export function calculerPlanification(entrees: EntreesPlanification): { lignes: 
 
       const souci = probleme(candidat);
       if (souci) {
-        enAttente.push(candidat);
+        // Il manque des articles de conditionnement : on programme au moins ce que le stock permet, le reste attend leur arrivee
+        // (les cartons restants sont signales, et reproposes au calcul suivant quand des articles sont rentres)
+        const possibles = souci.raison === "composants" ? Math.min(candidat.besoin, cartonsPossiblesComposants(candidat.produit)) : 0;
+        const partiel = possibles >= 1 && probleme({ produit: candidat.produit, besoin: possibles }) === null;
+        const reste = candidat.besoin - (partiel ? possibles : 0);
         bloques.add(candidat.produit.articleId);
         nonPlanifies.push({
           articleId: candidat.produit.articleId,
           nom: candidat.produit.nom,
-          cartons: candidat.besoin,
+          cartons: reste,
           motif,
-          ...souci,
+          raison: souci.raison,
+          details: partiel
+            ? [
+                `Programme pour ${nombre(possibles)} cartons (ce que les articles disponibles permettent) : reste ${nombre(reste)} cartons a programmer quand les articles arrivent`,
+                ...souci.details,
+              ]
+            : souci.details,
         });
+        if (!partiel) {
+          enAttente.push(candidat);
+          continue;
+        }
+        resteArticles.set(candidat.produit.articleId, reste);
+        reserver(candidat.produit, possibles);
+        // Une commande garde pour elle les autres articles du reste : le stock ne les prend pas
+        if (motif === "commande") reserver(candidat.produit, reste);
+        retenus.push({ produit: candidat.produit, besoin: possibles });
         continue;
       }
       reserver(candidat.produit, candidat.besoin);
