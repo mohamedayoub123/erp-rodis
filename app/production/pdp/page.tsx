@@ -3,6 +3,7 @@ import { canViewPageUser, canWritePageUser, getCurrentStockUser } from "@/lib/st
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { SQL_MOIS_PLANIFIE } from "@/lib/mois-planifie-commande";
+import { prochainJourDeTravail } from "@/lib/planification-calcul";
 import { lirePdp, type DonneesPdp } from "./donnees";
 import { TableauPdp } from "./tableau-pdp";
 
@@ -41,7 +42,7 @@ export default async function PdpPage({ searchParams }: { searchParams: Promise<
                 mois-la (sans les commandes Stand) ; si le reste est au Min ou en dessous, on fabrique pour remonter au Max (Max - reste), sinon rien ; mais
                 tant que des programmes sont en cours et que le Max n&apos;est pas atteint, on complete jusqu&apos;au Max (une fois au Max, on attend le Min). Un
                 produit sans Max ne fabrique que le manque de ses commandes. La colonne &quot;A fabriquer&quot; est deja remplie avec cette proposition : modifie la
-                quantite si tu veux autre chose, les mois suivants suivent. &quot;Lancer&quot; sur une ligne lance ce produit seul ; &quot;Lancer le programme&quot; lance tout ce
+                quantite si tu veux autre chose, les mois suivants suivent. Choisis d&apos;abord le premier jour des PL (rien ne commence tout seul demain). &quot;Lancer&quot; sur une ligne lance ce produit seul ; &quot;Lancer le programme&quot; lance tout ce
                 qui est affiche, dans la Planification automatique.
               </p>
             </div>
@@ -74,6 +75,7 @@ export default async function PdpPage({ searchParams }: { searchParams: Promise<
             peutModifier={peutModifier}
             peutPlanifier={peutPlanifier}
             fichierSql={SQL_MOIS_PLANIFIE}
+            jourMinimum={prochainJourDeTravail()}
           />
         ) : null}
       </div>

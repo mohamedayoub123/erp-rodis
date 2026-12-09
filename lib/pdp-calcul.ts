@@ -118,6 +118,16 @@ export function motifDuMois(cellule: CelluleMois): Motif {
   return cellule.reste < 0 ? "commande" : "stock";
 }
 
+// Premier jour des PL choisi par l'utilisateur (aaaa-mm-jj) : valable s'il est au plus tot `minimum` (demain ou apres) et, quand le programme
+// vient d'un mois du PDP, au plus tard `dernierJour` (fin de ce mois). Sinon null : rien ne commence tout seul demain.
+export function jourChoisiValide(jour: string | null | undefined, minimum: string, dernierJour?: string): string | null {
+  if (typeof jour !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(jour)) return null;
+  if (Number.isNaN(Date.parse(`${jour}T12:00:00Z`))) return null;
+  if (jour < minimum) return null;
+  if (dernierJour && jour > dernierJour) return null;
+  return jour;
+}
+
 // Premier jour de travail (lundi a vendredi) d'un mois "aaaa-mm", au plus tot `minimum` (aaaa-mm-jj)
 export function premierJourDuMois(mois: string, minimum: string): string {
   const date = new Date(`${mois}-01T12:00:00Z`);

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import {
   calculerProduit,
   ecrireQuantites,
+  jourChoisiValide,
   libelleMois,
   motifDuMois,
   moisDeCommande,
@@ -14,7 +15,7 @@ import {
 } from "@/lib/pdp-calcul";
 import { changerMoisPlanifieAction, verifierCapaciteMoisAction } from "./actions";
 import { AvisCapacite } from "./avis-capacite";
-import type { CapaciteDuMois } from "@/lib/capacite-mois";
+import { dernierJourDuMois, type CapaciteDuMois } from "@/lib/capacite-mois";
 
 const f = (valeur: number) => Math.round(valeur).toLocaleString("fr-FR");
 const sansAccent = (texte: string) => texte.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -33,18 +34,22 @@ type Props = {
   peutModifier: boolean;
   peutPlanifier: boolean;
   fichierSql: string;
+  // demain (ou le prochain jour de travail) : le plus tot que les PL peuvent commencer
+  jourMinimum: string;
 };
 
 type Ligne = { produit: ProduitPdp; cellules: CelluleMois[] };
 
 const CASE = "px-3 py-2 text-right tabular-nums";
 
-export function TableauPdp({ mois, produits, commandes, moisDisponible, peutModifier, peutPlanifier, fichierSql }: Props) {
+export function TableauPdp({ mois, produits, commandes, moisDisponible, peutModifier, peutPlanifier, fichierSql, jourMinimum }: Props) {
   const [choisi, setChoisi] = useState(mois[0]);
   const [vue, setVue] = useState<"mois" | "tous">("mois");
   const [seulementBesoin, setSeulementBesoin] = useState(true);
   // Seulement les produits dont le reste apres commandes est negatif (il manque pour livrer les commandes du mois)
   const [seulementManque, setSeulementManque] = useState(false);
+  // Premier jour des PL, choisi par l'utilisateur (vide au depart : rien ne commence tout seul demain)
+  const [premierJour, setPremierJour] = useState("");
   const [recherche, setRecherche] = useState("");
   const [client, setClient] = useState("");
   const [saisies, setSaisies] = useState<Record<string, string>>({});
@@ -143,17 +148,22 @@ export function TableauPdp({ mois, produits, commandes, moisDisponible, peutModi
         urgent: Math.max(0, Math.ceil(-cellules[index].reste)),
       }))
     );
-  const lienDe = (liste: Ligne[]) => `/production/planification?calculer=1&mois=${choisi}&pdp=` + encodeURIComponent(quantitesDe(liste));
+  // Le jour doit etre dans le mois affiche et pas avant demain ; sinon les boutons restent grises
+  const dernierJour = dernierJourDuMois(choisi);
+  const premierPossible = `${choisi}-01` > jourMinimum ? `${choisi}-01` : jourMinimum;
+  const jourDuMois = jourChoisiValide(premierJour, premierPossible, dernierJour);
+  const lienDe = (liste: Ligne[]) =>
+    `/production/planification?calculer=1&mois=${choisi}&debut=${jourDuMois ?? ""}&pdp=` + encodeURIComponent(quantitesDe(liste));
   const lien = lienDe(aLancer);
 
   // Verification de la capacite des chaines pour le mois (le resultat n'est montre que pour ces quantites-la)
   const texteQuantites = quantitesDe(aLancer);
-  const cleVerification = `${choisi}|${texteQuantites}`;
+  const cleVerification = `${choisi}|${jourDuMois ?? ""}|${texteQuantites}`;
   const [verification, setVerification] = useState<{ cle: string; capacite: CapaciteDuMois | null; message: string } | null>(null);
   const [verifie, lancerVerification] = useTransition();
   const verifier = () =>
     lancerVerification(async () => {
-      const resultat = await verifierCapaciteMoisAction(choisi, texteQuantites);
+      const resultat = await verifierCapaciteMoisAction(choisi, texteQuantites, jourDuMois ?? "");
       setVerification(resultat.ok ? { cle: cleVerification, capacite: resultat.capacite, message: "" } : { cle: cleVerification, capacite: null, message: resultat.message });
     });
 
@@ -311,20 +321,34 @@ export function TableauPdp({ mois, produits, commandes, moisDisponible, peutModi
             <p className="text-sm font-semibold text-slate-700">
               {libelleMois(choisi)} : {aLancer.length} produit(s) a fabriquer, {f(totalALancer)} cartons
             </p>
+            <label className="grid gap-1 text-xs font-semibold text-slate-500">
+              Premier jour des PL
+              <input
+                type="date"
+                value={premierJour}
+                min={premierPossible}
+                max={dernierJour}
+                onChange={(event) => setPremierJour(event.target.value)}
+                className={`rounded-2xl border px-4 py-2 text-sm font-normal text-slate-900 ${jourDuMois ? "border-slate-200" : "border-amber-400 bg-amber-50"}`}
+              />
+            </label>
             {aLancer.length > 0 ? (
               <button
                 type="button"
                 onClick={verifier}
-                disabled={verifie}
+                disabled={verifie || !jourDuMois}
+                title={jourDuMois ? undefined : "Choisis d'abord le premier jour des PL"}
                 className="rounded-2xl border border-sky-300 bg-white px-5 py-3 text-sm font-semibold text-sky-800 disabled:opacity-60"
               >
                 {verifie ? "Verification en cours (quelques secondes)..." : "Verifier la capacite des chaines"}
               </button>
             ) : null}
-            {peutPlanifier && aLancer.length > 0 ? (
+            {peutPlanifier && aLancer.length > 0 && jourDuMois ? (
               <Link href={lien} className="rounded-2xl bg-sky-700 px-6 py-3 text-sm font-semibold text-white">
-                Lancer le programme ({aLancer.length} produits)
+                Lancer le programme ({aLancer.length} produits, a partir du {jourDuMois.split("-").reverse().join("/")})
               </Link>
+            ) : peutPlanifier && aLancer.length > 0 ? (
+              <span className="rounded-2xl bg-slate-200 px-6 py-3 text-sm font-semibold text-slate-500">Choisis le premier jour des PL</span>
             ) : (
               <span className="rounded-2xl bg-slate-200 px-6 py-3 text-sm font-semibold text-slate-500">Lancer le programme</span>
             )}
@@ -429,7 +453,7 @@ export function TableauPdp({ mois, produits, commandes, moisDisponible, peutModi
                       </td>
                       <td className={`${CASE} ${cellule.fin < 0 ? "font-bold text-red-700" : ""}`}>{f(cellule.fin)}</td>
                       <td className="px-3 py-1.5 text-center">
-                        {peutPlanifier && cellule.fabrique > 0 ? (
+                        {peutPlanifier && cellule.fabrique > 0 && jourDuMois ? (
                           <Link
                             href={lienDe([{ produit, cellules }])}
                             title={`Lancer seulement ${produit.nom} : ${f(cellule.fabrique)} cartons`}
@@ -437,6 +461,10 @@ export function TableauPdp({ mois, produits, commandes, moisDisponible, peutModi
                           >
                             Lancer
                           </Link>
+                        ) : peutPlanifier && cellule.fabrique > 0 ? (
+                          <span title="Choisis d'abord le premier jour des PL" className="rounded-xl bg-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-400">
+                            Lancer
+                          </span>
                         ) : (
                           <span className="text-slate-300">-</span>
                         )}

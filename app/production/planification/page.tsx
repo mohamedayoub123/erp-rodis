@@ -7,7 +7,7 @@ import { calculerProposition, NOMBRE_DE_JOURS } from "./donnees";
 import { Proposition } from "./proposition";
 import { ListeACompleter } from "./a-completer";
 import { prochainJourDeTravail, type NonPlanifie, type RaisonNonPlanifie } from "@/lib/planification-calcul";
-import { libelleMois, lireQuantites, moisValide, premierJourDuMois } from "@/lib/pdp-calcul";
+import { jourChoisiValide, libelleMois, lireQuantites, moisValide } from "@/lib/pdp-calcul";
 import { capaciteDuMois, dernierJourDuMois } from "@/lib/capacite-mois";
 import { AvisCapacite } from "@/app/production/pdp/avis-capacite";
 
@@ -72,15 +72,18 @@ export default async function PlanificationPage({
   const peutModifierArticles = await canWritePageUser(utilisateur, "articlesProduitFini");
 
   const minimum = prochainJourDeTravail();
-  // Venue du PDP : les quantites choisies remplacent le calcul des commandes et du stock, et le programme commence au debut du mois choisi
+  // Venue du PDP : les quantites choisies remplacent le calcul des commandes et du stock, et le programme commence le jour choisi dans le PDP
+  // (jamais tout seul demain : sans jour valable dans le mois, rien n'est calcule tant qu'il n'est pas choisi)
   const voulus = params.pdp !== undefined ? lireQuantites(params.pdp) : undefined;
   const moisPdp = voulus && moisValide(params.mois) ? params.mois : null;
-  const debutParDefaut = moisPdp ? premierJourDuMois(moisPdp, minimum) : minimum;
-  const debut = /^\d{4}-\d{2}-\d{2}$/.test(params.debut ?? "") && (params.debut as string) >= minimum ? (params.debut as string) : debutParDefaut;
+  const jourChoisi = moisPdp
+    ? jourChoisiValide(params.debut, `${moisPdp}-01` > minimum ? `${moisPdp}-01` : minimum, dernierJourDuMois(moisPdp))
+    : jourChoisiValide(params.debut, minimum);
+  const debut = jourChoisi ?? (voulus ? "" : minimum);
 
   let proposition: Awaited<ReturnType<typeof calculerProposition>> | null = null;
   let erreur: string | null = null;
-  if (peutVoir && params.calculer === "1") {
+  if (peutVoir && params.calculer === "1" && debut) {
     try {
       proposition = await calculerProposition(debut, voulus, moisPdp ? dernierJourDuMois(moisPdp) : undefined);
     } catch (e) {
@@ -122,6 +125,8 @@ export default async function PlanificationPage({
                   type="date"
                   name="debut"
                   min={minimum}
+                  max={moisPdp ? dernierJourDuMois(moisPdp) : undefined}
+                  required={Boolean(voulus)}
                   defaultValue={debut}
                   className="rounded-2xl border border-slate-200 px-4 py-3 text-sm font-normal text-slate-900"
                 />
@@ -148,6 +153,12 @@ export default async function PlanificationPage({
         ) : null}
 
         {erreur ? <p className="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-800">{erreur}</p> : null}
+
+        {voulus && !debut && params.calculer === "1" ? (
+          <p className="rounded-2xl border border-amber-300 bg-amber-50 px-5 py-4 text-sm font-semibold text-amber-900">
+            Choisis le premier jour des PL{moisPdp ? ` (dans ${libelleMois(moisPdp)})` : ""}, puis clique sur &quot;Calculer la proposition&quot; : rien ne commence tout seul demain.
+          </p>
+        ) : null}
 
         {proposition ? (
           <>
