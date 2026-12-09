@@ -12,7 +12,9 @@ import {
   type CommandeOuverte,
   type ProduitPdp,
 } from "@/lib/pdp-calcul";
-import { changerMoisPlanifieAction } from "./actions";
+import { changerMoisPlanifieAction, verifierCapaciteMoisAction } from "./actions";
+import { AvisCapacite } from "./avis-capacite";
+import type { CapaciteDuMois } from "@/lib/capacite-mois";
 
 const f = (valeur: number) => Math.round(valeur).toLocaleString("fr-FR");
 const sansAccent = (texte: string) => texte.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -41,6 +43,8 @@ export function TableauPdp({ mois, produits, commandes, moisDisponible, peutModi
   const [choisi, setChoisi] = useState(mois[0]);
   const [vue, setVue] = useState<"mois" | "tous">("mois");
   const [seulementBesoin, setSeulementBesoin] = useState(true);
+  // Seulement les produits dont le reste apres commandes est negatif (il manque pour livrer les commandes du mois)
+  const [seulementManque, setSeulementManque] = useState(false);
   const [recherche, setRecherche] = useState("");
   const [client, setClient] = useState("");
   const [saisies, setSaisies] = useState<Record<string, string>>({});
@@ -117,31 +121,41 @@ export function TableauPdp({ mois, produits, commandes, moisDisponible, peutModi
       .filter(({ produit, cellules }) => {
         if (client && !produit.commandes.some((commande) => commande.client === client)) return false;
         if (cherche && !sansAccent(produit.nom).includes(cherche)) return false;
+        if (seulementManque && !(vue === "tous" ? cellules.some((cellule) => cellule.reste < 0) : cellules[index].reste < 0)) return false;
         if (!seulementBesoin) return true;
         if (vue === "tous") return cellules.some((cellule) => cellule.fabrique > 0 || cellule.propose > 0);
         const cellule = cellules[index];
         return cellule.fabrique > 0 || cellule.propose > 0 || cellule.saisi;
       })
       .sort((a, b) => (vue === "mois" ? b.cellules[index].propose - a.cellules[index].propose : 0));
-  }, [lignes, client, recherche, seulementBesoin, vue, index]);
+  }, [lignes, client, recherche, seulementBesoin, seulementManque, vue, index]);
 
   const aLancer = visibles.filter(({ cellules }) => cellules[index].fabrique > 0);
   const totalALancer = aLancer.reduce((somme, { cellules }) => somme + cellules[index].fabrique, 0);
   // Lancer tout ce qui est affiche d'un coup, ou un seul produit (meme lien, un seul produit dedans)
-  const lienDe = (liste: Ligne[]) =>
-    `/production/planification?calculer=1&mois=${choisi}&pdp=` +
-    encodeURIComponent(
-      ecrireQuantites(
-        liste.map(({ produit, cellules }) => ({
-          articleId: produit.articleId,
-          cartons: cellules[index].fabrique,
-          motif: motifDuMois(cellules[index]),
-          // Le manque des commandes (apres le stock) est urgent ; la remontee vers le Max passe ensuite, en stock
-          urgent: Math.max(0, Math.ceil(-cellules[index].reste)),
-        }))
-      )
+  const quantitesDe = (liste: Ligne[]) =>
+    ecrireQuantites(
+      liste.map(({ produit, cellules }) => ({
+        articleId: produit.articleId,
+        cartons: cellules[index].fabrique,
+        motif: motifDuMois(cellules[index]),
+        // Le manque des commandes (apres le stock) est urgent ; la remontee vers le Max passe ensuite, en stock
+        urgent: Math.max(0, Math.ceil(-cellules[index].reste)),
+      }))
     );
+  const lienDe = (liste: Ligne[]) => `/production/planification?calculer=1&mois=${choisi}&pdp=` + encodeURIComponent(quantitesDe(liste));
   const lien = lienDe(aLancer);
+
+  // Verification de la capacite des chaines pour le mois (le resultat n'est montre que pour ces quantites-la)
+  const texteQuantites = quantitesDe(aLancer);
+  const cleVerification = `${choisi}|${texteQuantites}`;
+  const [verification, setVerification] = useState<{ cle: string; capacite: CapaciteDuMois | null; message: string } | null>(null);
+  const [verifie, lancerVerification] = useTransition();
+  const verifier = () =>
+    lancerVerification(async () => {
+      const resultat = await verifierCapaciteMoisAction(choisi, texteQuantites);
+      setVerification(resultat.ok ? { cle: cleVerification, capacite: resultat.capacite, message: "" } : { cle: cleVerification, capacite: null, message: resultat.message });
+    });
 
   // Le panneau : les clients qui ont commande ce produit pour ce mois (un client qui a plusieurs commandes est additionne)
   const clientsDuDetail = useMemo(() => {
@@ -281,6 +295,10 @@ export function TableauPdp({ mois, produits, commandes, moisDisponible, peutModi
             <input type="checkbox" checked={seulementBesoin} onChange={(event) => setSeulementBesoin(event.target.checked)} />
             Besoin a fabriquer seulement
           </label>
+          <label className="flex items-center gap-2 rounded-2xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700">
+            <input type="checkbox" checked={seulementManque} onChange={(event) => setSeulementManque(event.target.checked)} />
+            Reste apres commandes negatif seulement
+          </label>
           <p className="pb-2 text-xs text-slate-500">
             {visibles.length} produit(s) affiches sur {produits.length}
           </p>
@@ -293,6 +311,16 @@ export function TableauPdp({ mois, produits, commandes, moisDisponible, peutModi
             <p className="text-sm font-semibold text-slate-700">
               {libelleMois(choisi)} : {aLancer.length} produit(s) a fabriquer, {f(totalALancer)} cartons
             </p>
+            {aLancer.length > 0 ? (
+              <button
+                type="button"
+                onClick={verifier}
+                disabled={verifie}
+                className="rounded-2xl border border-sky-300 bg-white px-5 py-3 text-sm font-semibold text-sky-800 disabled:opacity-60"
+              >
+                {verifie ? "Verification en cours (quelques secondes)..." : "Verifier la capacite des chaines"}
+              </button>
+            ) : null}
             {peutPlanifier && aLancer.length > 0 ? (
               <Link href={lien} className="rounded-2xl bg-sky-700 px-6 py-3 text-sm font-semibold text-white">
                 Lancer le programme ({aLancer.length} produits)
@@ -301,6 +329,15 @@ export function TableauPdp({ mois, produits, commandes, moisDisponible, peutModi
               <span className="rounded-2xl bg-slate-200 px-6 py-3 text-sm font-semibold text-slate-500">Lancer le programme</span>
             )}
           </div>
+          {verification && verification.cle === cleVerification ? (
+            <div className="border-t border-slate-100 px-5 py-4">
+              {verification.capacite ? (
+                <AvisCapacite mois={libelleMois(choisi)} capacite={verification.capacite} />
+              ) : (
+                <p className="text-sm font-semibold text-red-700">{verification.message}</p>
+              )}
+            </div>
+          ) : null}
           <div className="max-h-[70vh] overflow-auto border-t border-slate-100">
             <table className="min-w-full text-left text-sm">
               <thead className="sticky top-0 z-10 bg-slate-50 text-slate-500">

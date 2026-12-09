@@ -107,7 +107,9 @@ const cleChaine = (zone: string | null, nom: string | null) =>
   `${String(zone || "-").trim().toLowerCase()}::${String(nom || "").replace(/\s+/g, " ").trim().toLowerCase()}`;
 
 // voulus : les quantites choisies dans le PDP (article -> cartons) ; alors seuls ces produits sont programmes, avec ces quantites
-export async function calculerProposition(debut: string, voulus?: Map<number, QuantiteVoulue>): Promise<Proposition> {
+// finMois : dernier jour du mois choisi dans le PDP (aaaa-mm-jj) ; alors seules les journees de ce mois comptent, et ce qui ne tient pas
+// dans les chaines est signale ("Les chaines sont pleines")
+export async function calculerProposition(debut: string, voulus?: Map<number, QuantiteVoulue>, finMois?: string): Promise<Proposition> {
   const limite = isoIlYa(JOURS_DE_MARGE);
 
   const [articles, commandes, machines, produitsMachines, capacites, lignesRecentes, habitudes, enCoursParNom, stockMp, avancement, ti] =
@@ -359,7 +361,8 @@ export async function calculerProposition(debut: string, voulus?: Map<number, Qu
   aCompleter.sort((a, b) => a.motif.localeCompare(b.motif) || a.nom.localeCompare(b.nom, "fr"));
 
   // Temps deja pris sur les chaines par les programmes existants
-  const jours = joursDeTravail(debut, NOMBRE_DE_JOURS);
+  const joursDuMois = finMois ? joursDeTravail(debut, NOMBRE_DE_JOURS).filter((jour) => jour <= finMois) : [];
+  const jours = joursDuMois.length > 0 ? joursDuMois : joursDeTravail(debut, NOMBRE_DE_JOURS);
   const chaineParNom = new Map(chaines.map((machine) => [cleChaine(machine.zone, machine.nom), machine.id]));
   const minutesPrises = new Map<string, number>();
   const journees = new Set(jours);

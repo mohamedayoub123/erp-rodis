@@ -8,6 +8,8 @@ import { Proposition } from "./proposition";
 import { ListeACompleter } from "./a-completer";
 import { prochainJourDeTravail, type NonPlanifie, type RaisonNonPlanifie } from "@/lib/planification-calcul";
 import { libelleMois, lireQuantites, moisValide, premierJourDuMois } from "@/lib/pdp-calcul";
+import { capaciteDuMois, dernierJourDuMois } from "@/lib/capacite-mois";
+import { AvisCapacite } from "@/app/production/pdp/avis-capacite";
 
 // La proposition lit commandes, stocks, recettes et programmes : quelques secondes
 export const maxDuration = 60;
@@ -80,7 +82,7 @@ export default async function PlanificationPage({
   let erreur: string | null = null;
   if (peutVoir && params.calculer === "1") {
     try {
-      proposition = await calculerProposition(debut, voulus);
+      proposition = await calculerProposition(debut, voulus, moisPdp ? dernierJourDuMois(moisPdp) : undefined);
     } catch (e) {
       erreur = e instanceof Error ? e.message : "Calcul impossible.";
     }
@@ -98,7 +100,8 @@ export default async function PlanificationPage({
                 D&apos;abord les manques des commandes (la plus ancienne en premier, sans les commandes Stand), sur toutes les chaines libres ; le stock passe
                 ensuite : un produit dont le reste apres toutes les livraisons arrive au Min remonte au Max, et on continue jusqu&apos;au Max tant que des
                 programmes sont en cours. Chaque produit prend toutes les chaines qui savent le faire le meme jour, et une 2eme journee seulement si elles
-                ne suffisent pas. Vrac par 50 kg. Journees de 8 h par chaine, du lundi au vendredi. S&apos;il manque des articles de conditionnement, on
+                ne suffisent pas. Vrac par 50 kg ; en automatique, une chaine qui fait sa journee entiere prepare des preparations pleines (le vrac monte au multiple du Max
+                d&apos;une preparation, le surplus reste a recuperer). Journees de 8 h par chaine, du lundi au vendredi. S&apos;il manque des articles de conditionnement, on
                 programme au moins ce que ceux qui sont en stock permettent ; le reste attend (liste en bas) et est propose de nouveau, avec une
                 notification, quand des articles rentrent.
               </p>
@@ -152,6 +155,7 @@ export default async function PlanificationPage({
               {proposition.nombreProduits} produit(s) a produire : {proposition.lignes.length} ligne(s) proposees sur{" "}
               {new Set(proposition.lignes.map((l) => l.date)).size} journee(s), {proposition.nonPlanifies.length} non programme(s).
             </p>
+            {moisPdp ? <AvisCapacite mois={libelleMois(moisPdp)} capacite={capaciteDuMois(proposition.nonPlanifies)} /> : null}
             {proposition.aCompleter.length > 0 ? (
               <ListeACompleter produits={proposition.aCompleter} peutModifier={peutModifierArticles} />
             ) : null}

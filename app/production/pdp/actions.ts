@@ -1,11 +1,33 @@
 "use server";
 
 import { supabaseServer } from "@/lib/supabase-server";
-import { canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
+import { canViewPageUser, canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
 import { moisPlanifieDisponible, SQL_MOIS_PLANIFIE } from "@/lib/mois-planifie-commande";
-import { moisValide } from "@/lib/pdp-calcul";
+import { lireQuantites, moisValide, premierJourDuMois } from "@/lib/pdp-calcul";
+import { calculerProposition } from "@/app/production/planification/donnees";
+import { prochainJourDeTravail } from "@/lib/planification-calcul";
+import { capaciteDuMois, dernierJourDuMois, type CapaciteDuMois } from "@/lib/capacite-mois";
 
 type Resultat = { ok: true } | { ok: false; message: string };
+
+// Les chaines ont-elles la capacite de faire ces quantites dans les journees du mois ? Meme calcul que "Lancer le programme", limite au mois.
+// Renvoie ce qui ne tient pas : les commandes (a decaler au mois suivant) et le stock (a planifier le mois suivant).
+export async function verifierCapaciteMoisAction(
+  mois: string,
+  quantites: string
+): Promise<{ ok: true; capacite: CapaciteDuMois } | { ok: false; message: string }> {
+  const utilisateur = await getCurrentStockUser();
+  if (!(await canViewPageUser(utilisateur, "productionPdp"))) return { ok: false, message: "Ce compte ne peut pas voir le PDP." };
+  if (!moisValide(mois)) return { ok: false, message: "Mois invalide." };
+  const voulus = lireQuantites(quantites);
+  if (voulus.size === 0) return { ok: false, message: "Rien a fabriquer ce mois." };
+  try {
+    const proposition = await calculerProposition(premierJourDuMois(mois, prochainJourDeTravail()), voulus, dernierJourDuMois(mois));
+    return { ok: true, capacite: capaciteDuMois(proposition.nonPlanifies) };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : "Calcul impossible." };
+  }
+}
 
 // Choisit le mois pour lequel une commande est planifiee (null : plus de mois, elle compte dans le premier mois du PDP).
 // Renvoie un message lisible au lieu de lever une exception : en production Next.js masque le texte des exceptions des Server Actions.
