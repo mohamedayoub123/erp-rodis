@@ -137,7 +137,20 @@ type Quantite = {
 };
 // La cuve et les limites d'une preparation de vrac : celles de sa plus grosse contenance
 type Cuve = { fabricationId: number | null; plateforme: string; min: number | null; max: number | null };
-type Part = { date: string; machineId: number; capacite: number; vrac: number; cartons: number; minutes: number };
+// surplus : kg de vrac ajoutes pour completer une preparation (journee pleine en automatique), a recuperer apres les cartons
+type Part = { date: string; machineId: number; capacite: number; vrac: number; cartons: number; minutes: number; surplus: number };
+
+// Une chaine qui fait sa journee entiere en automatique (plateforme A) prepare des preparations pleines : le vrac monte au multiple du Max
+// d'une preparation quand il en manque peu (moins de 10 % du Max). Les cartons ne changent pas : le surplus reste en vrac a recuperer
+// (meme marque que les autres lignes, le Dispatch garde les cartons).
+const TOLERANCE_PREPARATION_PLEINE = 0.1;
+const MINUTES_JOURNEE_PLEINE = 470;
+function surplusPourPreparationPleine(produit: ProduitAPlanifier, vrac: number, finDeJournee: number): number {
+  const max = produit.limites.max;
+  if (produit.plateforme !== "A" || !max || max <= 0 || finDeJournee < MINUTES_JOURNEE_PLEINE) return 0;
+  const complet = Math.ceil((vrac - EPS) / max) * max;
+  return complet > vrac + EPS && complet - vrac <= TOLERANCE_PREPARATION_PLEINE * max + EPS ? complet - vrac : 0;
+}
 type Essai = { parts: Part[]; resteVrac: number; resteCartons: number; fin: number; premiere: number };
 
 const kgDuCarton = (produit: ProduitAPlanifier) => (produit.contenance ?? 0) * (produit.piecesParCarton ?? 0);
@@ -374,7 +387,8 @@ export function calculerPlanification(entrees: EntreesPlanification): { lignes: 
         );
         const choix = options[0];
         const { machineId, capacite } = choix.chaine;
-        parts.push({ date, machineId, capacite, vrac: choix.vrac, cartons: choix.cartons, minutes: choix.minutes });
+        const surplus = recuperation ? 0 : surplusPourPreparationPleine(produit, choix.vrac, choix.prises + choix.minutes);
+        parts.push({ date, machineId, capacite, vrac: choix.vrac, cartons: choix.cartons, minutes: choix.minutes, surplus });
         libres.splice(libres.indexOf(choix.chaine), 1);
         vracReste -= choix.vrac;
         cartonsReste -= choix.cartons;
@@ -430,13 +444,19 @@ export function calculerPlanification(entrees: EntreesPlanification): { lignes: 
         nom: produit.nom,
         type: produit.type,
         cartons: part.cartons,
-        vrac: arrondi2(part.vrac),
+        vrac: arrondi2(part.vrac + part.surplus),
         fabricationId: cuve.fabricationId,
         plateforme: cuve.plateforme,
         minutes: part.minutes,
         cartonsPossibles: entierInf((MINUTES_PAR_JOUR * part.capacite) / (produit.piecesParCarton as number)),
         motif,
-        note: index === essai.parts.length - 1 && essai.resteVrac <= EPS ? note : null,
+        note:
+          [
+            part.surplus > EPS ? `Preparation complete : ${MARQUE_RECUPERATION} (${nombre(part.surplus)} kg)` : null,
+            index === essai.parts.length - 1 && essai.resteVrac <= EPS ? note : null,
+          ]
+            .filter(Boolean)
+            .join(" - ") || null,
         resteApresLivraison: stockApresCommandes(produit),
         stockMin: produit.stockMin,
         stockMax: produit.stockMax,
@@ -471,12 +491,13 @@ export function calculerPlanification(entrees: EntreesPlanification): { lignes: 
   }
 
   // Une preparation trop petite pour etre coupee en deux (moins de 2 fois le Min) se fait entiere le meme jour : la
-  // premiere journee ou toutes ses contenances tiennent, null s il n y en a pas
-  function journeeUnique(quantites: Quantite[], journees: number[]): number | null {
+  // premiere journee ou toutes ses contenances tiennent (avec le meme Min que le placement, sinon une journee deja en partie prise
+  // est choisie puis refusee et rien n'est place), null s il n y en a pas
+  function journeeUnique(quantites: Quantite[], journees: number[], minimumKg: number): number | null {
     for (const index of journees) {
       const avant = new Map(charge);
       const tient = quantites.every((quantite) => {
-        const essai = essayer(quantite, 0, [index]);
+        const essai = essayer(quantite, minimumKg, [index]);
         if (essai.resteVrac > EPS) return false;
         for (const part of essai.parts) {
           const cle = `${part.date}::${part.machineId}`;
@@ -579,7 +600,7 @@ export function calculerPlanification(entrees: EntreesPlanification): { lignes: 
       quantites.sort((a, b) => a.motif.localeCompare(b.motif) || b.vrac - a.vrac);
       let journees = journeesPour(cleVrac);
       if (cuve.min && quantites.reduce((somme, q) => somme + q.vrac, 0) < 2 * cuve.min) {
-        const seule = journeeUnique(quantites, journees);
+        const seule = journeeUnique(quantites, journees, minimumKg);
         if (seule !== null) journees = [seule];
       }
       for (const quantite of quantites) enregistrer(quantite, essayer(quantite, minimumKg, journees), cuve);

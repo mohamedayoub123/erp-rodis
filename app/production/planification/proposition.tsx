@@ -249,7 +249,14 @@ export function Proposition({
                           ) : null}
                         </td>
                         <td className="px-2 py-2">{caseQuantite(ligne, "cartons", choix.cartons, bloquee)}</td>
-                        <td className="px-2 py-2 text-slate-500">{format(ligne.cartonsPossibles)}</td>
+                        <td className="px-2 py-2 text-slate-500">
+                          {format(ligne.cartonsPossibles)}
+                          {ligne.minutesDejaPrises > 0 ? (
+                            <span className="block text-[11px] font-semibold text-amber-700" title="Des programmes existent deja sur cette chaine ce jour-la">
+                              deja {format(ligne.minutesDejaPrises)} min programmees, il reste {format(Math.max(0, MINUTES_JOURNEE - ligne.minutesDejaPrises))} min
+                            </span>
+                          ) : null}
+                        </td>
                         <td className="px-2 py-2">{caseQuantite(ligne, "vrac", choix.vrac, bloquee)}</td>
                         <td className="whitespace-nowrap px-2 py-2 text-slate-600">
                           {ligne.fabricationId ? `${fabrications[ligne.fabricationId] ?? "-"} (${ligne.plateforme})` : "-"}
