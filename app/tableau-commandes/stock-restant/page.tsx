@@ -14,7 +14,8 @@ import { TOUS, cleType, libelleType, COULEURS_TYPE } from "../types-article";
 // STOCK RESTANT par TYPE de produit fini (champ "Type" de la fiche article : hydratant, clarifiant, gel douche, pommade...) : on choisit le type, la page
 // donne tous les articles de ce type qui sont commandes avec DEUX colonnes seulement - le Stock (stock PF) et le Stock restant = ce qui restera en stock
 // apres les commandes ET apres les programmes en cours (stock + programme en cours - commande, negatif = il manquera). Meme calcul et memes articles que la
-// page Commandes par type (lib/composants-conditionnement.ts) : toutes les commandes non livrees (En cours, Stand, BL transforme), stock PF comme la page
+// page Commandes par type (lib/composants-conditionnement.ts), SAUF les commandes Stand qui ne comptent pas (rien n'est fabrique pour elles, comme dans la
+// planification automatique) : commandes non livrees En cours et BL transforme, stock PF comme la page
 // Stock (les articles du meme nom partagent leur stock), programme en cours = emballe pas encore en stock + reste a conditionner / emballer (cartons entiers).
 // Le filtre "Programme en cours : PD" (app/tableau-commandes/filtre-pd.tsx) choisit les PD dont le programme en cours compte : seuls les PD qui
 // contiennent des articles du type choisi sont proposes (lib/programme-en-cours-par-pd.ts).
@@ -49,14 +50,14 @@ export default async function StockRestantParTypePage({ searchParams }: { search
   try {
     calcul = await calculerCartonsAProduireGlobal(
       articlesTous.map((article) => ({ id: article.id, nom_article: article.nom_article, nature: article.nature })),
-      { articleIds: idsDuType, parPd: true }
+      { articleIds: idsDuType, parPd: true, sansStand: true }
     );
   } catch (e) {
     calculErreur = e instanceof Error ? e.message : "Calcul impossible.";
   }
   const erreur = articlesErreur || calculErreur;
 
-  // Resume par type : articles commandes et cartons commandes (toutes les commandes non livrees)
+  // Resume par type : articles commandes et cartons commandes (commandes non livrees, sans les Stand)
   const resumeParType = new Map<string, { articles: Set<number>; cartons: number }>();
   // Detail du type choisi, une ligne par NOM d'article (les articles du meme nom partagent stock et programmes)
   const detailParCle = new Map<string, DetailArticle>();
@@ -115,9 +116,9 @@ export default async function StockRestantParTypePage({ searchParams }: { search
               <p className="text-sm font-semibold uppercase tracking-[0.16em] text-blue-700">Gestion Stock PF</p>
               <h1 className="mt-2 text-3xl font-black tracking-tight text-slate-900">Stock restant par type de produit fini</h1>
               <p className="mt-2 max-w-3xl text-sm text-slate-600">
-                Choisis un type : tous les articles de ce type qui sont commandes (commandes non livrees : en cours, stand, BL transforme), avec seulement le
-                stock et le stock restant apres les commandes ET apres les programmes en cours (stock + programme en cours - commande). Meme calcul que
-                Commandes par type. Le filtre &quot;Programme en cours&quot; permet de choisir les PD dont le programme en cours compte (seulement les PD
+                Choisis un type : tous les articles de ce type qui sont commandes (commandes non livrees : en cours, BL transforme ; les commandes Stand ne
+                comptent pas), avec seulement le stock et le stock restant apres les commandes ET apres les programmes en cours (stock + programme en
+                cours - commande). Meme calcul que la planification automatique. Le filtre &quot;Programme en cours&quot; permet de choisir les PD dont le programme en cours compte (seulement les PD
                 qui contiennent des articles du type choisi).
               </p>
             </div>

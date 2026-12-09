@@ -29,15 +29,13 @@ type MpRow = { id: number; nom_article: string | null; unite: string | null; sou
 type ArticleRecetteRow = { id: number; nom_article: string | null; quantite_recette_base: number | null };
 type ArticleNomRow = { id: number; nom_article: string | null; nature: string | null };
 
-async function lireIdsCommandesOuvertes(): Promise<number[]> {
+// sansStand : ignore aussi les commandes Stand (rien n'est fabrique pour elles), comme la planification automatique
+async function lireIdsCommandesOuvertes(sansStand = false): Promise<number[]> {
   const ids: number[] = [];
   for (let debut = 0; ; debut += 1000) {
-    const { data, error } = await supabaseServer
-      .from("commandes")
-      .select("id")
-      .neq("statut", "LIVREE")
-      .order("id", { ascending: true })
-      .range(debut, debut + 999);
+    let requete = supabaseServer.from("commandes").select("id").neq("statut", "LIVREE");
+    if (sansStand) requete = requete.neq("statut", "STAND");
+    const { data, error } = await requete.order("id", { ascending: true }).range(debut, debut + 999);
     if (error) throw new Error(error.message);
     const page = (data ?? []) as { id: number }[];
     ids.push(...page.map((ligne) => ligne.id));
@@ -94,12 +92,13 @@ export function cartonsAProduireParArticle(params: {
 // article, le stock PF et les programmes en cours par nom.
 // parPd (optionnel) : renvoie aussi, pour chaque nom d'article, son programme en cours reparti entre les PD (enCoursParPd - vide sans cette option) :
 // la somme des PD d'un article est son programme en cours qtEnCoursParNom.
+// sansStand (optionnel) : ignore les commandes au statut Stand (page Stock restant, comme la planification automatique).
 // aProduire : cartons a produire APRES tout le programme en cours (pour la fabrication du vrac et les projections de stock PF).
 // aProduireConditionnement : cartons dont les ARTICLES DE CONDITIONNEMENT restent a couvrir = commande - stock PF - cartons deja emballes
 // seulement (un programme en cours ne fait pas disparaitre le besoin de flacons / capsules tant qu'ils ne sont pas consommes).
 export async function calculerCartonsAProduireGlobal(
   articlesGlobaux: ArticleNomRow[],
-  options?: { articleIds?: Set<number>; parPd?: boolean }
+  options?: { articleIds?: Set<number>; parPd?: boolean; sansStand?: boolean }
 ): Promise<{
   lignes: { commande_id: number; article_id: number | null; quantite_demandee: number | null }[];
   cartonsParId: Map<number, number>;
@@ -110,7 +109,7 @@ export async function calculerCartonsAProduireGlobal(
   aProduire: (articleId: number) => number;
   aProduireConditionnement: (articleId: number) => number;
 }> {
-  const lignes = await lireIdsCommandesOuvertes().then((ids) => lireLignes(ids));
+  const lignes = await lireIdsCommandesOuvertes(options?.sansStand).then((ids) => lireLignes(ids));
   const cartonsParId = cartonsCommandesParArticle(lignes);
   const cleParId = new Map<number, string>();
   for (const article of articlesGlobaux) cleParId.set(article.id, normalizeArticle(String(article.nom_article ?? "")));
