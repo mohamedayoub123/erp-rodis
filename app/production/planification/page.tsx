@@ -102,8 +102,9 @@ export default async function PlanificationPage({
               <p className="mt-2 max-w-3xl text-sm text-slate-600">
                 D&apos;abord les manques des commandes (la plus ancienne en premier, sans les commandes Stand), sur toutes les chaines libres ; le stock passe
                 ensuite : un produit dont le reste apres toutes les livraisons arrive au Min remonte au Max, et on continue jusqu&apos;au Max tant que des
-                programmes sont en cours. Chaque produit prend toutes les chaines qui savent le faire le meme jour, et une 2eme journee seulement si elles
-                ne suffisent pas. Vrac par 50 kg ; en automatique, une chaine qui fait sa journee entiere prepare des preparations pleines (le vrac monte au batch entier, comme
+                programmes sont en cours. Une commande prend toutes les chaines qui savent la faire le meme jour (une 2eme journee seulement si elles ne suffisent pas) ; le
+                stock se melange : chaque jour les produits prennent une chaine chacun a tour de role (le plus en manque d&apos;abord), puis les chaines restees
+                libres, pour arriver ensemble vers leur Max. Vrac par 50 kg ; en automatique, une chaine qui fait sa journee entiere prepare des preparations pleines (le vrac monte au batch entier, comme
                 le programme par ligne) et fait les cartons en plus en heures supplementaires (une heure au maximum par chaine et par jour). Journees de 8 h par chaine, du lundi au vendredi. S&apos;il manque des articles de conditionnement, on
                 programme au moins ce que ceux qui sont en stock permettent ; le reste attend (liste en bas) et est propose de nouveau, avec une
                 notification, quand des articles rentrent.

@@ -1,9 +1,11 @@
 // Planification automatique : calcul seul (aucun acces base).
 // 1) d'abord les manques des commandes (la plus ancienne en premier), 2) puis remettre au Max les produits arrives au Min.
 // Le Min / Max de stock se regarde sur ce qui reste une fois TOUTES les commandes livrees (stockApresCommandes).
-// Un produit (commande ou stock) prend toutes les chaines libres qui savent le faire, le meme jour, pour finir au plus vite ; une
-// 2eme journee seulement si elles ne suffisent pas. Le stock ne passe que sur le temps qui reste apres les commandes. Les articles
-// de conditionnement d'une commande en attente sont gardes pour elle.
+// Une commande prend toutes les chaines libres qui savent la faire, le meme jour, pour finir au plus vite ; une 2eme journee seulement
+// si elles ne suffisent pas. Le stock se melange : jour apres jour, les produits prennent une chaine chacun a tour de role (le plus
+// en manque d'abord), puis les chaines restees libres, pour arriver ensemble vers leur Max ; un produit seul garde toutes les chaines.
+// Le stock ne passe que sur le temps qui reste apres les commandes. Les articles de conditionnement d'une commande en attente
+// sont gardes pour elle.
 // UNE preparation par vrac : le Min (kg) se partage entre toutes les contenances de ce vrac, sur les memes journees.
 // Le vrac est par 50 kg (lib/vrac-par-50.ts). Un produit sans stock vise (Max = 0) garde le besoin en cartons : le reste
 // du vrac est a recuperer. S'il manque des articles de conditionnement, on programme ce que ceux qui sont en stock permettent ;
@@ -160,6 +162,8 @@ function surplusPourPreparationPleine(produit: ProduitAPlanifier, vrac: number, 
   return minutesEnPlus <= MINUTES_SUPPLEMENTAIRES_MAX + EPS ? complet - vrac : 0;
 }
 type Essai = { parts: Part[]; resteVrac: number; resteCartons: number; fin: number; premiere: number };
+// Un produit de stock qui attend son tour : ce qui reste a placer (vrac et cartons) et ce qui est deja sur les lignes
+type PourTour = { quantite: Quantite; cuve: Cuve; minimumKg: number; reste: Quantite; resteCartons: number; dejaFait: number; fini: boolean };
 
 const kgDuCarton = (produit: ProduitAPlanifier) => (produit.contenance ?? 0) * (produit.piecesParCarton ?? 0);
 
@@ -331,11 +335,13 @@ export function calculerPlanification(entrees: EntreesPlanification): { lignes: 
 
   // Remplit les journees demandees avec les chaines donnees, sans rien reserver. Chaque ligne prend un multiple de 50 kg,
   // et au moins "minimumKg" quand elle est seule a faire sa preparation.
+  // maxChaines : au plus ce nombre de chaines par journee pour ce produit (le stock se melange avec les autres produits au premier tour)
   function remplir(
     quantite: Quantite,
     chaines: ProduitAPlanifier["chaines"],
     minimumKg: number,
-    journees: number[]
+    journees: number[],
+    maxChaines = Number.POSITIVE_INFINITY
   ): Essai {
     const { produit, recuperation } = quantite;
     const pieces = produit.piecesParCarton as number;
@@ -353,7 +359,8 @@ export function calculerPlanification(entrees: EntreesPlanification): { lignes: 
       if (vracReste <= EPS) break;
       const date = entrees.jours[index];
       const libres = [...chaines];
-      while (vracReste > EPS && libres.length > 0) {
+      let prisCeJour = 0;
+      while (vracReste > EPS && libres.length > 0 && prisCeJour < maxChaines) {
         if (plafonne && cartonsReste <= 0) {
           vracReste = 0; // ce qui reste du vrac ne fait plus un carton : il est a recuperer
           break;
@@ -398,6 +405,7 @@ export function calculerPlanification(entrees: EntreesPlanification): { lignes: 
         const surplus = recuperation ? 0 : surplusPourPreparationPleine(produit, choix.vrac, choix.cartons, capacite, choix.prises + choix.minutes);
         parts.push({ date, machineId, capacite, vrac: choix.vrac, cartons: choix.cartons, minutes: choix.minutes, surplus });
         libres.splice(libres.indexOf(choix.chaine), 1);
+        prisCeJour++;
         vracReste -= choix.vrac;
         cartonsReste -= choix.cartons;
         fin = Math.max(fin, index * MINUTES_PAR_JOUR + choix.prises + choix.minutes);
@@ -409,17 +417,20 @@ export function calculerPlanification(entrees: EntreesPlanification): { lignes: 
     return { parts, resteVrac, resteCartons, fin: resteVrac <= EPS ? fin : Number.POSITIVE_INFINITY, premiere: chaines[0]?.machineId ?? 0 };
   }
 
-  // Commande comme stock : toutes les chaines qui savent faire le produit travaillent en meme temps, la premiere journee ; on ne passe a
-  // une 2eme journee que si elles ne suffisent pas. Un petit besoin qu'une seule chaine finit dans la journee reste sur une seule chaine.
+  // Commande (et stock lie a une preparation deja prevue) : toutes les chaines qui savent faire le produit travaillent en meme temps, la
+  // premiere journee ; on ne passe a une 2eme journee que si elles ne suffisent pas. Un petit besoin qu'une seule chaine finit dans la
+  // journee reste sur une seule chaine. Le stock normal passe par tourDeRole.
   function essayer(quantite: Quantite, minimumKg: number, journees: number[]): Essai {
     const chaines = quantite.produit.chaines.filter((chaine) => chaineParId.has(chaine.machineId) && chaine.capacite > 0);
     return remplir(quantite, chaines, minimumKg, journees);
   }
 
-  function enregistrer(quantite: Quantite, essai: Essai, cuve: Cuve) {
+  // reporter : le reste (s'il y en a) n'est pas encore "non programme" : il sera repris par le 2eme tour du stock (chaines restees libres).
+  // dejaFait : cartons deja mis sur les lignes au 1er tour, pour que la note "de moins" compte l'ensemble.
+  function enregistrer(quantite: Quantite, essai: Essai, cuve: Cuve, reporter = false, dejaFait = 0) {
     const { produit, motif } = quantite;
     // Moins que le besoin a cause des 50 kg : compte sur les cartons vraiment mis sur les lignes
-    const faits = essai.parts.reduce((somme, part) => somme + part.cartons, 0);
+    const faits = dejaFait + essai.parts.reduce((somme, part) => somme + part.cartons, 0);
     const deMoins = !quantite.recuperation && quantite.cartons < quantite.besoin ? quantite.besoin - faits : 0;
     const noteDeBase =
       deMoins > 0
@@ -492,16 +503,52 @@ export function calculerPlanification(entrees: EntreesPlanification): { lignes: 
       dejaPlanifie.set(produit.articleId, prevu(produit) + cartons);
     });
 
-    if (essai.resteCartons > 0) {
-      nonPlanifies.push({
-        articleId: produit.articleId,
-        nom: produit.nom,
-        cartons: essai.resteCartons,
-        motif,
-        raison: "delai",
-        details: [`Les chaines sont pleines sur les ${entrees.jours.length} journees calculees`],
-      });
+    if (essai.resteCartons > 0 && !reporter) signalerDelai(produit, motif, essai.resteCartons);
+  }
+
+  function signalerDelai(produit: ProduitAPlanifier, motif: Motif, cartons: number) {
+    nonPlanifies.push({
+      articleId: produit.articleId,
+      nom: produit.nom,
+      cartons,
+      motif,
+      raison: "delai",
+      details: [`Les chaines sont pleines sur les ${entrees.jours.length} journees calculees`],
+    });
+  }
+
+  // Stock : tour de role, jour apres jour. Chaque jour les produits prennent une chaine chacun (dans l'ordre de leur besoin : le plus
+  // bas par rapport a son Min d'abord), puis un 2eme tour pour les chaines restees libres, etc. Un produit seul garde toutes les
+  // chaines ; plusieurs produits se melangent sur les chaines et arrivent ensemble vers leur Max, sans qu'une chaine reste vide.
+  function tourDeRole(produits: PourTour[]) {
+    for (let index = 0; index < entrees.jours.length && produits.some((p) => !p.fini); index++) {
+      const prises = new Map<PourTour, Set<number>>();
+      const sansPlace = new Set<PourTour>();
+      let place = true;
+      while (place) {
+        place = false;
+        for (const p of produits) {
+          if (p.fini || sansPlace.has(p)) continue;
+          const dejaCeJour = prises.get(p) ?? new Set<number>();
+          const chaines = p.quantite.produit.chaines.filter((chaine) => chaineParId.has(chaine.machineId) && chaine.capacite > 0 && !dejaCeJour.has(chaine.machineId));
+          const essai = chaines.length > 0 ? remplir(p.reste, chaines, p.minimumKg, [index], 1) : null;
+          if (!essai || essai.parts.length === 0) {
+            sansPlace.add(p); // les chaines ne se vident pas dans la journee : inutile de reessayer
+            continue;
+          }
+          enregistrer(p.quantite, essai, p.cuve, true, p.dejaFait);
+          for (const part of essai.parts) dejaCeJour.add(part.machineId);
+          prises.set(p, dejaCeJour);
+          p.dejaFait += essai.parts.reduce((somme, part) => somme + part.cartons, 0);
+          p.resteCartons = essai.resteCartons;
+          p.fini = essai.resteVrac <= EPS;
+          const cartons = p.quantite.recuperation ? essai.resteCartons : Math.min(essai.resteCartons, Math.max(0, p.quantite.cartons - p.dejaFait));
+          p.reste = { ...p.reste, vrac: essai.resteVrac, cartons };
+          place = true;
+        }
+      }
     }
+    for (const p of produits) if (!p.fini && p.resteCartons > 0) signalerDelai(p.quantite.produit, p.quantite.motif, p.resteCartons);
   }
 
   const toutesLesJournees = entrees.jours.map((_, index) => index);
@@ -612,6 +659,9 @@ export function calculerPlanification(entrees: EntreesPlanification): { lignes: 
       const cle = candidat.produit.cleVrac;
       groupes.set(cle, [...(groupes.get(cle) ?? []), candidat]);
     }
+    // Stock : tour de role entre les produits (voir tourDeRole). Restent a part : les commandes (elles prennent toutes les chaines capables),
+    // le stock lie a une preparation deja prevue pour son vrac et les preparations trop petites pour etre coupees.
+    const aTourner: PourTour[] = [];
     for (const [cleVrac, membres] of groupes) {
       const groupe = motif === "stock" ? membres.filter((candidat) => !joindre(candidat)) : membres;
       if (groupe.length === 0) continue;
@@ -622,12 +672,22 @@ export function calculerPlanification(entrees: EntreesPlanification): { lignes: 
       // Les commandes d'abord, puis les plus grosses
       quantites.sort((a, b) => a.motif.localeCompare(b.motif) || b.vrac - a.vrac);
       let journees = journeesPour(cleVrac);
-      if (cuve.min && quantites.reduce((somme, q) => somme + q.vrac, 0) < 2 * cuve.min) {
+      const petite = Boolean(cuve.min) && quantites.reduce((somme, q) => somme + q.vrac, 0) < 2 * (cuve.min as number);
+      if (petite) {
         const seule = journeeUnique(quantites, journees, minimumKg);
         if (seule !== null) journees = [seule];
       }
-      for (const quantite of quantites) enregistrer(quantite, essayer(quantite, minimumKg, journees), cuve);
+      const auTour = motif === "stock" && !petite && !preparationDuVrac.get(cleVrac)?.dates.size;
+      for (const quantite of quantites) {
+        if (!auTour) {
+          enregistrer(quantite, essayer(quantite, minimumKg, journees), cuve);
+          continue;
+        }
+        const resteCartons = quantite.recuperation ? quantite.cartons : entierSup(quantite.vrac / kgDuCarton(quantite.produit));
+        aTourner.push({ quantite, cuve, minimumKg, reste: quantite, resteCartons, dejaFait: 0, fini: false });
+      }
     }
+    tourDeRole(aTourner);
   }
 
   passe("commande", manqueCommandes, (a, b) =>
