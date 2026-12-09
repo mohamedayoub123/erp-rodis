@@ -129,109 +129,62 @@ export async function fetchAllCartonEntries(
   ligneIds?: number[],
   dateRange?: { from: string; toExclusive: string }
 ): Promise<CartonEntryRow[]> {
+  // Reduit le nombre de lignes rapatriees quand seule une periode precise est utile (ex: charge generale de Cout Reel, qui ne regarde jamais
+  // plus que les mois de l'article demande) - jamais applique quand l'appelant a besoin de tout l'historique (dateRange omis).
+  return lireEntreesParLignes<CartonEntryRow>("production_carton_entries", ligneIds, dateRange);
+}
+
+// Les trois lectures d'entrees (cartons, vrac, emballage) se font par paquets de numeros de ligne : toute la liste d'un coup (2 500 numeros et
+// plus = adresse de requete trop longue) faisait echouer la lecture, et l'erreur etait avalee - aucune entree n'etait lue, donc le reste a
+// conditionner / emballer d'un programme valait tout son programme et les "en cours" des produits etaient gonfles (le PDP n'envoyait plus
+// que ce qui n'avait pas de programme en cours). Meme correction que fetchAllCodeTermineRows.
+const PAQUET_LIGNES = 500;
+async function lireEntreesParLignes<T extends { id: number; date_jour: string }>(
+  table: "production_carton_entries" | "production_vrac_entries" | "production_emballage_entries",
+  ligneIds?: number[],
+  dateRange?: { from: string; toExclusive: string }
+): Promise<T[]> {
   if (ligneIds && ligneIds.length === 0) return [];
 
-  const rows: CartonEntryRow[] = [];
-  let from = 0;
+  const paquets: (number[] | undefined)[] = [];
+  if (ligneIds) for (let debut = 0; debut < ligneIds.length; debut += PAQUET_LIGNES) paquets.push(ligneIds.slice(debut, debut + PAQUET_LIGNES));
+  else paquets.push(undefined);
+
+  const rows: T[] = [];
   const pageSize = 1000;
+  for (const paquet of paquets) {
+    let from = 0;
+    while (true) {
+      let query = supabaseServer.from(table).select("id, programme_ligne_id, code, quantite, date_jour");
+      if (paquet) query = query.in("programme_ligne_id", paquet);
+      if (dateRange) query = query.gte("date_jour", dateRange.from).lt("date_jour", dateRange.toExclusive);
 
-  while (true) {
-    let query = supabaseServer
-      .from("production_carton_entries")
-      .select("id, programme_ligne_id, code, quantite, date_jour");
+      const { data, error } = await query
+        .order("date_jour", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, from + pageSize - 1);
 
-    if (ligneIds) {
-      query = query.in("programme_ligne_id", ligneIds);
+      if (error) break;
+
+      const chunk = (data ?? []) as unknown as T[];
+      rows.push(...chunk);
+
+      if (chunk.length < pageSize) break;
+      from += pageSize;
     }
-    // Reduit le nombre de lignes rapatriees quand seule une periode precise
-    // est utile (ex: charge generale de Cout Reel, qui ne regarde jamais
-    // plus que les mois de l'article demande) - jamais applique quand
-    // l'appelant a besoin de tout l'historique (dateRange omis).
-    if (dateRange) {
-      query = query.gte("date_jour", dateRange.from).lt("date_jour", dateRange.toExclusive);
-    }
-
-    const { data, error } = await query
-      .order("date_jour", { ascending: true })
-      .order("id", { ascending: true })
-      .range(from, from + pageSize - 1);
-
-    if (error) break;
-
-    const chunk = (data ?? []) as CartonEntryRow[];
-    rows.push(...chunk);
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
   }
 
+  // Meme ordre qu'une lecture en une seule fois (par date puis par numero)
+  if (paquets.length > 1) rows.sort((a, b) => (a.date_jour < b.date_jour ? -1 : a.date_jour > b.date_jour ? 1 : a.id - b.id));
   return rows;
 }
 
 export async function fetchAllVracEntries(ligneIds?: number[]): Promise<VracEntryRow[]> {
-  if (ligneIds && ligneIds.length === 0) return [];
-
-  const rows: VracEntryRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    let query = supabaseServer
-      .from("production_vrac_entries")
-      .select("id, programme_ligne_id, code, quantite, date_jour");
-
-    if (ligneIds) {
-      query = query.in("programme_ligne_id", ligneIds);
-    }
-
-    const { data, error } = await query
-      .order("date_jour", { ascending: true })
-      .order("id", { ascending: true })
-      .range(from, from + pageSize - 1);
-
-    if (error) break;
-
-    const chunk = (data ?? []) as VracEntryRow[];
-    rows.push(...chunk);
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return rows;
+  return lireEntreesParLignes<VracEntryRow>("production_vrac_entries", ligneIds);
 }
 
 export async function fetchAllEmballageEntries(ligneIds?: number[]): Promise<EmballageEntryRow[]> {
-  if (ligneIds && ligneIds.length === 0) return [];
-
-  const rows: EmballageEntryRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    let query = supabaseServer
-      .from("production_emballage_entries")
-      .select("id, programme_ligne_id, code, quantite, date_jour");
-
-    if (ligneIds) {
-      query = query.in("programme_ligne_id", ligneIds);
-    }
-
-    const { data, error } = await query
-      .order("date_jour", { ascending: true })
-      .order("id", { ascending: true })
-      .range(from, from + pageSize - 1);
-
-    if (error) break;
-
-    const chunk = (data ?? []) as EmballageEntryRow[];
-    rows.push(...chunk);
-
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return rows;
+  return lireEntreesParLignes<EmballageEntryRow>("production_emballage_entries", ligneIds);
 }
 
 // Associe chaque code deja enregistre dans "Historique Programme
