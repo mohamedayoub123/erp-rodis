@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { unstable_noStore as noStore } from "next/cache";
 import { canViewPageUser, canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
 import { BackButton } from "@/app/_components/back-button";
@@ -6,6 +7,7 @@ import { calculerProposition, NOMBRE_DE_JOURS } from "./donnees";
 import { Proposition } from "./proposition";
 import { ListeACompleter } from "./a-completer";
 import { prochainJourDeTravail, type NonPlanifie, type RaisonNonPlanifie } from "@/lib/planification-calcul";
+import { libelleMois, lireQuantites, moisValide, premierJourDuMois } from "@/lib/pdp-calcul";
 
 // La proposition lit commandes, stocks, recettes et programmes : quelques secondes
 export const maxDuration = 60;
@@ -57,7 +59,7 @@ function NonPlanifies({ titre, produits, ouvert }: { titre: string; produits: No
 export default async function PlanificationPage({
   searchParams,
 }: {
-  searchParams: Promise<{ calculer?: string; debut?: string }>;
+  searchParams: Promise<{ calculer?: string; debut?: string; pdp?: string; mois?: string }>;
 }) {
   noStore();
   const params = await searchParams;
@@ -68,13 +70,17 @@ export default async function PlanificationPage({
   const peutModifierArticles = await canWritePageUser(utilisateur, "articlesProduitFini");
 
   const minimum = prochainJourDeTravail();
-  const debut = /^\d{4}-\d{2}-\d{2}$/.test(params.debut ?? "") && (params.debut as string) >= minimum ? (params.debut as string) : minimum;
+  // Venue du PDP : les quantites choisies remplacent le calcul des commandes et du stock, et le programme commence au debut du mois choisi
+  const voulus = params.pdp !== undefined ? lireQuantites(params.pdp) : undefined;
+  const moisPdp = voulus && moisValide(params.mois) ? params.mois : null;
+  const debutParDefaut = moisPdp ? premierJourDuMois(moisPdp, minimum) : minimum;
+  const debut = /^\d{4}-\d{2}-\d{2}$/.test(params.debut ?? "") && (params.debut as string) >= minimum ? (params.debut as string) : debutParDefaut;
 
   let proposition: Awaited<ReturnType<typeof calculerProposition>> | null = null;
   let erreur: string | null = null;
   if (peutVoir && params.calculer === "1") {
     try {
-      proposition = await calculerProposition(debut);
+      proposition = await calculerProposition(debut, voulus);
     } catch (e) {
       erreur = e instanceof Error ? e.message : "Calcul impossible.";
     }
@@ -102,6 +108,8 @@ export default async function PlanificationPage({
           {peutVoir ? (
             <form method="get" className="mt-4 flex flex-wrap items-end gap-3">
               <input type="hidden" name="calculer" value="1" />
+              {voulus ? <input type="hidden" name="pdp" value={params.pdp} /> : null}
+              {moisPdp ? <input type="hidden" name="mois" value={moisPdp} /> : null}
               <label className="grid gap-1 text-xs font-semibold text-slate-500">
                 Premier jour
                 <input
@@ -121,6 +129,17 @@ export default async function PlanificationPage({
             <p className="mt-4 text-sm font-semibold text-red-700">Cette page n&apos;est pas ouverte pour ce compte.</p>
           )}
         </section>
+
+        {voulus ? (
+          <p className="rounded-2xl border border-sky-200 bg-sky-50 px-5 py-4 text-sm text-sky-900">
+            Programme venu du PDP{moisPdp ? ` (${libelleMois(moisPdp)})` : ""} : {voulus.size} produit(s),{" "}
+            {[...voulus.values()].reduce((somme, q) => somme + q.cartons, 0).toLocaleString("fr-FR")} cartons. La planification utilise ces quantites a
+            la place de son propre calcul.{" "}
+            <Link href="/production/planification" className="font-semibold underline">
+              Revenir au calcul normal
+            </Link>
+          </p>
+        ) : null}
 
         {erreur ? <p className="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-800">{erreur}</p> : null}
 

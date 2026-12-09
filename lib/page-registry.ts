@@ -666,6 +666,15 @@ export const PAGE_REGISTRY: PageDefinition[] = [
     pathPrefixes: ["/production/planification"],
     adminGroup: "Planification automatique",
   },
+  // PDP (Programme Directeur de Production) : quantite a fabriquer par mois, selon le stock Min / Max et les commandes planifiees.
+  // Module NOUVEAU, ferme par defaut sauf pour les admins (absent de PAGES_EXISTANTES).
+  {
+    key: "productionPdp",
+    module: "Production",
+    label: "PDP - Programme Directeur de Production (quantites par mois, mois des commandes)",
+    pathPrefixes: ["/production/pdp"],
+    adminGroup: "PDP",
+  },
   {
     key: "historiqueProgramme",
     module: "Production",

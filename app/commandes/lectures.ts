@@ -1,6 +1,8 @@
 // Les lectures de la liste des commandes.
 
 import { supabaseServer } from "@/lib/supabase-server";
+import { moisPlanifieDisponible } from "@/lib/mois-planifie-commande";
+import type { CommandeListRow } from "./calcul";
 
 // Pour savoir sur quelles commandes montrer "Annuler dispatch" directement
 // depuis la liste (sans devoir ouvrir chaque commande) - une commande est
@@ -70,10 +72,12 @@ export async function fetchAllCommandeLignes(
 }
 
 // Les 300 dernieres commandes, filtrees par la recherche (proforma ou client) et par le statut.
+// Le mois planifie (PDP) n'est lu que si sa colonne existe : sinon toute la lecture des commandes echouerait.
 export async function lireCommandes(q: string, statut: string) {
+  const avecMois = await moisPlanifieDisponible();
   let commandesQuery = supabaseServer
     .from("commandes")
-    .select("id, numero_proforma, client, statut, commentaire, mode_chargement, type_tc, created_at")
+    .select(`id, numero_proforma, client, statut, commentaire, mode_chargement, type_tc, created_at${avecMois ? ", mois_planifie" : ""}`)
     .order("id", { ascending: false });
 
   if (q) {
@@ -84,7 +88,8 @@ export async function lireCommandes(q: string, statut: string) {
     commandesQuery = commandesQuery.eq("statut", statut);
   }
 
-  return commandesQuery.limit(300);
+  const { data, error } = await commandesQuery.limit(300);
+  return { data: data as unknown as CommandeListRow[] | null, error };
 }
 
 export async function lirePrixVente(articleIds: number[]) {

@@ -33,6 +33,13 @@ const TILES = [
     description: "Planning du jour par zone/chaine : produit, qt carton, vrac a fabriquer, plateforme.",
   },
   {
+    label: "PDP",
+    href: "/production/pdp",
+    pageKey: "productionPdp",
+    icon: "🗓️",
+    description: "Programme directeur de production : cartons a fabriquer chaque mois selon le stock Min / Max et les commandes planifiees.",
+  },
+  {
     label: "Planification auto",
     href: "/production/planification",
     pageKey: "planificationAuto",

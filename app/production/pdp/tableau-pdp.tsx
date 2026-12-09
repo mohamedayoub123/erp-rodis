@@ -1,0 +1,424 @@
+"use client";
+
+import Link from "next/link";
+import { useMemo, useState, useTransition } from "react";
+import {
+  calculerProduit,
+  ecrireQuantites,
+  libelleMois,
+  motifDuMois,
+  moisDeCommande,
+  type CelluleMois,
+  type CommandeOuverte,
+  type ProduitPdp,
+} from "@/lib/pdp-calcul";
+import { changerMoisPlanifieAction } from "./actions";
+
+const f = (valeur: number) => Math.round(valeur).toLocaleString("fr-FR");
+const sansAccent = (texte: string) => texte.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+function lireSaisie(texte: string | undefined): number | undefined {
+  if (texte === undefined || texte.trim() === "") return undefined;
+  const valeur = Number(texte.replace(/\s/g, "").replace(",", "."));
+  return Number.isFinite(valeur) && valeur >= 0 ? Math.round(valeur) : undefined;
+}
+
+type Props = {
+  mois: string[];
+  produits: ProduitPdp[];
+  commandes: CommandeOuverte[];
+  moisDisponible: boolean;
+  peutModifier: boolean;
+  peutPlanifier: boolean;
+  fichierSql: string;
+};
+
+type Ligne = { produit: ProduitPdp; cellules: CelluleMois[] };
+
+const CASE = "px-3 py-2 text-right tabular-nums";
+
+export function TableauPdp({ mois, produits, commandes, moisDisponible, peutModifier, peutPlanifier, fichierSql }: Props) {
+  const [choisi, setChoisi] = useState(mois[0]);
+  const [vue, setVue] = useState<"mois" | "tous">("mois");
+  const [seulementBesoin, setSeulementBesoin] = useState(true);
+  const [recherche, setRecherche] = useState("");
+  const [client, setClient] = useState("");
+  const [saisies, setSaisies] = useState<Record<string, string>>({});
+  const [moisCommandes, setMoisCommandes] = useState<Record<number, string | null>>(() =>
+    Object.fromEntries(commandes.map((commande) => [commande.id, commande.mois]))
+  );
+  const [erreur, setErreur] = useState("");
+  const [enCours, demarrer] = useTransition();
+
+  const index = mois.indexOf(choisi);
+
+  const lignes: Ligne[] = useMemo(
+    () =>
+      produits.map((produit) => ({
+        produit,
+        cellules: calculerProduit(
+          produit,
+          mois,
+          (commandeId) => moisCommandes[commandeId],
+          (m) => lireSaisie(saisies[`${produit.articleId}|${m}`])
+        ),
+      })),
+    [produits, mois, moisCommandes, saisies]
+  );
+
+  const resumeParMois = useMemo(
+    () =>
+      mois.map((_, i) => {
+        let nombre = 0;
+        let cartons = 0;
+        for (const { cellules } of lignes) {
+          if (cellules[i].fabrique > 0) {
+            nombre += 1;
+            cartons += cellules[i].fabrique;
+          }
+        }
+        return { nombre, cartons };
+      }),
+    [lignes, mois]
+  );
+
+  const clients = useMemo(() => [...new Set(commandes.map((commande) => commande.client).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr")), [commandes]);
+
+  const visibles = useMemo(() => {
+    const cherche = sansAccent(recherche.trim());
+    return lignes
+      .filter(({ produit, cellules }) => {
+        if (client && !produit.commandes.some((commande) => commande.client === client)) return false;
+        if (cherche && !sansAccent(produit.nom).includes(cherche)) return false;
+        if (!seulementBesoin) return true;
+        if (vue === "tous") return cellules.some((cellule) => cellule.fabrique > 0 || cellule.propose > 0);
+        const cellule = cellules[index];
+        return cellule.fabrique > 0 || cellule.propose > 0 || cellule.saisi;
+      })
+      .sort((a, b) => (vue === "mois" ? b.cellules[index].propose - a.cellules[index].propose : 0));
+  }, [lignes, client, recherche, seulementBesoin, vue, index]);
+
+  const aLancer = visibles.filter(({ cellules }) => cellules[index].fabrique > 0);
+  const totalALancer = aLancer.reduce((somme, { cellules }) => somme + cellules[index].fabrique, 0);
+  const lien =
+    `/production/planification?calculer=1&mois=${choisi}&pdp=` +
+    encodeURIComponent(
+      ecrireQuantites(aLancer.map(({ produit, cellules }) => ({ articleId: produit.articleId, cartons: cellules[index].fabrique, motif: motifDuMois(cellules[index]) })))
+    );
+
+  const commandesVisibles = commandes.filter((commande) => !client || commande.client === client);
+  const sansMois = commandes.filter((commande) => !moisCommandes[commande.id]).length;
+
+  function changerMois(commandeId: number, valeur: string) {
+    const ancien = moisCommandes[commandeId] ?? null;
+    const nouveau = valeur || null;
+    setErreur("");
+    setMoisCommandes((courant) => ({ ...courant, [commandeId]: nouveau }));
+    demarrer(async () => {
+      const resultat = await changerMoisPlanifieAction(commandeId, nouveau);
+      if (!resultat.ok) {
+        setMoisCommandes((courant) => ({ ...courant, [commandeId]: ancien }));
+        setErreur(resultat.message);
+      }
+    });
+  }
+
+  function ecrire(produit: ProduitPdp, m: string, texte: string) {
+    setSaisies((courant) => ({ ...courant, [`${produit.articleId}|${m}`]: texte.replace(/[^\d\s]/g, "") }));
+  }
+
+  return (
+    <div className="space-y-5">
+      {!moisDisponible ? (
+        <p className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900">
+          Le choix du mois des commandes n&apos;est pas encore active : il faut executer {fichierSql} dans Supabase. En attendant, toutes les commandes
+          comptent dans {libelleMois(mois[0])}.
+        </p>
+      ) : null}
+      {erreur ? <p className="rounded-2xl border border-red-200 bg-red-50 px-5 py-3 text-sm font-semibold text-red-800">{erreur}</p> : null}
+
+      <section className="rounded-[1.75rem] border border-black/5 bg-white p-5 shadow-[0_18px_40px_rgba(15,23,42,0.06)]">
+        <div className="flex flex-wrap gap-2">
+          {mois.map((m, i) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => {
+                setChoisi(m);
+                setVue("mois");
+              }}
+              className={`rounded-2xl border px-4 py-2 text-left text-sm font-bold transition ${
+                vue === "mois" && choisi === m ? "border-sky-700 bg-sky-700 text-white" : "border-slate-200 bg-white text-slate-800 hover:border-sky-400"
+              }`}
+            >
+              {libelleMois(m)}
+              <span className={`mt-0.5 block text-xs font-medium ${vue === "mois" && choisi === m ? "text-white/80" : "text-slate-500"}`}>
+                {resumeParMois[i].nombre} produit(s) - {f(resumeParMois[i].cartons)} cartons
+              </span>
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => setVue("tous")}
+            className={`rounded-2xl border px-4 py-2 text-sm font-bold transition ${
+              vue === "tous" ? "border-slate-900 bg-slate-900 text-white" : "border-dashed border-slate-400 bg-white text-slate-700 hover:border-slate-700"
+            }`}
+          >
+            Tous les mois
+          </button>
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-end gap-3">
+          <label className="grid gap-1 text-xs font-semibold text-slate-500">
+            Produit
+            <input
+              type="search"
+              value={recherche}
+              onChange={(event) => setRecherche(event.target.value)}
+              placeholder="Chercher un produit"
+              className="w-64 rounded-2xl border border-slate-200 px-4 py-2.5 text-sm font-normal text-slate-900"
+            />
+          </label>
+          <label className="grid gap-1 text-xs font-semibold text-slate-500">
+            Client (ses produits commandes)
+            <select
+              value={client}
+              onChange={(event) => setClient(event.target.value)}
+              className="w-64 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-normal text-slate-900"
+            >
+              <option value="">Tous les clients</option>
+              {clients.map((nom) => (
+                <option key={nom} value={nom}>
+                  {nom}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex items-center gap-2 rounded-2xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700">
+            <input type="checkbox" checked={seulementBesoin} onChange={(event) => setSeulementBesoin(event.target.checked)} />
+            Besoin a fabriquer seulement
+          </label>
+          <p className="pb-2 text-xs text-slate-500">
+            {visibles.length} produit(s) affiches sur {produits.length}
+          </p>
+        </div>
+      </section>
+
+      {vue === "mois" ? (
+        <section className="rounded-[1.75rem] border border-black/5 bg-white shadow-[0_18px_40px_rgba(15,23,42,0.06)]">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+            <p className="text-sm font-semibold text-slate-700">
+              {libelleMois(choisi)} : {aLancer.length} produit(s) a fabriquer, {f(totalALancer)} cartons
+            </p>
+            {peutPlanifier && aLancer.length > 0 ? (
+              <Link href={lien} className="rounded-2xl bg-sky-700 px-6 py-3 text-sm font-semibold text-white">
+                Lancer le programme ({aLancer.length} produits)
+              </Link>
+            ) : (
+              <span className="rounded-2xl bg-slate-200 px-6 py-3 text-sm font-semibold text-slate-500">Lancer le programme</span>
+            )}
+          </div>
+          <div className="max-h-[70vh] overflow-auto border-t border-slate-100">
+            <table className="min-w-full text-left text-sm">
+              <thead className="sticky top-0 z-10 bg-slate-50 text-slate-500">
+                <tr>
+                  <th className="px-3 py-3 font-semibold">Produit</th>
+                  <th className={`${CASE} font-semibold`}>Stock</th>
+                  <th className={`${CASE} font-semibold`}>En cours</th>
+                  <th className={`${CASE} font-semibold`}>Min</th>
+                  <th className={`${CASE} font-semibold`}>Max</th>
+                  <th className={`${CASE} font-semibold`}>Debut du mois</th>
+                  <th className={`${CASE} font-semibold`}>Commandes du mois</th>
+                  {client ? <th className={`${CASE} font-semibold`}>Dont {client}</th> : null}
+                  <th className={`${CASE} font-semibold`}>Reste apres commandes</th>
+                  <th className="px-3 py-3 text-right font-semibold">A fabriquer / je veux</th>
+                  <th className={`${CASE} font-semibold`}>Fin du mois</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibles.map(({ produit, cellules }) => {
+                  const cellule = cellules[index];
+                  const cleSaisie = `${produit.articleId}|${choisi}`;
+                  const duClient = client
+                    ? produit.commandes
+                        .filter((commande) => commande.client === client && moisDeCommande(moisCommandes[commande.commandeId], mois) === choisi)
+                        .reduce((somme, commande) => somme + commande.cartons, 0)
+                    : 0;
+                  return (
+                    <tr key={produit.articleId} className="border-t border-slate-100">
+                      <td className="min-w-[16rem] px-3 py-2 font-semibold text-slate-900">{produit.nom}</td>
+                      <td className={CASE}>{f(produit.stock)}</td>
+                      <td className={CASE}>{produit.enCours ? f(produit.enCours) : "-"}</td>
+                      <td className={CASE}>{produit.min ? f(produit.min) : "-"}</td>
+                      <td className={CASE}>{produit.max ? f(produit.max) : "-"}</td>
+                      <td className={`${CASE} ${cellule.debut < 0 ? "font-bold text-red-700" : ""}`}>{f(cellule.debut)}</td>
+                      <td className={CASE}>{cellule.commande ? f(cellule.commande) : "-"}</td>
+                      {client ? <td className={CASE}>{duClient ? f(duClient) : "-"}</td> : null}
+                      <td className={`${CASE} ${cellule.reste < 0 ? "font-bold text-red-700" : ""}`}>{f(cellule.reste)}</td>
+                      <td className="px-3 py-1.5 text-right">
+                        <span className="inline-flex items-center justify-end gap-1.5">
+                          <span className={`tabular-nums font-bold ${cellule.propose > 0 ? "text-sky-800" : "text-slate-400"}`}>{f(cellule.propose)}</span>
+                          <span className="text-slate-400">/</span>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            value={saisies[cleSaisie] ?? ""}
+                            onChange={(event) => ecrire(produit, choisi, event.target.value)}
+                            onKeyDown={(event) => {
+                              if (event.key === "Enter") event.currentTarget.blur();
+                            }}
+                            placeholder="je veux"
+                            title="Ecris ici la quantite que tu veux fabriquer ce mois (vide = la proposition)"
+                            className={`w-24 rounded-lg border px-2 py-1 text-right text-sm tabular-nums ${
+                              cellule.saisi ? "border-amber-400 bg-amber-50 font-bold text-slate-900" : "border-slate-200 bg-white"
+                            }`}
+                          />
+                        </span>
+                      </td>
+                      <td className={`${CASE} ${cellule.fin < 0 ? "font-bold text-red-700" : ""}`}>{f(cellule.fin)}</td>
+                    </tr>
+                  );
+                })}
+                {visibles.length === 0 ? (
+                  <tr>
+                    <td colSpan={client ? 11 : 10} className="px-4 py-6 text-center text-sm text-slate-500">
+                      Aucun produit avec ces filtres.
+                    </td>
+                  </tr>
+                ) : null}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : (
+        <section className="rounded-[1.75rem] border border-black/5 bg-white shadow-[0_18px_40px_rgba(15,23,42,0.06)]">
+          <p className="px-5 py-4 text-sm font-semibold text-slate-700">
+            Cartons a fabriquer chaque mois (sous le nombre : les cartons commandes ce mois-la). Clique un mois pour le detail et pour lancer le programme.
+          </p>
+          <div className="max-h-[70vh] overflow-auto border-t border-slate-100">
+            <table className="min-w-full text-left text-sm">
+              <thead className="sticky top-0 z-10 bg-slate-50 text-slate-500">
+                <tr>
+                  <th className="px-3 py-3 font-semibold">Produit</th>
+                  <th className={`${CASE} font-semibold`}>Stock</th>
+                  <th className={`${CASE} font-semibold`}>Min</th>
+                  <th className={`${CASE} font-semibold`}>Max</th>
+                  {mois.map((m) => (
+                    <th key={m} className={`${CASE} font-semibold`}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setChoisi(m);
+                          setVue("mois");
+                        }}
+                        className="underline decoration-dotted underline-offset-4 hover:text-sky-700"
+                      >
+                        {libelleMois(m)}
+                      </button>
+                    </th>
+                  ))}
+                  <th className={`${CASE} font-semibold`}>Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibles.map(({ produit, cellules }) => (
+                  <tr key={produit.articleId} className="border-t border-slate-100">
+                    <td className="min-w-[16rem] px-3 py-2 font-semibold text-slate-900">{produit.nom}</td>
+                    <td className={CASE}>{f(produit.stock + produit.enCours)}</td>
+                    <td className={CASE}>{produit.min ? f(produit.min) : "-"}</td>
+                    <td className={CASE}>{produit.max ? f(produit.max) : "-"}</td>
+                    {cellules.map((cellule) => (
+                      <td key={cellule.mois} className={`${CASE} ${cellule.saisi ? "bg-amber-50" : ""}`}>
+                        <span className={cellule.fabrique > 0 ? "font-bold text-sky-800" : "text-slate-300"}>{f(cellule.fabrique)}</span>
+                        {cellule.commande > 0 ? <span className="block text-[11px] text-slate-500">cmd {f(cellule.commande)}</span> : null}
+                      </td>
+                    ))}
+                    <td className={`${CASE} font-bold`}>{f(cellules.reduce((somme, cellule) => somme + cellule.fabrique, 0))}</td>
+                  </tr>
+                ))}
+                {visibles.length === 0 ? (
+                  <tr>
+                    <td colSpan={mois.length + 5} className="px-4 py-6 text-center text-sm text-slate-500">
+                      Aucun produit avec ces filtres.
+                    </td>
+                  </tr>
+                ) : (
+                  <tr className="border-t-2 border-slate-300 bg-slate-50 font-bold">
+                    <td className="px-3 py-2">Total</td>
+                    <td />
+                    <td />
+                    <td />
+                    {mois.map((m, i) => (
+                      <td key={m} className={CASE}>
+                        {f(visibles.reduce((somme, { cellules }) => somme + cellules[i].fabrique, 0))}
+                      </td>
+                    ))}
+                    <td className={CASE}>{f(visibles.reduce((somme, { cellules }) => somme + cellules.reduce((s, cellule) => s + cellule.fabrique, 0), 0))}</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      <details className="rounded-[1.75rem] border border-black/5 bg-white shadow-[0_18px_40px_rgba(15,23,42,0.06)]" open={commandes.length > 0 && sansMois > 0}>
+        <summary className="cursor-pointer px-5 py-4 text-sm font-bold text-slate-900">
+          Commandes : mois planifie ({commandesVisibles.length}
+          {sansMois > 0 ? `, ${sansMois} sans mois` : ""})
+        </summary>
+        <div className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">
+          Choisis le mois pour lequel chaque commande est planifiee : le PDP la compte dans ce mois. Sans mois, elle compte dans {libelleMois(mois[0])}. Les
+          commandes Stand ne comptent pas.
+        </div>
+        <div className="max-h-[60vh] overflow-auto border-t border-slate-100">
+          <table className="min-w-full text-left text-sm">
+            <thead className="sticky top-0 bg-slate-50 text-slate-500">
+              <tr>
+                <th className="px-4 py-3 font-semibold">Proforma</th>
+                <th className="px-4 py-3 font-semibold">Client</th>
+                <th className="px-4 py-3 font-semibold">Statut</th>
+                <th className="px-4 py-3 font-semibold">Date</th>
+                <th className="px-4 py-3 text-right font-semibold">Cartons</th>
+                <th className="px-4 py-3 font-semibold">Mois planifie</th>
+              </tr>
+            </thead>
+            <tbody>
+              {commandesVisibles.map((commande) => (
+                <tr key={commande.id} className="border-t border-slate-100">
+                  <td className="px-4 py-2 font-semibold text-slate-900">{commande.proforma ?? `#${commande.id}`}</td>
+                  <td className="px-4 py-2 text-slate-700">{commande.client}</td>
+                  <td className="px-4 py-2 text-slate-600">{commande.statut === "BL_TRANSFORME" ? "BL transforme" : "En cours"}</td>
+                  <td className="px-4 py-2 text-slate-600">{commande.date ?? "-"}</td>
+                  <td className="px-4 py-2 text-right tabular-nums">{f(commande.cartons)}</td>
+                  <td className="px-4 py-1.5">
+                    <select
+                      value={moisCommandes[commande.id] ?? ""}
+                      disabled={!moisDisponible || !peutModifier || enCours}
+                      onChange={(event) => changerMois(commande.id, event.target.value)}
+                      className="w-56 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-sm disabled:bg-slate-100 disabled:text-slate-500"
+                    >
+                      <option value="">Pas de mois ({libelleMois(mois[0])})</option>
+                      {mois.map((m) => (
+                        <option key={m} value={m}>
+                          {libelleMois(m)}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                </tr>
+              ))}
+              {commandesVisibles.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-4 py-6 text-center text-sm text-slate-500">
+                    Aucune commande ouverte.
+                  </td>
+                </tr>
+              ) : null}
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </div>
+  );
+}

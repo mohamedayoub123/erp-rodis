@@ -13,6 +13,7 @@ export type CommandeListRow = {
   mode_chargement: string | null;
   type_tc: string | null;
   created_at: string | null;
+  mois_planifie?: string | null; // PDP : seulement quand scripts/sql/add_commandes_mois_planifie.sql est execute
 };
 
 export type CommandeRow = CommandeListRow & {

@@ -13,6 +13,7 @@ import { limitesDuLot, limitesMachineFabrication, type MachineCapacite } from "@
 import { typeAccepte } from "@/lib/machine-type-produit";
 import { cadenceCommeCapacite } from "@/lib/cadence-capacite";
 import { computeArticleFamilyKey } from "@/lib/article-code-family";
+import type { QuantiteVoulue } from "@/lib/pdp-calcul";
 import {
   calculerPlanification,
   joursDeTravail,
@@ -104,7 +105,8 @@ async function toutLire<T>(table: string, colonnes: string): Promise<T[]> {
 const cleChaine = (zone: string | null, nom: string | null) =>
   `${String(zone || "-").trim().toLowerCase()}::${String(nom || "").replace(/\s+/g, " ").trim().toLowerCase()}`;
 
-export async function calculerProposition(debut: string): Promise<Proposition> {
+// voulus : les quantites choisies dans le PDP (article -> cartons) ; alors seuls ces produits sont programmes, avec ces quantites
+export async function calculerProposition(debut: string, voulus?: Map<number, QuantiteVoulue>): Promise<Proposition> {
   const limite = isoIlYa(JOURS_DE_MARGE);
 
   const [articles, commandes, machines, produitsMachines, capacites, lignesRecentes, habitudes, enCoursParNom, stockMp, avancement, ti] =
@@ -168,8 +170,15 @@ export async function calculerProposition(debut: string): Promise<Proposition> {
     if (date && (!dateParNom.has(nom) || date < (dateParNom.get(nom) as string))) dateParNom.set(nom, date);
   }
 
+  const voulusParNom = new Map<string, QuantiteVoulue>();
+  for (const [articleId, quantite] of voulus ?? []) {
+    const article = articleParId.get(articleId);
+    if (article) voulusParNom.set(cle(article), quantite);
+  }
+
   const noms = [...parNom.keys()].filter(
-    (nom) => (commandeParNom.get(nom) ?? 0) > 0 || parNom.get(nom)!.some((article) => Number(article.max_stock ?? 0) > 0)
+    (nom) =>
+      (commandeParNom.get(nom) ?? 0) > 0 || voulusParNom.has(nom) || parNom.get(nom)!.some((article) => Number(article.max_stock ?? 0) > 0)
   );
   const stockParNom = await fetchArticleStocksFromStockPage(noms.flatMap((nom) => parNom.get(nom)!));
 
@@ -235,12 +244,16 @@ export async function calculerProposition(debut: string): Promise<Proposition> {
       limites: { min: null, max: null },
       fabricationId: null,
       plateforme: "M",
+      // Depuis le PDP, un produit non demande ne fabrique rien (il peut seulement partager le Min d'un vrac)
+      voulus: voulus ? (voulusParNom.get(nom) ?? { cartons: 0, motif: "stock" as const }) : undefined,
     };
     return produit;
   });
-  // Seuls les produits qui ont quelque chose a produire
-  const aProduire = base.filter(
-    (p) => manqueCommandes(p) > 0 || (p.stockMax > 0 && stockApresCommandes(p) <= p.stockMin && p.stockMax > stockApresCommandes(p))
+  // Seuls les produits qui ont quelque chose a produire (ou, depuis le PDP, ceux qu'il demande)
+  const aProduire = base.filter((p) =>
+    voulus
+      ? (p.voulus?.cartons ?? 0) > 0
+      : manqueCommandes(p) > 0 || (p.stockMax > 0 && stockApresCommandes(p) <= p.stockMin && p.stockMax > stockApresCommandes(p))
   );
 
   // Les autres contenances des memes vracs (avec un stock Max) peuvent prendre une partie du Min d'une preparation
@@ -331,8 +344,8 @@ export async function calculerProposition(debut: string): Promise<Proposition> {
     aCompleter.push({
       articleId: produit.articleId,
       nom: produit.nom,
-      cartons: commandes > 0 ? commandes : Math.ceil(produit.stockMax - stockApresCommandes(produit)),
-      motif: commandes > 0 ? "commande" : "stock",
+      cartons: produit.voulus ? produit.voulus.cartons : commandes > 0 ? commandes : Math.ceil(produit.stockMax - stockApresCommandes(produit)),
+      motif: produit.voulus ? produit.voulus.motif : commandes > 0 ? "commande" : "stock",
       contenance: produit.contenance,
       piecesParCarton: produit.piecesParCarton,
       cadence: article.cadence,

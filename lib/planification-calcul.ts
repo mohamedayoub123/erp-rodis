@@ -37,6 +37,8 @@ export type ProduitAPlanifier = {
   limites: LimitesKg; // kg d'une preparation
   fabricationId: number | null;
   plateforme: string;
+  // Quantite choisie dans le PDP : remplace le calcul des commandes et du stock Min / Max pour ce produit
+  voulus?: { cartons: number; motif: Motif };
 };
 
 export type ChaineConditionnement = { id: number; zone: string; nom: string };
@@ -95,7 +97,15 @@ const entierSup = (valeur: number) => Math.ceil(valeur - EPS);
 const entierInf = (valeur: number) => Math.floor(valeur + EPS);
 
 export function manqueCommandes(produit: ProduitAPlanifier): number {
+  if (produit.voulus) return produit.voulus.motif === "commande" ? produit.voulus.cartons : 0;
   return Math.max(0, entierSup(produit.commande - Math.max(0, produit.stock) - Math.max(0, produit.enCours)));
+}
+
+// Cartons a remettre en stock avant tout programme : jusqu'au Max quand le reste apres les commandes est au Min ou en dessous
+export function besoinStock(produit: ProduitAPlanifier, dejaPrevu: number): number {
+  if (produit.voulus) return produit.voulus.motif === "stock" ? Math.max(0, produit.voulus.cartons - dejaPrevu) : 0;
+  if (!(produit.stockMax > 0) || stockApresCommandes(produit) > produit.stockMin) return 0;
+  return Math.max(0, entierSup(produit.stockMax - stockApresCommandes(produit) - dejaPrevu));
 }
 
 // Stock une fois toutes les commandes servies, sans ce que la planification ajoute
@@ -535,10 +545,7 @@ export function calculerPlanification(entrees: EntreesPlanification): { lignes: 
   );
   passe(
     "stock",
-    (produit) => {
-      if (!(produit.stockMax > 0) || stockApresCommandes(produit) > produit.stockMin) return 0;
-      return Math.max(0, entierSup(produit.stockMax - stockApresCommandes(produit) - prevu(produit)));
-    },
+    (produit) => besoinStock(produit, prevu(produit)),
     (a, b) =>
       stockApresCommandes(a.produit) - a.produit.stockMin - (stockApresCommandes(b.produit) - b.produit.stockMin) ||
       a.produit.nom.localeCompare(b.produit.nom, "fr")

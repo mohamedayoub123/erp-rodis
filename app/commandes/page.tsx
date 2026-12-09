@@ -8,6 +8,7 @@ import {
   canChangeStatusCommandesUser,
   canDeleteCommandesUser,
   canVoirPrixUser,
+  canViewPageUser,
   canWritePageUser,
   getCurrentStockUser,
 } from "@/lib/stock-auth";
@@ -17,10 +18,13 @@ import { lireValeursDistinctes } from "@/lib/lire-valeurs-distinctes";
 import { fetchDimensionsProduitsFinis } from "@/lib/dimensions-produit";
 import { cancelFifoBatchAction } from "./actions-dispatch";
 import { changeCommandeStatusAction, deleteProformaGroupAction, togglePretStockAction } from "./actions-statut";
-import { calculerLignesListe, regrouperParProforma, type CommandeListRow } from "./calcul";
+import { calculerLignesListe, regrouperParProforma } from "./calcul";
 import { guerirEcrituresVente } from "./guerir-ecritures-vente";
 import { fetchAllCommandeLignes, fetchDispatchedCommandeIds, lireCommandes, lirePrixVente } from "./lectures";
 import { PretStockToggle } from "./pret-stock-toggle";
+import { MoisPlanifieCell } from "./mois-planifie-cell";
+import { moisPlanifieDisponible } from "@/lib/mois-planifie-commande";
+import { listeDesMois, moisDeLaDate } from "@/lib/pdp-calcul";
 
 type SearchParams = Promise<{
   q?: string;
@@ -60,6 +64,10 @@ export default async function CommandesPage({
   const canDeleteCommandes = await canDeleteCommandesUser(currentStockUser);
   const canChangeStatusCommandes = await canChangeStatusCommandesUser(currentStockUser);
   const canVoirPrix = await canVoirPrixUser(currentStockUser);
+  // Colonne "Mois planifie" du PDP : seulement pour ceux qui ont le PDP, et une fois le SQL execute
+  const montrerMois = (await canViewPageUser(currentStockUser, "productionPdp")) && (await moisPlanifieDisponible());
+  const peutChoisirMois = montrerMois && (await canWritePageUser(currentStockUser, "productionPdp"));
+  const moisListe = listeDesMois(moisDeLaDate(new Date()));
   const params = await searchParams;
   const q = (params.q || "").trim();
   const statut = (params.statut || "").trim().toUpperCase();
@@ -74,7 +82,7 @@ export default async function CommandesPage({
     id: index,
     label,
   }));
-  const commandeListRows = (data as CommandeListRow[] | null) ?? [];
+  const commandeListRows = data ?? [];
   const commandeIds = commandeListRows.map((commande) => commande.id);
 
   // Recree l'ecriture Vente des commandes livrees qui n'en ont pas (voir guerir-ecritures-vente.ts).
@@ -197,6 +205,7 @@ export default async function CommandesPage({
                   <col style={{ width: "90px" }} />
                   <col style={{ width: "200px" }} />
                   <col style={{ width: "360px" }} />
+                  {montrerMois ? <col style={{ width: "190px" }} /> : null}
                   <col style={{ width: "340px" }} />
                   <col style={{ width: "90px" }} />
                   <col style={{ width: "110px" }} />
@@ -213,6 +222,7 @@ export default async function CommandesPage({
                     <th className="px-4 py-3 font-semibold">Proforma</th>
                     <th className="px-4 py-3 font-semibold">Client</th>
                     <th className="px-4 py-3 font-semibold">Statut</th>
+                    {montrerMois ? <th className="px-4 py-3 font-semibold">Mois planifie</th> : null}
                     <th className="px-4 py-3 font-semibold">Dates</th>
                     <th className="px-4 py-3 font-semibold">Nb camion</th>
                     <th className="px-4 py-3 font-semibold">Type camion</th>
@@ -317,6 +327,21 @@ export default async function CommandesPage({
                           ))}
                         </div>
                       </td>
+                      {montrerMois ? (
+                        <td className="px-4 py-3">
+                          <div className="flex flex-col gap-2">
+                            {group.rows.map((row) => (
+                              <MoisPlanifieCell
+                                key={row.id}
+                                commandeId={row.id}
+                                valeur={row.mois_planifie ?? null}
+                                mois={moisListe}
+                                modifiable={peutChoisirMois && ["EN_COURS", "BL_TRANSFORME"].includes((row.statut || "").toUpperCase())}
+                              />
+                            ))}
+                          </div>
+                        </td>
+                      ) : null}
                       <td className="px-4 py-3 text-slate-600">
                         <div className="flex flex-col gap-2">
                           {group.rows.map((row) => {
