@@ -9,6 +9,11 @@ import { DEBUT_PLANIFICATION, remarquePlanification } from "@/lib/marque-recuper
 import { performProgrammeLigneSave } from "@/app/programe-par-ligne/enregistrer-programme";
 import { validateMachineTypeCompatibility } from "@/app/programe-par-ligne/controle-machines";
 import type { PendingProgrammeRow } from "@/app/programe-par-ligne/types-dispatch";
+import { fetchCapacitesMachines } from "@/lib/machine-capacite-server";
+import { HEURES_PAR_JOUR, limitesDuLot, limitesMachineFabrication, type MachineCapacite } from "@/lib/machine-capacite";
+import { repartirJournee, TOLERANCE_CARTON } from "@/lib/programme-auto-quantites";
+import { typeAccepte } from "@/lib/machine-type-produit";
+import { computeArticleFamilyKey } from "@/lib/article-code-family";
 
 export type EtatFiche = { ok: boolean; message: string };
 
@@ -201,5 +206,157 @@ export async function creerProgrammesAction(jours: JourACreer[]): Promise<{ ok: 
     };
   } catch (erreur) {
     return { ok: false, message: erreur instanceof Error ? erreur.message : "Creation impossible.", jours: resultats };
+  }
+}
+
+// Un article choisi a la main sur une chaine : ses quantites, calculees comme dans "Programme par ligne" (journee de 8 h de la chaine
+// partagee avec les autres lignes, vrac arrondi en batchs entiers puis par 50 kg) et la machine de Fabrication de son habitude.
+export type ArticleChoisi = {
+  articleId: number;
+  nom: string;
+  type: string;
+  cartons: number;
+  vrac: number;
+  note: string | null;
+  minutes: number;
+  cartonsPossibles: number;
+  fabricationId: number | null;
+  plateforme: string;
+  cleVrac: string;
+  kgCarton: number;
+  vracMin: number | null;
+  vracMax: number | null;
+};
+
+const ILYA_270_JOURS = () => new Date(Date.now() - 270 * 86400000).toISOString().slice(0, 10);
+
+// minutesOccupees : ce que les autres lignes (et les programmes deja enregistres) prennent deja sur cette chaine ce jour-la.
+// Calcul seulement : rien n'est ecrit en base.
+export async function proposerArticleAction(entree: {
+  machineId: number;
+  articleId: number;
+  minutesOccupees: number;
+}): Promise<{ ok: true; article: ArticleChoisi } | { ok: false; message: string }> {
+  try {
+    const utilisateur = await getCurrentStockUser();
+    if (!(await canWritePageUser(utilisateur, "planificationAuto"))) {
+      return { ok: false, message: "Cet utilisateur ne peut pas modifier la proposition." };
+    }
+    const machineId = Number(entree?.machineId);
+    const articleId = Number(entree?.articleId);
+    const minutesOccupees = Number.isFinite(Number(entree?.minutesOccupees)) ? Math.max(0, Number(entree.minutesOccupees)) : 0;
+    if (!Number.isInteger(machineId) || !Number.isInteger(articleId) || machineId <= 0 || articleId <= 0) {
+      return { ok: false, message: "Chaine ou article invalide." };
+    }
+
+    const [articleReponse, machinesReponse, capacitesLues] = await Promise.all([
+      supabaseServer
+        .from("articles")
+        .select("id, nom_article, nature, type_article, gamme, contenance, piece_par_carton, cadence, vrac_article_id, min_vrac, max_vrac_auto, vrac_max_manuel")
+        .eq("id", articleId)
+        .maybeSingle(),
+      supabaseServer.from("machines").select("id, nom, zone, type, type_produit"),
+      fetchCapacitesMachines(),
+    ]);
+    if (articleReponse.error || machinesReponse.error) return { ok: false, message: (articleReponse.error || machinesReponse.error)!.message };
+    const article = articleReponse.data as {
+      id: number;
+      nom_article: string | null;
+      nature: string | null;
+      type_article: string | null;
+      gamme: string | null;
+      contenance: number | null;
+      piece_par_carton: number | null;
+      cadence: number | null;
+      vrac_article_id: number | null;
+      min_vrac: number | null;
+      max_vrac_auto: number | null;
+      vrac_max_manuel: number | null;
+    } | null;
+    if (!article) return { ok: false, message: "Article introuvable." };
+    const nom = String(article.nom_article ?? "").trim();
+    const type = String(article.type_article ?? "").trim();
+    if (String(article.nature ?? "").toLowerCase() === "vrac" || /plastique/i.test(type) || !nom) {
+      return { ok: false, message: "Ce n'est pas un produit fini." };
+    }
+
+    type MachineLue = { id: number; nom: string; zone: string | null; type: string | null; type_produit: string[] | null };
+    const machines = (machinesReponse.data ?? []) as MachineLue[];
+    const chaine = machines.find((m) => m.id === machineId && m.type === "Conditionnement");
+    if (!chaine) return { ok: false, message: "Chaine introuvable." };
+    const accepte = (machine: MachineLue) => !machine.type_produit?.length || !type || typeAccepte(machine.type_produit, type);
+    if (!accepte(chaine)) return { ok: false, message: `${chaine.nom} n'accepte pas ce type de produit (${type}).` };
+    if (!(Number(article.contenance) > 0) || !(Number(article.piece_par_carton) > 0)) {
+      return { ok: false, message: "Fiche article incomplete : contenance et pieces par carton a remplir." };
+    }
+
+    // Capacite de la chaine pour ce produit (a defaut : la cadence de l'article, comme la proposition) ; une fiche double du meme nom compte aussi
+    const capacites = new Map<string, MachineCapacite>(capacitesLues.map((c) => [`${c.machineId}::${c.articleId}`, c]));
+    const { data: memesData } = await supabaseServer.from("articles").select("id").eq("nom_article", article.nom_article);
+    const idsMemeNom = ((memesData ?? []) as { id: number }[]).map((a) => a.id);
+    const cle = `${machineId}::${article.id}`;
+    if (!((capacites.get(cle)?.capacite ?? 0) > 0)) {
+      const memeNom = idsMemeNom.map((id) => capacites.get(`${machineId}::${id}`)?.capacite ?? 0).find((valeur) => valeur > 0);
+      const capacite = memeNom ?? cadenceCommeCapacite(article.cadence);
+      if (capacite) capacites.set(cle, { machineId, articleId: article.id, capacite, capaciteMin: null, capaciteMax: null });
+    }
+    const capacite = capacites.get(cle)?.capacite ?? 0;
+    if (!(capacite > 0)) return { ok: false, message: `${chaine.nom} n'a pas de capacite pour ce produit (Equipements ou cadence de l'article).` };
+
+    // Machine de Fabrication : la derniere utilisee pour ce produit, sinon la premiere qui accepte son type
+    const { data: habitudeData } = await supabaseServer
+      .from("programme_lignes")
+      .select("machine_fabrication_id, plateforme")
+      .in("article_id", idsMemeNom.length > 0 ? idsMemeNom : [article.id])
+      .not("machine_fabrication_id", "is", null)
+      .gte("date_jour", ILYA_270_JOURS())
+      .order("id", { ascending: false })
+      .limit(1);
+    const habitude = ((habitudeData ?? []) as { machine_fabrication_id: number | null; plateforme: string | null }[])[0];
+    const fabrications = machines.filter((m) => m.type === "Fabrication").sort((a, b) => a.nom.localeCompare(b.nom, "fr", { numeric: true }));
+    const habituelle = fabrications.find((m) => m.id === habitude?.machine_fabrication_id && accepte(m));
+    const machineFabrication = habituelle ?? fabrications.find((m) => m.type_produit?.length && type && typeAccepte(m.type_produit, type));
+    const fabricationId = machineFabrication?.id ?? null;
+    const plateforme = (habituelle ? habitude?.plateforme : null) || (machineFabrication?.zone === "Automatique" ? "A" : "M");
+    const limites = limitesDuLot(
+      machineFabrication ? limitesMachineFabrication(capacites, machineFabrication.id, article.vrac_article_id, article.id) : null,
+      { min: article.min_vrac, max: plateforme === "A" ? article.max_vrac_auto : article.vrac_max_manuel }
+    );
+
+    // Le calcul de "Programme par ligne" : la part de journee qui reste a cette chaine. Chaine pleine : une journee entiere, la page
+    // signale alors la surcharge (il l'a choisi lui-meme).
+    const articleQuantites = { id: article.id, contenance: article.contenance, piecePerCarton: article.piece_par_carton, vracArticleId: article.vrac_article_id };
+    const calculer = (occupees: number) =>
+      repartirJournee(
+        [{ key: "ligne", machineConditionnementId: machineId, article: articleQuantites, vracInput: "", vracManuel: false, machineFabricationId: fabricationId }],
+        capacites,
+        new Map([[machineId, occupees]])
+      ).get("ligne");
+    let quantites = calculer(minutesOccupees);
+    if (!quantites?.qtCarton || !quantites.vrac) quantites = calculer(0);
+    if (!quantites?.qtCarton || !quantites.vrac) return { ok: false, message: "Aucune quantite possible sur cette chaine pour ce produit." };
+
+    const piecesParCarton = Number(article.piece_par_carton);
+    return {
+      ok: true,
+      article: {
+        articleId: article.id,
+        nom,
+        type,
+        cartons: quantites.qtCarton,
+        vrac: quantites.vrac,
+        note: null,
+        minutes: quantites.minutes ?? (quantites.qtCarton * piecesParCarton) / capacite,
+        cartonsPossibles: Math.floor((capacite * HEURES_PAR_JOUR * 60) / piecesParCarton + TOLERANCE_CARTON),
+        fabricationId,
+        plateforme,
+        cleVrac: article.vrac_article_id ? `v${article.vrac_article_id}` : `f${computeArticleFamilyKey(nom, article.gamme)}`,
+        kgCarton: Number(article.contenance) * piecesParCarton,
+        vracMin: limites.min,
+        vracMax: limites.max,
+      },
+    };
+  } catch (erreur) {
+    return { ok: false, message: erreur instanceof Error ? erreur.message : "Calcul impossible." };
   }
 }

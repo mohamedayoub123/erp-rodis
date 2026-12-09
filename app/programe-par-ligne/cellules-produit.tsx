@@ -46,14 +46,18 @@ export function MaxPossibleCell({
   );
 }
 
-function ProduitCell({
+// Utilisee aussi par la Planification : seuls id et label comptent (d'ou le type generique)
+export function ProduitCell<T extends { id: number; label: string } = ArticleOption>({
   articles,
   initialLabel,
   onSelect,
+  autoFocus = false,
 }: {
-  articles: ArticleOption[];
+  articles: T[];
   initialLabel?: string;
-  onSelect: (article: ArticleOption | null, texte: string) => void;
+  onSelect: (article: T | null, texte: string) => void;
+  // Le curseur est dans la case des l'affichage (la case apparait quand on clique "Changer l'article")
+  autoFocus?: boolean;
 }) {
   const [value, setValue] = useState(initialLabel || "");
   const [showDropdown, setShowDropdown] = useState(false);
@@ -73,7 +77,7 @@ function ProduitCell({
   // rendu, comme ProduitPickerField)
   const highlightedIndex = rawHighlightedIndex < filtered.length ? rawHighlightedIndex : -1;
 
-  function choisir(article: ArticleOption) {
+  function choisir(article: T) {
     setValue(article.label);
     onSelect(article, article.label);
     setShowDropdown(false);
@@ -118,6 +122,7 @@ function ProduitCell({
         onKeyDown={handleKeyDown}
         placeholder="Ecris puis choisis..."
         autoComplete="off"
+        autoFocus={autoFocus}
         className="w-full min-w-[14rem] rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none"
       />
       {showDropdown && filtered.length > 0 ? (

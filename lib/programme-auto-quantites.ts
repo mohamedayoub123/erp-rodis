@@ -218,9 +218,12 @@ export function formatHeures(minutes: number): string {
 //   batch plein, le reste du temps va a l'autre) ;
 // - ligne automatique sans capacite sur cette chaine : vide (un vrac rempli pour un autre produit ne reste pas).
 // Changer une ligne a la main recalcule donc les autres lignes automatiques de la chaine pour garder 8 h.
+// minutesOccupees (facultatif) : temps deja pris sur chaque chaine (id de la chaine -> minutes) par des lignes qui ne sont pas dans
+// "entrees", par exemple les autres lignes d'un PL de la Planification ou des programmes deja enregistres ce jour-la.
 export function repartirJournee(
   entrees: EntreeRepartition[],
-  capacites: Map<string, MachineCapacite>
+  capacites: Map<string, MachineCapacite>,
+  minutesOccupees?: Map<number, number>
 ): Map<string, QuantitesLigne> {
   const minutesJour = HEURES_PAR_JOUR * 60;
   const resultat = new Map<string, QuantitesLigne>();
@@ -263,7 +266,7 @@ export function repartirJournee(
     // ce qu'il reste (restant / nombre de lignes pas encore servies), puis son vrac est arrondi en batchs
     // entiers, et c'est le temps REELLEMENT utilise (apres arrondi) qui est retire de ce qui reste pour les
     // suivantes : "le 1er prend son batch plein (3 000), le reste va a l'autre article".
-    let restant = Math.max(0, minutesJour - (minutesManuelles.get(chaineId) ?? 0));
+    let restant = Math.max(0, minutesJour - (minutesManuelles.get(chaineId) ?? 0) - (minutesOccupees?.get(chaineId) ?? 0));
     let nonServies = autos.length;
 
     for (const entree of autos) {

@@ -80,6 +80,9 @@ export type Proposition = {
   jours: string[];
   nombreProduits: number;
   fabrications: Record<number, string>;
+  // Pour changer l'article d'une ligne : tous les produits finis, et les types de produit acceptes par chaque chaine (vide = tous)
+  articlesChoix: { id: number; label: string; type: string }[];
+  chaines: Record<number, string[]>;
 };
 
 const isoIlYa = (jours: number) => new Date(Date.now() - jours * 86400000).toISOString().slice(0, 10);
@@ -398,5 +401,9 @@ export async function calculerProposition(debut: string, voulus?: Map<number, Qu
     jours,
     nombreProduits: aProduire.length,
     fabrications: Object.fromEntries(fabrications.map((machine) => [machine.id, machine.nom])),
+    articlesChoix: finis
+      .map((article) => ({ id: article.id, label: String(article.nom_article ?? "").trim(), type: String(article.type_article ?? "").trim() }))
+      .sort((a, b) => a.label.localeCompare(b.label, "fr", { sensitivity: "base" })),
+    chaines: Object.fromEntries(chaines.map((machine) => [machine.id, machine.type_produit ?? []])),
   };
 }

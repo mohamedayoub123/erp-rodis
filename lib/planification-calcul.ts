@@ -77,6 +77,8 @@ export type LignePlanifiee = {
   minutesDejaPrises: number; // chaine deja occupee ce jour par les programmes enregistres
   dejaProgramme: string[]; // ces programmes : produit et cartons (pour que l'ecran dise ce qui remplit deja la chaine)
   minutesSupplementaires: number; // minutes de cette ligne au-dela des 8 h (vrac complet : cartons en plus en heures supplementaires)
+  // Ligne dont l'article a ete choisi a la main dans l'ecran (pas propose par le calcul) : pas de "apres livraison"
+  choisie?: boolean;
 };
 
 export type RaisonNonPlanifie = "composants" | "chaine" | "fiche" | "recette" | "delai";

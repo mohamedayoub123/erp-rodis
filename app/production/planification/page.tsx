@@ -107,7 +107,9 @@ export default async function PlanificationPage({
                 libres, pour arriver ensemble vers leur Max. Vrac par 50 kg ; en automatique, une chaine qui fait sa journee entiere prepare des preparations pleines (le vrac monte au batch entier, comme
                 le programme par ligne) et fait les cartons en plus en heures supplementaires (une heure au maximum par chaine et par jour). Journees de 8 h par chaine, du lundi au vendredi. S&apos;il manque des articles de conditionnement, on
                 programme au moins ce que ceux qui sont en stock permettent ; le reste attend (liste en bas) et est propose de nouveau, avec une
-                notification, quand des articles rentrent.
+                notification, quand des articles rentrent. Sur chaque ligne, « Changer l&apos;article » ouvre la meme liste que le programme par ligne
+                (les produits que la chaine accepte) : les quantites se remplissent toutes seules avec ce qu&apos;il reste de la journee de la chaine,
+                et tu peux ensuite les changer comme tu veux.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-3">
@@ -177,6 +179,8 @@ export default async function PlanificationPage({
                 lignes={proposition.lignes}
                 fabrications={proposition.fabrications}
                 peutCreer={peutCreer}
+                articles={proposition.articlesChoix}
+                chaines={proposition.chaines}
               />
             ) : (
               <p className="text-sm text-slate-500">Rien a programmer sur les {NOMBRE_DE_JOURS} prochaines journees.</p>

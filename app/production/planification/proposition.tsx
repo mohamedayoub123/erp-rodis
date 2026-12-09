@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
-import { creerProgrammesAction, type JourCree } from "./actions";
+import { useMemo, useState, useTransition } from "react";
+import { creerProgrammesAction, proposerArticleAction, type ArticleChoisi, type JourCree } from "./actions";
 import type { LignePlanifiee } from "@/lib/planification-calcul";
+import { ProduitCell } from "@/app/programe-par-ligne/cellules-produit";
+import { typeAccepte } from "@/lib/machine-type-produit";
 import { depuisCartons, depuisVrac, lireQuantite, type QuantitesChoisies } from "@/lib/planification-quantites";
 
 const format = (valeur: number) => valeur.toLocaleString("fr-FR", { maximumFractionDigits: 0 });
@@ -23,17 +25,41 @@ export function nomDuJour(date: string): string {
   });
 }
 
-// La proposition, journee par journee : on change les Cartons ou le Vrac, on decoche ce qu'on ne veut pas, puis
-// "Creer le PL" (jamais cree tout seul).
+export type ProduitChoix = { id: number; label: string; type: string };
+
+// La proposition, journee par journee : on change l'article d'une chaine (meme liste que "Programme par ligne", quantites deja remplies),
+// les Cartons ou le Vrac, on decoche ce qu'on ne veut pas, puis "Creer le PL" (jamais cree tout seul).
 export function Proposition({
-  lignes,
+  lignes: lignesProposees,
   fabrications,
   peutCreer,
+  articles,
+  chaines,
 }: {
   lignes: LignePlanifiee[];
   fabrications: Record<number, string>;
   peutCreer: boolean;
+  // Tous les produits finis, et les types de produit que chaque chaine accepte (vide = tous)
+  articles: ProduitChoix[];
+  chaines: Record<number, string[]>;
 }) {
+  // Article choisi a la main sur une ligne (cle de la ligne -> ses quantites) : il prend la place de celui de la proposition
+  const [articlesChoisis, setArticlesChoisis] = useState<Record<string, ArticleChoisi>>({});
+  const [edition, setEdition] = useState<string | null>(null);
+  const [calcul, setCalcul] = useState<string | null>(null);
+  const [erreurs, setErreurs] = useState<Record<string, string>>({});
+  const lignes = useMemo<LignePlanifiee[]>(
+    () =>
+      lignesProposees.map((ligne) => {
+        const article = articlesChoisis[ligne.cle];
+        return article ? { ...ligne, ...article, choisie: true, minutesSupplementaires: 0 } : ligne;
+      }),
+    [lignesProposees, articlesChoisis]
+  );
+  const produitsDeLaChaine = (machineId: number) => {
+    const types = chaines[machineId] ?? [];
+    return types.length === 0 ? articles : articles.filter((article) => !article.type || typeAccepte(types, article.type));
+  };
   const [decochees, setDecochees] = useState<Set<string>>(new Set());
   const [saisies, setSaisies] = useState<Record<string, Saisie>>({});
   const [crees, setCrees] = useState<Record<string, JourCree>>({});
@@ -78,6 +104,54 @@ export function Proposition({
       delete suivant[cle];
       return suivant;
     });
+    setArticlesChoisis((courant) => {
+      const suivant = { ...courant };
+      delete suivant[cle];
+      return suivant;
+    });
+    setErreurs((courant) => {
+      const suivant = { ...courant };
+      delete suivant[cle];
+      return suivant;
+    });
+  }
+
+  // Nouvel article sur la chaine : ses quantites se calculent comme dans "Programme par ligne", avec ce que les autres lignes de la
+  // chaine (et les programmes deja enregistres) prennent deja ce jour-la. Les autres lignes ne bougent pas.
+  async function choisirArticle(ligne: LignePlanifiee, articleId: number) {
+    const proposee = lignesProposees.find((l) => l.cle === ligne.cle);
+    if (proposee && articleId === proposee.articleId) {
+      remettre(ligne.cle);
+      setEdition(null);
+      return;
+    }
+    const minutesOccupees = choisies(ligne.date)
+      .filter((l) => l.machineId === ligne.machineId && l.cle !== ligne.cle)
+      .reduce((somme, l) => somme + (l.cartons > 0 ? quantites(l).cartons * (l.minutes / l.cartons) : 0), ligne.minutesDejaPrises);
+    setCalcul(ligne.cle);
+    setErreurs((courant) => {
+      const suivant = { ...courant };
+      delete suivant[ligne.cle];
+      return suivant;
+    });
+    try {
+      const reponse = await proposerArticleAction({ machineId: ligne.machineId, articleId, minutesOccupees });
+      if (!reponse.ok) {
+        setErreurs((courant) => ({ ...courant, [ligne.cle]: reponse.message }));
+        return;
+      }
+      setArticlesChoisis((courant) => ({ ...courant, [ligne.cle]: reponse.article }));
+      setSaisies((courant) => {
+        const suivant = { ...courant };
+        delete suivant[ligne.cle];
+        return suivant;
+      });
+      setEdition(null);
+    } catch {
+      setErreurs((courant) => ({ ...courant, [ligne.cle]: "Calcul impossible (session fermee ?). Recharge la page." }));
+    } finally {
+      setCalcul(null);
+    }
   }
 
   // Ce qui merite un coup d'oeil sur une ligne changee a la main
@@ -171,7 +245,7 @@ export function Proposition({
             {enCours ? "Creation..." : `Creer les ${restantes.length} PL`}
           </button>
           <span className="text-xs text-slate-500">
-            Tu peux changer les Cartons ou le Vrac avant. Les PL sont enregistres sans Dispatch : le Dispatch reste a toi.
+            Tu peux changer l&apos;article d&apos;une chaine, les Cartons ou le Vrac avant. Les PL sont enregistres sans Dispatch : le Dispatch reste a toi.
           </span>
           {message ? <span className={`text-sm font-semibold ${message.ok ? "text-emerald-700" : "text-red-700"}`}>{message.texte}</span> : null}
         </div>
@@ -207,8 +281,9 @@ export function Proposition({
                   <tbody>
                     {duJour.map((ligne) => {
                       const choix = quantites(ligne);
-                      const modifiee = Boolean(saisies[ligne.cle]);
+                      const modifiee = Boolean(saisies[ligne.cle]) || Boolean(articlesChoisis[ligne.cle]);
                       const bloquee = !peutCreer || Boolean(cree?.ok);
+                      const proposee = lignesProposees.find((l) => l.cle === ligne.cle) ?? ligne;
                       return (
                       <tr key={ligne.cle} className={`border-t border-slate-100 ${decochees.has(ligne.cle) ? "opacity-40" : ""}`}>
                         <td className="px-2 py-2">
@@ -226,7 +301,32 @@ export function Proposition({
                         </td>
                         <td className="min-w-[13rem] px-2 py-2 font-semibold text-slate-900">
                           {ligne.nom}
-                          {ligne.motif === "stock" ? (
+                          {calcul === ligne.cle ? <p className="text-xs font-normal text-slate-500">Calcul des quantites...</p> : null}
+                          {edition === ligne.cle ? (
+                            <div className="space-y-1 pt-1 font-normal">
+                              <ProduitCell
+                                articles={produitsDeLaChaine(ligne.machineId)}
+                                autoFocus
+                                onSelect={(produit) => {
+                                  if (produit) void choisirArticle(ligne, produit.id);
+                                }}
+                              />
+                              <button type="button" onClick={() => setEdition(null)} className="text-xs font-semibold text-slate-500 underline">
+                                Annuler
+                              </button>
+                            </div>
+                          ) : !bloquee && calcul !== ligne.cle ? (
+                            <button
+                              type="button"
+                              onClick={() => setEdition(ligne.cle)}
+                              aria-label={`Changer l'article de ${ligne.nom} sur ${ligne.chaine}`}
+                              className="block text-left text-xs font-semibold text-sky-700 underline"
+                            >
+                              Changer l&apos;article
+                            </button>
+                          ) : null}
+                          {erreurs[ligne.cle] ? <p className="text-xs font-semibold text-red-600">{erreurs[ligne.cle]}</p> : null}
+                          {ligne.motif === "stock" && !ligne.choisie ? (
                             <p className="text-xs font-normal text-slate-500">
                               Apres livraison :{" "}
                               {ligne.resteApresLivraison < 0
@@ -244,7 +344,7 @@ export function Proposition({
                                 </p>
                               ))}
                               <button type="button" onClick={() => remettre(ligne.cle)} className="block text-left text-xs font-semibold text-sky-700 underline">
-                                Remettre la proposition ({format(ligne.cartons)} cartons, {format(ligne.vrac)} kg)
+                                Remettre la proposition ({proposee.nom}, {format(proposee.cartons)} cartons, {format(proposee.vrac)} kg)
                               </button>
                             </>
                           ) : null}
@@ -266,10 +366,10 @@ export function Proposition({
                         <td className="px-2 py-2">
                           <span
                             className={`rounded-full px-2 py-1 text-xs font-semibold ${
-                              ligne.motif === "commande" ? "bg-red-50 text-red-700" : "bg-sky-50 text-sky-700"
+                              ligne.choisie ? "bg-violet-50 text-violet-700" : ligne.motif === "commande" ? "bg-red-50 text-red-700" : "bg-sky-50 text-sky-700"
                             }`}
                           >
-                            {ligne.motif === "commande" ? "Commande" : "Stock"}
+                            {ligne.choisie ? "Choisi" : ligne.motif === "commande" ? "Commande" : "Stock"}
                           </span>
                         </td>
                       </tr>
