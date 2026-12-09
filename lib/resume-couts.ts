@@ -1,12 +1,13 @@
 // Resume des couts du rapport "Eau / Base / MP par type" : les totaux de la periode, sans le detail.
 // Fichier sans acces a la base : utilise par la page, l'action ET le tableau du resume.
 
-import { repartir, type Pourcentages } from "@/lib/composition-vrac";
+import { repartir, type Pourcentages, type Repartition } from "@/lib/composition-vrac";
 import { estPlastique, type PoidsPrix } from "@/lib/conditionnement-poids-prix";
 import type { Carburant, ChargesPeriode } from "@/lib/charges-periode";
 import type { FieldKey } from "@/app/charges/fields";
 
-// Prix d'1 kg de base et d'1 kg de MP (FCFA), saisis sur le resume. Gardes dans la meme table de reglages que les pourcentages.
+// Prix d'1 kg de base (FCFA), saisi sur le resume (la cle garde aussi l'ancien prix du kg de MP, qui ne sert plus : voir Prix100Kg).
+// Gardes dans la meme table de reglages que les pourcentages.
 export const CLE_PRIX_BASE_MP = "resume_prix_kg";
 export type PosteAuKg = "base" | "mp";
 export type PrixBaseMp = Record<PosteAuKg, number | null>;
@@ -15,6 +16,54 @@ export function prixBaseMpDesReglages(donnees: Record<string, unknown>): PrixBas
   const brut = donnees[CLE_PRIX_BASE_MP] as Partial<Record<PosteAuKg, unknown>> | undefined;
   const lire = (valeur: unknown) => (typeof valeur === "number" && Number.isFinite(valeur) && valeur >= 0 ? valeur : null);
   return { base: lire(brut?.base), mp: lire(brut?.mp) };
+}
+
+// Prix 100 kg de chaque type de produit (FCFA), saisi dans le tableau Eau / Base / MP par type : ce que coute la MP pour faire 100 kg de
+// vrac de ce type (l'eau et la base ne comptent pas, elles ont leur prix a part). Meme table de reglages que les pourcentages.
+export const CLE_PRIX_100KG = "composition_prix_100kg";
+export type Prix100Kg = Record<string, number>;
+
+export function prix100DesReglages(donnees: Record<string, unknown>): Prix100Kg {
+  const brut = donnees[CLE_PRIX_100KG];
+  const resultat: Prix100Kg = {};
+  if (!brut || typeof brut !== "object") return resultat;
+  for (const [cle, valeur] of Object.entries(brut as Record<string, unknown>)) {
+    if (typeof valeur === "number" && Number.isFinite(valeur) && valeur >= 0) resultat[cle] = valeur;
+  }
+  return resultat;
+}
+
+// Prix d'1 kg de MP d'un type = Prix 100 kg / % MP (80 000 pour 16 % de MP : 80 000 / 16 = 5 000 le kg) ; cout de la MP du type =
+// kg de MP x ce prix. Type sans MP (0 %) : rien a payer, cout 0. Prix pas encore saisi : null, rien n'est invente.
+export function prixMpDuType(repartition: Repartition | null, prix100: number | null | undefined): { prixKg: number | null; cout: number | null } {
+  if (!repartition) return { prixKg: null, cout: null };
+  if (!(repartition.mpPct > 0)) return { prixKg: null, cout: 0 };
+  if (prix100 === null || prix100 === undefined || !Number.isFinite(prix100)) return { prixKg: null, cout: null };
+  const prixKg = prix100 / repartition.mpPct;
+  return { prixKg, cout: repartition.mpKg * prixKg };
+}
+
+// Cout de la MP de toute la periode : somme des types qui ont leur Prix 100 kg. cout = null quand de la MP a payer n'a aucun prix.
+// kgChiffres = kg de MP couverts par un prix ; typesSansPrix = types qui ont de la MP sur la periode mais pas de Prix 100 kg.
+export type CoutMp = { cout: number | null; kgChiffres: number; typesSansPrix: string[] };
+export const SANS_COUT_MP: CoutMp = { cout: null, kgChiffres: 0, typesSansPrix: [] };
+
+export function coutMpDesTypes(lignes: { cle: string; libelle: string; kg: number; pourcentages: Pourcentages }[], prix100: Prix100Kg): CoutMp {
+  let cout = 0;
+  let kgChiffres = 0;
+  const typesSansPrix: string[] = [];
+  for (const ligne of lignes) {
+    const repartition = repartir(ligne.kg, ligne.pourcentages);
+    if (!repartition || !(repartition.mpKg > 1e-9)) continue;
+    const { cout: coutDuType } = prixMpDuType(repartition, prix100[ligne.cle]);
+    if (coutDuType === null) {
+      typesSansPrix.push(ligne.libelle);
+      continue;
+    }
+    cout += coutDuType;
+    kgChiffres += repartition.mpKg;
+  }
+  return { cout: kgChiffres > 0 || typesSansPrix.length === 0 ? cout : null, kgChiffres, typesSansPrix };
 }
 
 export type TotauxVrac = { eauKg: number; baseKg: number; mpKg: number; sansPctKg: number };
@@ -89,7 +138,8 @@ export type DonneesResume = {
   vrac: TotauxVrac;
   prixLitre: number | null;
   prixBase: number | null;
-  prixMp: number | null;
+  // Le prix de la MP ne se tape plus : il vient du Prix 100 kg de chaque type (coutMpDesTypes)
+  coutMp: CoutMp;
   // null si les articles de conditionnement n'ont pas pu etre calcules
   conditionnement: { plastique: TotalFamille; cosmetique: TotalFamille } | null;
   cartonsSansFormule: number;
@@ -101,7 +151,7 @@ export type DonneesResume = {
 const entier = (valeur: number) => valeur.toLocaleString("fr-FR", { maximumFractionDigits: 0 });
 
 // Les lignes du resume : les memes a l'ecran et dans le PDF
-export function lignesDuResume({ vrac, prixLitre, prixBase, prixMp, conditionnement, charges }: DonneesResume): LigneResume[] {
+export function lignesDuResume({ vrac, prixLitre, prixBase, coutMp, conditionnement, charges }: DonneesResume): LigneResume[] {
   const fois = (quantite: number, prix: number | null) => (prix === null ? null : quantite * prix);
   const plastique = conditionnement?.plastique ?? null;
   const cosmetique = conditionnement?.cosmetique ?? null;
@@ -111,7 +161,16 @@ export function lignesDuResume({ vrac, prixLitre, prixBase, prixMp, conditionnem
   const lignes: LigneResume[] = [
     { cle: "eau", groupe: "matieres", poste: "Eau", quantite: vrac.eauKg, unite: "litres", prix: prixLitre, cout: fois(vrac.eauKg, prixLitre) },
     { cle: "base", groupe: "matieres", poste: "Base", quantite: vrac.baseKg, unite: "kg", prix: prixBase, cout: fois(vrac.baseKg, prixBase) },
-    { cle: "mp", groupe: "matieres", poste: "MP", quantite: vrac.mpKg, unite: "kg", prix: prixMp, cout: fois(vrac.mpKg, prixMp) },
+    {
+      cle: "mp",
+      groupe: "matieres",
+      poste: "MP",
+      quantite: vrac.mpKg,
+      unite: "kg",
+      // Prix moyen du kg, sur les kg de MP qui ont un prix
+      prix: coutMp.cout !== null && coutMp.kgChiffres > 0 ? coutMp.cout / coutMp.kgChiffres : null,
+      cout: coutMp.cout,
+    },
     {
       cle: "plastique",
       groupe: "matieres",
@@ -226,13 +285,13 @@ export function groupesDuResume(lignes: LigneResume[]) {
 }
 
 // Tout ce qui manque au total, en clair
-export function manquesDuResume({ vrac, prixLitre, prixBase, prixMp, conditionnement, cartonsSansFormule, charges, voirPrix }: DonneesResume): string[] {
+export function manquesDuResume({ vrac, prixLitre, prixBase, coutMp, conditionnement, cartonsSansFormule, charges, voirPrix }: DonneesResume): string[] {
   const manques: string[] = [];
   if (vrac.sansPctKg > 0) manques.push(`${entier(vrac.sansPctKg)} kg de vrac sans pourcentage : ni dans l'eau, ni dans la base, ni dans la MP`);
   if (voirPrix) {
     if (prixLitre === null && vrac.eauKg > 0) manques.push("le prix de l'eau");
     if (prixBase === null && vrac.baseKg > 0) manques.push("le prix d'1 kg de base");
-    if (prixMp === null && vrac.mpKg > 0) manques.push("le prix d'1 kg de MP");
+    if (coutMp.typesSansPrix.length > 0) manques.push(`le Prix 100 kg de la MP de : ${coutMp.typesSansPrix.join(", ")}`);
     if (conditionnement && conditionnement.plastique.piecesSansCout > 0) {
       manques.push(`${entier(conditionnement.plastique.piecesSansCout)} pièces plastique sans poids ou sans prix du kg (tableau du conditionnement)`);
     }

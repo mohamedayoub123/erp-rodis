@@ -12,6 +12,7 @@ import {
   totalDuResume,
   type LigneResume,
   type PosteAuKg,
+  type CoutMp,
   type PrixBaseMp,
   type TotalFamille,
   type TotauxVrac,
@@ -21,8 +22,8 @@ import type { PrixEau } from "./prix-eau";
 import { formaterNombreRond as formater } from "@/lib/formats";
 
 // Resume en haut du rapport, les totaux seulement : eau, base, MP et conditionnement, puis l'energie, les salaires et les depenses de
-// "Charges mensuelles". Le prix de l'eau vient de la fiche cout eau, les prix de la base et de la MP se tapent ici, ceux du
-// conditionnement viennent du tableau du bas.
+// "Charges mensuelles". Le prix de l'eau vient de la fiche cout eau, le prix de la base se tape ici, celui de la MP vient du Prix 100 kg de
+// chaque type (tableau Eau / Base / MP par type) et ceux du conditionnement du tableau du bas.
 
 const texte = (valeur: number | null) => (valeur === null ? "" : String(valeur).replace(".", ","));
 
@@ -34,6 +35,7 @@ export function ResumeCouts({
   vrac,
   eau,
   prixEnregistres,
+  coutMp,
   conditionnement,
   cartonsSansFormule,
   charges,
@@ -46,6 +48,8 @@ export function ResumeCouts({
   // null sans le droit "voir les prix"
   eau: PrixEau | null;
   prixEnregistres: PrixBaseMp;
+  // Cout de la MP, type par type (Prix 100 kg du tableau) : plus de prix a taper ici
+  coutMp: CoutMp;
   // null si les articles de conditionnement n'ont pas pu etre calcules
   conditionnement: { plastique: TotalFamille; cosmetique: TotalFamille } | null;
   cartonsSansFormule: number;
@@ -69,10 +73,9 @@ export function ResumeCouts({
     return { saisie, invalide, prix: invalide ? null : lu };
   };
   const base = auKg("base");
-  const mp = auKg("mp");
 
   const prixLitre = eau?.prixLitre ?? null;
-  const donnees = { vrac, prixLitre, prixBase: base.prix, prixMp: mp.prix, conditionnement, cartonsSansFormule, charges, voirPrix };
+  const donnees = { vrac, prixLitre, prixBase: base.prix, coutMp, conditionnement, cartonsSansFormule, charges, voirPrix };
   const lignes = lignesDuResume(donnees);
   const total = totalDuResume(lignes);
   const manques = manquesDuResume(donnees);
@@ -80,7 +83,7 @@ export function ResumeCouts({
 
   function enregistrer(evenement: React.FormEvent) {
     evenement.preventDefault();
-    const envoi = (["base", "mp"] as const)
+    const envoi = (["base"] as const)
       .filter((poste) => modifications[poste] !== undefined && modifications[poste] !== envoyees[poste])
       .map((poste) => ({ poste, valeur: modifications[poste] as string }));
     const photo = Object.fromEntries(envoi.map((e) => [e.poste, e.valeur]));
@@ -150,7 +153,17 @@ export function ResumeCouts({
 
   function celluleDuPrix(ligne: LigneResume) {
     if (ligne.cle === "base") return casePrix("base", base, "base");
-    if (ligne.cle === "mp") return casePrix("mp", mp, "MP");
+    if (ligne.cle === "mp") {
+      return (
+        <>
+          <span className="inline-flex items-center gap-2">
+            <span className="w-28 pr-3 text-base font-semibold tabular-nums">{ligne.prix === null ? "—" : formater(ligne.prix)}</span>
+            <span className="w-14 text-left text-xs text-slate-500">le kg</span>
+          </span>
+          <p className="text-xs text-slate-500">moyenne : Prix 100 kg de chaque type (tableau plus bas)</p>
+        </>
+      );
+    }
     if (ligne.cle === "plastique" || ligne.cle === "cosmetique") return <span className="text-xs text-slate-400">prix par article (en bas)</span>;
     if (ligne.cle === "energie" || ligne.cle === "salaires") {
       return (
@@ -192,7 +205,8 @@ export function ResumeCouts({
         <div>
           <h2 className="text-2xl font-black tracking-tight text-slate-900">Résumé</h2>
           <p className="mt-1 text-sm text-slate-600">
-            Totaux de la période, avec les pourcentages et les prix enregistrés (si tu en changes un plus bas, enregistre-le).
+            Totaux de la période, avec les pourcentages et les prix enregistrés (si tu en changes un plus bas, enregistre-le). La MP est chiffrée type
+            par type avec le Prix 100 kg du tableau.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -204,7 +218,7 @@ export function ResumeCouts({
           <ExportExcelButton rows={exportRows} columns={colonnesExport} filename={nomFichier} />
           {voirPrix && peutModifier ? (
             <button type="submit" disabled={enCours} className="rounded-2xl bg-slate-950 px-5 py-3 text-sm font-semibold text-white disabled:opacity-60">
-              {enCours ? "Enregistrement..." : "Enregistrer les prix base et MP"}
+              {enCours ? "Enregistrement..." : "Enregistrer le prix de la base"}
             </button>
           ) : null}
         </div>

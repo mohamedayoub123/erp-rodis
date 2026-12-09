@@ -16,7 +16,16 @@ import { ResumeCouts } from "./resume-couts";
 import { RapportPdf } from "./rapport-pdf";
 import { DetailCharges } from "./detail-charges";
 import { BoutonExcelRapport } from "./bouton-excel";
-import { prixBaseMpDesReglages, totauxConditionnement, totauxVrac, type PrixBaseMp } from "@/lib/resume-couts";
+import {
+  SANS_COUT_MP,
+  coutMpDesTypes,
+  prix100DesReglages,
+  prixBaseMpDesReglages,
+  totauxConditionnement,
+  totauxVrac,
+  type Prix100Kg,
+  type PrixBaseMp,
+} from "@/lib/resume-couts";
 
 // En haut : un resume (totaux seulement) avec les prix - eau de la fiche cout eau, base et MP tapes sur la page, conditionnement,
 // puis energie, salaires et depenses de "Charges mensuelles" (avec le droit de cette page seulement).
@@ -71,10 +80,16 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
       ),
     lectureVoirPrix,
     lireReglages().then(
-      (r) => ({ poidsPrix: poidsPrixDesReglages(r.donnees), prixBaseMp: prixBaseMpDesReglages(r.donnees), erreur: null as string | null }),
+      (r) => ({
+        poidsPrix: poidsPrixDesReglages(r.donnees),
+        prixBaseMp: prixBaseMpDesReglages(r.donnees),
+        prix100: prix100DesReglages(r.donnees),
+        erreur: null as string | null,
+      }),
       (e: Error) => ({
         poidsPrix: { poids: {}, prixKg: {}, prix: {} } as PoidsPrix,
         prixBaseMp: { base: null, mp: null } as PrixBaseMp,
+        prix100: {} as Prix100Kg,
         erreur: e.message,
       })
     ),
@@ -93,6 +108,9 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
   const familles = donneesConditionnement ? totauxConditionnement(donneesConditionnement.lignes, poidsPrix) : null;
   const cartonsSansFormule = donneesConditionnement?.sansFormule.reduce((somme, p) => somme + p.cartons, 0) ?? 0;
   const prixBaseMp: PrixBaseMp = voirPrix ? reglages.prixBaseMp : { base: null, mp: null };
+  const prix100: Prix100Kg = voirPrix ? reglages.prix100 : {};
+  // La MP se chiffre type par type : Prix 100 kg du tableau, divise par le % de MP, fois les kg de MP
+  const coutMp = voirPrix ? coutMpDesTypes(rapport.lignes, prix100) : SANS_COUT_MP;
   const sourceVrac = !historique.remplaceErp
     ? "saisi dans la Fabrication"
     : toutDansExcel
@@ -105,7 +123,7 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
     vrac: totauxDuVrac,
     prixLitre: prixEau?.prixLitre ?? null,
     prixBase: prixBaseMp.base,
-    prixMp: prixBaseMp.mp,
+    coutMp,
     conditionnement: familles,
     cartonsSansFormule,
     charges,
@@ -229,6 +247,7 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
           vrac={totauxDuVrac}
           eau={prixEau}
           prixEnregistres={prixBaseMp}
+          coutMp={coutMp}
           conditionnement={familles}
           cartonsSansFormule={cartonsSansFormule}
           charges={charges}
@@ -241,6 +260,8 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
         <CompositionTable
           lignes={rapport.lignes}
           peutModifier={droitModifier && !rapport.erreurPourcentages}
+          voirPrix={voirPrix}
+          prix100={prix100}
           sourceVrac={sourceVrac}
           nomFichier={`eau-base-mp-${dateDebut}-au-${dateFin}.xlsx`}
         />
