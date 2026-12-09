@@ -1,8 +1,9 @@
 // Planification automatique : calcul seul (aucun acces base).
 // 1) d'abord les manques des commandes (la plus ancienne en premier), 2) puis remettre au Max les produits arrives au Min.
 // Le Min / Max de stock se regarde sur ce qui reste une fois TOUTES les commandes livrees (stockApresCommandes).
-// Une commande prend toutes les chaines libres qui savent la faire, pour finir au plus vite : le stock ne passe que sur
-// le temps qui reste. Les articles de conditionnement d'une commande en attente sont gardes pour elle.
+// Un produit (commande ou stock) prend toutes les chaines libres qui savent le faire, le meme jour, pour finir au plus vite ; une
+// 2eme journee seulement si elles ne suffisent pas. Le stock ne passe que sur le temps qui reste apres les commandes. Les articles
+// de conditionnement d'une commande en attente sont gardes pour elle.
 // UNE preparation par vrac : le Min (kg) se partage entre toutes les contenances de ce vrac, sur les memes journees.
 // Le vrac est par 50 kg (lib/vrac-par-50.ts). Un produit sans stock vise (Max = 0) garde le besoin en cartons : le reste
 // du vrac est a recuperer. S'il manque un article de conditionnement, le produit n'est pas planifie.
@@ -101,11 +102,14 @@ export function manqueCommandes(produit: ProduitAPlanifier): number {
   return Math.max(0, entierSup(produit.commande - Math.max(0, produit.stock) - Math.max(0, produit.enCours)));
 }
 
-// Cartons a remettre en stock avant tout programme : jusqu'au Max quand le reste apres les commandes est au Min ou en dessous
+// Cartons a remettre en stock avant tout programme : jusqu'au Max quand le reste apres les commandes est au Min ou en dessous, et aussi
+// tant qu'un remplissage est commence (programmes en cours) et que le Max n'est pas atteint ; une fois au Max, on attend le Min.
 export function besoinStock(produit: ProduitAPlanifier, dejaPrevu: number): number {
   if (produit.voulus) return produit.voulus.motif === "stock" ? Math.max(0, produit.voulus.cartons - dejaPrevu) : 0;
-  if (!(produit.stockMax > 0) || stockApresCommandes(produit) > produit.stockMin) return 0;
-  return Math.max(0, entierSup(produit.stockMax - stockApresCommandes(produit) - dejaPrevu));
+  const reste = stockApresCommandes(produit);
+  const enRemplissage = produit.enCours > 0 && reste < produit.stockMax;
+  if (!(produit.stockMax > 0) || (reste > produit.stockMin && !enRemplissage)) return 0;
+  return Math.max(0, entierSup(produit.stockMax - reste - dejaPrevu));
 }
 
 // Stock une fois toutes les commandes servies, sans ce que la planification ajoute
@@ -366,13 +370,11 @@ export function calculerPlanification(entrees: EntreesPlanification): { lignes: 
     return { parts, resteVrac, resteCartons, fin: resteVrac <= EPS ? fin : Number.POSITIVE_INFINITY, premiere: chaines[0]?.machineId ?? 0 };
   }
 
-  // Commande : toutes les chaines a la fois pour finir au plus vite. Stock : une seule, celle qui termine le plus tot.
+  // Commande comme stock : toutes les chaines qui savent faire le produit travaillent en meme temps, la premiere journee ; on ne passe a
+  // une 2eme journee que si elles ne suffisent pas. Un petit besoin qu'une seule chaine finit dans la journee reste sur une seule chaine.
   function essayer(quantite: Quantite, minimumKg: number, journees: number[]): Essai {
     const chaines = quantite.produit.chaines.filter((chaine) => chaineParId.has(chaine.machineId) && chaine.capacite > 0);
-    if (quantite.motif === "commande") return remplir(quantite, chaines, minimumKg, journees);
-    return chaines
-      .map((chaine) => remplir(quantite, [chaine], minimumKg, journees))
-      .sort((a, b) => a.resteVrac - b.resteVrac || a.fin - b.fin || a.premiere - b.premiere)[0];
+    return remplir(quantite, chaines, minimumKg, journees);
   }
 
   function enregistrer(quantite: Quantite, essai: Essai, cuve: Cuve) {

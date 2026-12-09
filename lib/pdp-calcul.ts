@@ -2,6 +2,8 @@
 //   debut du mois = stock + programmes en cours (puis la fin du mois d'avant) ;
 //   reste = debut - commandes planifiees ce mois-la ;
 //   a fabriquer = si le reste est au Min ou en dessous : Max - reste (le manque des commandes + de quoi remonter au Max), sinon rien ;
+//   tant qu'un remplissage est commence (programmes en cours, Max pas encore atteint) : on complete jusqu'au Max meme si le reste est
+//   au-dessus du Min ; une fois au Max on attend le Min pour relancer ;
 //   un produit sans Max ne fabrique que le manque de ses commandes.
 // Exemple : stock 50, Min 100, Max 1000, commande 200 -> reste -150 -> 1000 + 150 = 1150 cartons.
 //          stock 200, Min 100, Max 1000, commande 50 -> reste 150, au-dessus du Min -> rien.
@@ -93,15 +95,20 @@ export function calculerProduit(
     commandesParMois.set(m, (commandesParMois.get(m) ?? 0) + commande.cartons);
   }
   let debut = Math.max(0, produit.stock) + Math.max(0, produit.enCours);
+  // Cycle de remplissage : des programmes sont deja lances pour ce produit (ou le mois d'avant n'a pas atteint le Max) -> on continue
+  // jusqu'au Max, meme si de nouvelles commandes ne ramenent pas le reste au Min. Une fois au Max, on attend le Min pour relancer.
+  let enCycle = produit.enCours > 0;
   const cellules: CelluleMois[] = [];
   for (const m of mois) {
     const commande = commandesParMois.get(m) ?? 0;
     const reste = debut - commande;
-    const propose = produit.max > 0 && reste <= produit.min ? Math.max(0, entierSup(produit.max - reste)) : Math.max(0, entierSup(-reste));
+    const remplir = produit.max > 0 && (reste <= produit.min || (enCycle && reste < produit.max));
+    const propose = remplir ? Math.max(0, entierSup(produit.max - reste)) : Math.max(0, entierSup(-reste));
     const ecrit = saisi(m);
     const fabrique = ecrit === undefined ? propose : Math.max(0, ecrit);
     cellules.push({ mois: m, debut, commande, reste, propose, fabrique, fin: reste + fabrique, saisi: ecrit !== undefined });
     debut = reste + fabrique;
+    enCycle = fabrique > 0 && debut < produit.max;
   }
   return cellules;
 }

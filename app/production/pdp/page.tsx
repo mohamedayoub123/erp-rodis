@@ -38,7 +38,8 @@ export default async function PdpPage({ searchParams }: { searchParams: Promise<
               <h1 className="mt-2 text-3xl font-black tracking-tight text-slate-900">PDP - Programme Directeur de Production</h1>
               <p className="mt-2 max-w-3xl text-sm text-slate-600">
                 Les cartons a fabriquer chaque mois pour chaque produit. Debut du mois = stock + programmes en cours ; on retire les commandes planifiees ce
-                mois-la (sans les commandes Stand) ; si le reste est au Min ou en dessous, on fabrique pour remonter au Max (Max - reste), sinon rien. Un
+                mois-la (sans les commandes Stand) ; si le reste est au Min ou en dessous, on fabrique pour remonter au Max (Max - reste), sinon rien ; mais
+                tant que des programmes sont en cours et que le Max n&apos;est pas atteint, on complete jusqu&apos;au Max (une fois au Max, on attend le Min). Un
                 produit sans Max ne fabrique que le manque de ses commandes. La colonne &quot;A fabriquer&quot; est deja remplie avec cette proposition : modifie la
                 quantite si tu veux autre chose, les mois suivants suivent. &quot;Lancer&quot; sur une ligne lance ce produit seul ; &quot;Lancer le programme&quot; lance tout ce
                 qui est affiche, dans la Planification automatique.

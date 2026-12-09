@@ -19,6 +19,7 @@ import {
   joursDeTravail,
   stockApresCommandes,
   manqueCommandes,
+  besoinStock,
   type LignePlanifiee,
   type NonPlanifie,
   type ProduitAPlanifier,
@@ -253,7 +254,7 @@ export async function calculerProposition(debut: string, voulus?: Map<number, Qu
   const aProduire = base.filter((p) =>
     voulus
       ? (p.voulus?.cartons ?? 0) > 0
-      : manqueCommandes(p) > 0 || (p.stockMax > 0 && stockApresCommandes(p) <= p.stockMin && p.stockMax > stockApresCommandes(p))
+      : manqueCommandes(p) > 0 || besoinStock(p, 0) > 0
   );
 
   // Les autres contenances des memes vracs (avec un stock Max) peuvent prendre une partie du Min d'une preparation

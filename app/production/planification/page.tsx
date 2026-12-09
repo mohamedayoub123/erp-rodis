@@ -96,8 +96,10 @@ export default async function PlanificationPage({
               <h1 className="mt-2 text-3xl font-black tracking-tight text-slate-900">Planification automatique</h1>
               <p className="mt-2 max-w-3xl text-sm text-slate-600">
                 D&apos;abord les manques des commandes (la plus ancienne en premier, sans les commandes Stand), sur toutes les chaines libres ; le stock passe
-                ensuite : un produit dont le reste apres toutes les livraisons arrive au Min remonte au Max. Vrac par 50 kg. Journees
-                de 8 h par chaine, du lundi au vendredi. Un produit sans ses articles de conditionnement n&apos;est pas programme.
+                ensuite : un produit dont le reste apres toutes les livraisons arrive au Min remonte au Max, et on continue jusqu&apos;au Max tant que des
+                programmes sont en cours. Chaque produit prend toutes les chaines qui savent le faire le meme jour, et une 2eme journee seulement si elles
+                ne suffisent pas. Vrac par 50 kg. Journees de 8 h par chaine, du lundi au vendredi. Un produit sans ses articles de conditionnement
+                n&apos;est pas programme.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-3">
