@@ -1,6 +1,12 @@
-// Le stock produit fini par article, compte comme la page Stock.
+// Le stock produit fini par article, compte comme la page Stock mais pour le Depot A SEULEMENT (demande du 2026-12-09 : le stock
+// des produits finis est celui du Depot A). Le depot d'un mouvement est son depot_id, sinon le depot par defaut de son article
+// (meme regle que la page du depot et que stock_by_article_depot_mp). Un mouvement sans depot, sur un article sans depot par
+// defaut, n'est dans aucun depot : il ne compte pas.
 
 import { supabaseServer } from "@/lib/supabase-server";
+import { decouper } from "@/lib/decouper";
+
+export const DEPOT_PRODUIT_FINI = "Depot A";
 
 export function normalizeArticle(value: string) {
   return (value || "").replace(/\u00a0/g, "").trim().toUpperCase();
@@ -13,6 +19,7 @@ export type StockPageRawRow = {
   date_jour: string | null;
   qte_entree: number | null;
   qte_sortie: number | null;
+  depot_id?: number | null;
 };
 
 export function computeCurrentStockLikeStockPage(rows: StockPageRawRow[]) {
@@ -105,9 +112,27 @@ export function indexArticleIdsByKey(articleRows: { id: number | null; nom_artic
   return { normalizedTargets, idsByArticleKey };
 }
 
+// Numero du depot des produits finis, et depot par defaut de chaque article demande (lus par paquets : une liste .in() trop longue
+// echoue sans bruit). Une erreur de lecture est levee : jamais un stock a 0 qui ferait croire a un manque.
+async function lireDepotProduitFini(unionIds: number[]): Promise<{ depotId: number; depotParDefaut: Map<number, number | null> }> {
+  const { data: depot, error: erreurDepot } = await supabaseServer.from("depots").select("id").eq("nom", DEPOT_PRODUIT_FINI).maybeSingle();
+  if (erreurDepot) throw new Error(erreurDepot.message);
+  const depotId = (depot as { id: number } | null)?.id;
+  if (!depotId) throw new Error(`Depot "${DEPOT_PRODUIT_FINI}" introuvable`);
+
+  const depotParDefaut = new Map<number, number | null>();
+  for (const paquet of decouper(unionIds, 500)) {
+    const { data, error } = await supabaseServer.from("articles").select("id, depot_id").in("id", paquet);
+    if (error) throw new Error(error.message);
+    for (const ligne of (data as { id: number; depot_id: number | null }[] | null) ?? []) depotParDefaut.set(Number(ligne.id), ligne.depot_id ?? null);
+  }
+  return { depotId, depotParDefaut };
+}
+
 export async function fetchLotsByArticleId(unionIds: number[]): Promise<LotsByArticleId> {
   const lotsByArticleId: LotsByArticleId = new Map();
   if (unionIds.length === 0) return lotsByArticleId;
+  const { depotId, depotParDefaut } = await lireDepotProduitFini(unionIds);
 
   // Pour un rapport toutes-familles, unionIds couvre quasiment tous les
   // articles PF - le nombre de lignes lots_stock correspondantes peut
@@ -137,7 +162,7 @@ export async function fetchLotsByArticleId(unionIds: number[]): Promise<LotsByAr
       const from = pageIndex * pageSize;
       return supabaseServer
         .from("lots_stock")
-        .select("id, article_id, numero_lot, date_jour, qte_entree, qte_sortie")
+        .select("id, article_id, numero_lot, date_jour, qte_entree, qte_sortie, depot_id")
         .in("article_id", unionIds)
         .order("date_jour", { ascending: true })
         .order("id", { ascending: true })
@@ -155,6 +180,8 @@ export async function fetchLotsByArticleId(unionIds: number[]): Promise<LotsByAr
     for (const row of (data as StockPageRawRow[] | null) ?? []) {
       const articleId = Number(row.article_id ?? 0);
       if (!articleId) continue;
+      // Seul le Depot A compte : le depot du mouvement, sinon celui de l'article
+      if ((row.depot_id ?? depotParDefaut.get(articleId) ?? null) !== depotId) continue;
       const list = lotsByArticleId.get(articleId) ?? [];
       list.push(row);
       lotsByArticleId.set(articleId, list);
