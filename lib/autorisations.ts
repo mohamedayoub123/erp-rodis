@@ -205,8 +205,9 @@ export async function lireDemandesDe(utilisateur: string): Promise<Demande[]> {
 }
 
 export type ResultatAction = { ok: boolean; message: string };
+export type ResultatEnvoiDemande = ResultatAction & { demande?: { id: number; resume: string; motif: string | null } };
 
-export async function envoyerDemande(id: number, utilisateur: string, motif: string): Promise<ResultatAction> {
+export async function envoyerDemande(id: number, utilisateur: string, motif: string): Promise<ResultatEnvoiDemande> {
   const { data, error } = await supabaseServer
     .from(TABLE)
     .update({
@@ -231,7 +232,7 @@ export async function envoyerDemande(id: number, utilisateur: string, motif: str
     resume: `Autorisation demandee : ${demande.resume}`,
     apres: { id: demande.id, blocage: demande.message, motif: demande.motif },
   });
-  return { ok: true, message: "Demande envoyee." };
+  return { ok: true, message: "Demande envoyee.", demande: { id: demande.id, resume: demande.resume, motif: demande.motif } };
 }
 
 // Retirer sa propre demande / fermer un message (la ligne reste en base, marquee "annulee")

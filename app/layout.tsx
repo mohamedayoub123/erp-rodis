@@ -17,6 +17,7 @@ import {
 import { peutRecevoirAutorisations } from "@/lib/autorisations-regles";
 import { GlobalNav } from "./_components/global-nav";
 import { PanneauAutorisations } from "./_components/panneau-autorisations";
+import { NotificationsTelephone } from "./_components/notifications-telephone";
 import { AlertePlanification } from "./_components/alerte-planification";
 import { RouteAccessGate } from "./_components/route-access-gate";
 import { ServiceWorkerRegister } from "./_components/service-worker-register";
@@ -181,6 +182,8 @@ export default async function RootLayout({
                   Utilisateur : {currentUser}
                 </div>
                 <ZoomControl />
+                {/* Les demandes d'autorisation sur le telephone, meme ERP ferme (comptes admin) */}
+                {roleAutorisation === "decideur" ? <NotificationsTelephone /> : null}
                 <details className="group relative">
                   <summary className="list-none rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:border-slate-300 hover:text-slate-950">
                     Changer mot de passe

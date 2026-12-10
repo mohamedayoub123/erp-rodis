@@ -47,3 +47,47 @@ self.addEventListener("fetch", (event) => {
     })
   );
 });
+
+// ---- Notifications sur le telephone (Web Push) ----
+// Le serveur envoie {titre, corps, url, tag} chiffre ; le navigateur reveille ce fichier meme quand l'ERP est ferme, et la notification
+// sonne avec le son du telephone. Elle reste affichee jusqu'a ce qu'on la touche (requireInteraction, quand le systeme le permet).
+self.addEventListener("push", (event) => {
+  let donnees = {};
+  try {
+    donnees = event.data ? event.data.json() : {};
+  } catch {
+    donnees = { corps: event.data ? event.data.text() : "" };
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(donnees.titre || "ERP Rodis", {
+      body: donnees.corps || "",
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      // Meme tag = remplacee au lieu de s'empiler ; renotify = elle sonne de nouveau
+      tag: donnees.tag || "erp-rodis",
+      renotify: true,
+      requireInteraction: true,
+      vibrate: [300, 150, 300, 150, 600],
+      data: { url: donnees.url || "/" },
+    })
+  );
+});
+
+// Un clic sur la notification : l'ERP deja ouvert passe devant (le panneau des autorisations se met a jour tout seul au retour),
+// sinon l'ERP s'ouvre. On ne change jamais la page d'un ERP ouvert : une saisie en cours ne doit pas etre perdue.
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const adresse = new URL((event.notification.data && event.notification.data.url) || "/", self.location.origin).href;
+
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((fenetres) => {
+      const ouverte = fenetres.find((fenetre) => new URL(fenetre.url).origin === self.location.origin && "focus" in fenetre);
+      if (ouverte) {
+        ouverte.postMessage({ type: "autorisations:maj" });
+        return ouverte.focus();
+      }
+      return self.clients.openWindow(adresse);
+    })
+  );
+});

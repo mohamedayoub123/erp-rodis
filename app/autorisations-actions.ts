@@ -1,8 +1,10 @@
 "use server";
 
+import { after } from "next/server";
 import { getCurrentStockUser, isAdminUser } from "@/lib/stock-auth";
 import { annulerDemande, envoyerDemande, repondreDemande, type ResultatAction } from "@/lib/autorisations";
 import { peutRecevoirAutorisations } from "@/lib/autorisations-regles";
+import { notifierDemandeAutorisation } from "@/lib/push-notifications";
 
 // Boutons du panneau des autorisations. Renvoient {ok, message} : Next.js efface le message d'une Error en production.
 
@@ -11,7 +13,11 @@ const SESSION_FERMEE: ResultatAction = { ok: false, message: "Session fermee : r
 export async function demanderAutorisationAction(id: number, motif: string): Promise<ResultatAction> {
   const utilisateur = await getCurrentStockUser();
   if (!utilisateur || !peutRecevoirAutorisations(utilisateur)) return SESSION_FERMEE;
-  return envoyerDemande(Number(id), utilisateur, String(motif ?? ""));
+  const resultat = await envoyerDemande(Number(id), utilisateur, String(motif ?? ""));
+  // Le telephone des admins sonne meme si l'ERP est ferme (notifications Web Push) ; ne bloque jamais la demande
+  const envoyee = resultat.demande;
+  if (resultat.ok && envoyee) after(() => notifierDemandeAutorisation({ ...envoyee, demandeur: utilisateur }));
+  return { ok: resultat.ok, message: resultat.message };
 }
 
 export async function annulerDemandeAction(id: number): Promise<ResultatAction> {

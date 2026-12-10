@@ -17,6 +17,30 @@ function heure(date: string | null) {
 
 const BOUTON = "rounded-full px-4 py-2 text-xs font-bold transition disabled:opacity-50";
 
+// 3 petits bips quand une nouvelle demande arrive chez l'admin (ERP ouvert). Le navigateur peut refuser le son tant qu'on n'a pas touche
+// la page : sans gravite, la notification du telephone (public/sw.js) sonne de toute facon.
+function biper() {
+  try {
+    const Contexte = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Contexte) return;
+    const contexte = new Contexte();
+    [880, 660, 880].forEach((frequence, rang) => {
+      const oscillateur = contexte.createOscillator();
+      const volume = contexte.createGain();
+      const debut = contexte.currentTime + rang * 0.25;
+      oscillateur.frequency.value = frequence;
+      volume.gain.setValueAtTime(0.25, debut);
+      volume.gain.exponentialRampToValueAtTime(0.001, debut + 0.2);
+      oscillateur.connect(volume).connect(contexte.destination);
+      oscillateur.start(debut);
+      oscillateur.stop(debut + 0.22);
+    });
+    window.setTimeout(() => void contexte.close(), 1500);
+  } catch {
+    // Pas de son possible ici
+  }
+}
+
 // Panneau en bas de l'ecran, sur toutes les pages :
 //  * celui qui est bloque : "Demander l'autorisation", puis la reponse ;
 //  * l'admin : les demandes en attente, avec Autoriser / Refuser.
@@ -39,13 +63,14 @@ export function PanneauAutorisations({ role }: { role: "decideur" | "demandeur" 
       const recues = ((await reponse.json()) as { demandes?: Demande[] }).demandes ?? [];
       // Quelque chose de nouveau (demande, reponse, blocage) : le panneau se rouvre
       const nouveau = recues.some((d) => !dejaVues.current.has(`${d.id}:${d.statut}`));
+      if (role === "decideur" && recues.some((d) => d.statut === "demandee" && !dejaVues.current.has(`${d.id}:${d.statut}`))) biper();
       for (const d of recues) dejaVues.current.add(`${d.id}:${d.statut}`);
       setDemandes(recues);
       if (nouveau) setReplie(false);
     } catch {
       // Reseau coupe : on reessaiera au prochain tour
     }
-  }, []);
+  }, [role]);
 
   useEffect(() => {
     const minuteur = window.setTimeout(charger, 0);
