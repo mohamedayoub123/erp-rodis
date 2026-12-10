@@ -1,5 +1,6 @@
-import { compterParStatut, type LigneListeClients, type StatutListe } from "@/lib/liste-clients-commandes";
+import { compterParStatut, type LigneAffichee, type StatutListe } from "@/lib/liste-clients-commandes";
 import { BoutonLivrer } from "./bouton-livrer";
+import { CaseChargement } from "./case-chargement";
 
 // Nom de la colonne de date : c'est la date ecrite dans la ligne "Note" en haut de chaque client du Tableau de commande (production terminee, marchandise prete)
 export const LIBELLE_DATE = "Date de mise à disposition";
@@ -28,18 +29,27 @@ const STATUTS: Record<StatutListe, { libelle: string; ligne: string; pastille: s
 
 const ORDRE: StatutListe[] = ["BL_TRANSFORME", "EN_COURS", "STAND"];
 
-// peutLivrer : David et les admins voient une colonne "Livraison" avec le bouton Livrer. modeLivres : on affiche les clients deja livres (gris), avec
-// "Remettre dans la liste".
+// "2026-12-11" -> "11/12/2026"
+function jourAffiche(iso: string | null) {
+  const morceaux = String(iso ?? "").split("-");
+  return morceaux.length === 3 ? `${morceaux[2]}/${morceaux[1]}/${morceaux[0]}` : "";
+}
+
+// peutLivrer : David et les admins voient une colonne "Livraison" avec le bouton Livrer. peutCocher : ils voient aussi la case "Chargement aujourd'hui" a
+// cote du proforma. modeLivres : on affiche les lignes deja livrees (gris), avec "Remettre dans la liste".
 export function ListeClients({
   lignes,
   peutLivrer = false,
+  peutCocher = false,
   modeLivres = false,
 }: {
-  lignes: LigneListeClients[];
+  lignes: LigneAffichee[];
   peutLivrer?: boolean;
+  peutCocher?: boolean;
   modeLivres?: boolean;
 }) {
   const totaux = compterParStatut(lignes);
+  const chargementsAujourdhui = lignes.filter((ligne) => ligne.chargeAujourdhui).length;
 
   return (
     <>
@@ -52,6 +62,11 @@ export function ListeClients({
             {STATUTS[statut].libelle} : {totaux[statut]}
           </span>
         ))}
+        {!modeLivres && chargementsAujourdhui > 0 ? (
+          <span className="rounded-full border border-slate-900 bg-slate-900 px-4 py-1.5 text-sm font-bold text-white">
+            Chargement aujourd&apos;hui : {chargementsAujourdhui}
+          </span>
+        ) : null}
       </div>
 
       {lignes.length === 0 ? (
@@ -66,7 +81,10 @@ export function ListeClients({
               <tr className="bg-slate-900 text-white">
                 <th className="hidden w-12 px-3 py-3 text-center text-sm font-bold sm:table-cell">N°</th>
                 <th className="px-3 py-3 text-sm font-bold">Client</th>
-                <th className="px-3 py-3 text-sm font-bold">N° proforma</th>
+                <th className="px-3 py-3 text-sm font-bold">
+                  N° proforma
+                  {peutCocher ? <span className="block text-[11px] font-medium text-slate-300">case = chargement aujourd&apos;hui</span> : null}
+                </th>
                 <th className="hidden px-3 py-3 text-sm font-bold sm:table-cell">État</th>
                 <th className="hidden px-3 py-3 text-sm font-bold sm:table-cell">
                   {LIBELLE_DATE}
@@ -86,6 +104,12 @@ export function ListeClients({
                     <td className="hidden px-3 py-2.5 text-center text-sm font-semibold text-slate-700 sm:table-cell">{rang + 1}</td>
                     <td className="min-w-0 flex-1 px-3 py-2.5 text-base font-bold text-slate-950 sm:table-cell">
                       {ligne.client}
+                      {ligne.chargeAujourdhui ? (
+                        <span className="mt-1 block w-fit rounded-full bg-slate-900 px-3 py-0.5 text-xs font-black text-white">Chargement aujourd&apos;hui</span>
+                      ) : null}
+                      {modeLivres && ligne.livreAuto ? (
+                        <span className="mt-1 block text-xs font-semibold text-slate-600">Livré automatiquement (chargé le {jourAffiche(ligne.chargeLe)})</span>
+                      ) : null}
                       {/* Sur telephone : l'etat et la date passent sous le nom du client (les colonnes Etat et Date sont cachees) */}
                       <span className="mt-0.5 block text-xs font-semibold text-slate-700 sm:hidden">
                         {style.libelle}
@@ -93,12 +117,19 @@ export function ListeClients({
                       </span>
                     </td>
                     <td className="px-3 py-2.5 text-base font-bold tabular-nums text-slate-900 sm:table-cell">
-                      {ligne.numeroProforma ? `#${ligne.numeroProforma}` : "-"}
-                      {ligne.camion ? (
-                        <span className="ml-2 whitespace-nowrap text-xs font-semibold text-slate-600" title={`Camion ${ligne.camion.rang} sur ${ligne.camion.total}`}>
-                          ({ligne.camion.rang}/{ligne.camion.total})
+                      <div className="flex items-center gap-2.5">
+                        {peutCocher && !modeLivres ? (
+                          <CaseChargement cle={ligne.cle} libelle={`${ligne.client} ${ligne.numeroProforma}`.trim()} coche={ligne.chargeAujourdhui} />
+                        ) : null}
+                        <span>
+                          {ligne.numeroProforma ? `#${ligne.numeroProforma}` : "-"}
+                          {ligne.camion ? (
+                            <span className="ml-2 whitespace-nowrap text-xs font-semibold text-slate-600" title={`Camion ${ligne.camion.rang} sur ${ligne.camion.total}`}>
+                              ({ligne.camion.rang}/{ligne.camion.total})
+                            </span>
+                          ) : null}
                         </span>
-                      ) : null}
+                      </div>
                     </td>
                     <td className="hidden px-3 py-2.5 sm:table-cell">
                       <span className={`inline-block rounded-full px-3 py-1 text-xs font-black uppercase tracking-wide ${style.pastille}`}>{style.libelle}</span>

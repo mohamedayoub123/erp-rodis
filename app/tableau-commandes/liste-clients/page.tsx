@@ -2,8 +2,15 @@ import Link from "next/link";
 import { unstable_noStore as noStore } from "next/cache";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
-import { preparerListeClients, separerLivres, type CommandeLue } from "@/lib/liste-clients-commandes";
-import { lireClesLivrees, peutLivrerDansLaListe, SQL_LISTE_CLIENTS_LIVRES } from "@/lib/liste-clients-livres";
+import { preparerListeClients, repartirLignes, type CommandeLue } from "@/lib/liste-clients-commandes";
+import {
+  aujourdhuiTogo,
+  lireChargements,
+  lireClesLivrees,
+  peutLivrerDansLaListe,
+  SQL_LISTE_CLIENTS_CHARGEMENTS,
+  SQL_LISTE_CLIENTS_LIVRES,
+} from "@/lib/liste-clients-livres";
 import { getCurrentStockUser } from "@/lib/stock-auth";
 import { supabaseServer } from "@/lib/supabase-server";
 import { buildCommandeKey } from "../family-data";
@@ -63,10 +70,12 @@ export default async function ListeClientsPage({ searchParams }: { searchParams:
   const params = await searchParams;
   const utilisateur = await getCurrentStockUser();
   const peutLivrer = peutLivrerDansLaListe(utilisateur);
-  const [{ commandes, erreur }, livrees] = await Promise.all([lireCommandes(), lireClesLivrees()]);
-  const { visibles, livres } = separerLivres(preparerListeClients(commandes), livrees.cles);
-  // Les clients livres ne se voient que sur la vue "livres" (David et admins) ; pour tous les autres ils sont simplement absents de la liste
+  const [{ commandes, erreur }, livrees, chargements] = await Promise.all([lireCommandes(), lireClesLivrees(), lireChargements()]);
+  // Livrees a la main ou chargees un jour passe : elles partent de la liste (la commande reste dans le Tableau). Chargees aujourd'hui : message sur la ligne.
+  // Les lignes parties ne se voient que sur la vue "livrees" (David et admins) ; pour tous les autres elles sont simplement absentes de la liste
+  const { visibles, livres } = repartirLignes(preparerListeClients(commandes), livrees.cles, chargements.jours, aujourdhuiTogo());
   const boutonActif = peutLivrer && livrees.disponible;
+  const caseActive = peutLivrer && chargements.disponible;
   const modeLivres = boutonActif && String(params.livres ?? "") === "1";
 
   return (
@@ -80,7 +89,7 @@ export default async function ListeClientsPage({ searchParams }: { searchParams:
               <p className="mt-2 text-sm text-slate-600">
                 {modeLivres
                   ? "Les lignes que tu as marquées « livrées » : elles ne sont plus dans la liste, mais leur commande reste dans le Tableau de commande."
-                  : "Une ligne par camion : un proforma de 5 camions s'écrit 5 fois. BL transformé (vert), puis en cours (jaune), puis stand (orange). La date est celle écrite dans la ligne « Note » en haut de chaque client du Tableau de commande."}
+                  : "Une ligne par camion : un proforma de 5 camions s'écrit 5 fois. BL transformé (vert), puis en cours (jaune), puis stand (orange). Une ligne cochée « chargement aujourd'hui » part de la liste le lendemain. La date est celle écrite dans la ligne « Note » en haut de chaque client du Tableau de commande."}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -100,12 +109,17 @@ export default async function ListeClientsPage({ searchParams }: { searchParams:
           {erreur ? (
             <p className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">La liste n&apos;a pas pu être lue en entier : {erreur}</p>
           ) : null}
+          {peutLivrer && !chargements.disponible ? (
+            <p className="rounded-2xl bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900">
+              La case « Chargement aujourd&apos;hui » sera disponible quand le script {SQL_LISTE_CLIENTS_CHARGEMENTS} aura été lancé dans Supabase.
+            </p>
+          ) : null}
           {peutLivrer && !livrees.disponible ? (
             <p className="rounded-2xl bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900">
               Le bouton « Livrer » sera disponible quand le script {SQL_LISTE_CLIENTS_LIVRES} aura été lancé dans Supabase.
             </p>
           ) : null}
-          <ListeClients lignes={modeLivres ? livres : visibles} peutLivrer={boutonActif} modeLivres={modeLivres} />
+          <ListeClients lignes={modeLivres ? livres : visibles} peutLivrer={boutonActif} peutCocher={caseActive} modeLivres={modeLivres} />
           {boutonActif && !modeLivres ? (
             <p className="text-sm text-slate-600">
               <Link href="/tableau-commandes/liste-clients?livres=1" className="font-bold text-slate-900 underline">

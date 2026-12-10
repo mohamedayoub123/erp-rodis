@@ -137,3 +137,37 @@ export function separerLivres(lignes: LigneListeClients[], clesLivrees: Readonly
   for (const ligne of lignes) (clesLivrees.has(ligne.cle) ? livres : visibles).push(ligne);
   return { visibles, livres };
 }
+
+// Une ligne avec son etat de chargement (case "Chargement aujourd'hui")
+export type LigneAffichee = LigneListeClients & {
+  // Jour du chargement "AAAA-MM-JJ" (null si la case n'a jamais ete cochee)
+  chargeLe: string | null;
+  // Chargement aujourd'hui : la ligne affiche le message et reste dans la liste
+  chargeAujourdhui: boolean;
+  // Chargement d'un jour passe : la ligne est partie toute seule de la liste, comme une ligne livree
+  livreAuto: boolean;
+};
+
+// Repartit les lignes entre "dans la liste" et "livrees" :
+// - livree a la main (bouton Livrer) -> livrees ;
+// - case cochee un jour passe (chargeLe avant aujourd'hui) -> livrees toute seule, le lendemain du chargement ;
+// - case cochee aujourd'hui -> reste dans la liste avec "Chargement aujourd'hui" ;
+// - sinon -> reste dans la liste.
+// Une ligne livree a la main n'affiche jamais "Chargement aujourd'hui". Dates au format "AAAA-MM-JJ" (comparaison de textes = comparaison de dates).
+export function repartirLignes(
+  lignes: LigneListeClients[],
+  clesLivrees: ReadonlySet<string>,
+  chargements: ReadonlyMap<string, string>,
+  aujourdhui: string,
+) {
+  const visibles: LigneAffichee[] = [];
+  const livres: LigneAffichee[] = [];
+  for (const ligne of lignes) {
+    const chargeLe = chargements.get(ligne.cle) ?? null;
+    const livreAMain = clesLivrees.has(ligne.cle);
+    const livreAuto = !livreAMain && chargeLe !== null && chargeLe < aujourdhui;
+    const chargeAujourdhui = !livreAMain && chargeLe !== null && chargeLe >= aujourdhui;
+    (livreAMain || livreAuto ? livres : visibles).push({ ...ligne, chargeLe, chargeAujourdhui, livreAuto });
+  }
+  return { visibles, livres };
+}
