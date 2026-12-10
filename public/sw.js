@@ -59,18 +59,27 @@ self.addEventListener("push", (event) => {
     donnees = { corps: event.data ? event.data.text() : "" };
   }
 
+  // Les pages de l'ERP ouvertes sont prevenues : elles se mettent a jour et font le son "Demande d'autorisation"
+  const prevenirLesPages = self.clients
+    .matchAll({ type: "window", includeUncontrolled: true })
+    .then((fenetres) => fenetres.forEach((fenetre) => fenetre.postMessage({ type: "autorisations:maj", son: true })));
+
   event.waitUntil(
-    self.registration.showNotification(donnees.titre || "ERP Rodis", {
+    Promise.all([
+      prevenirLesPages,
+      self.registration.showNotification(donnees.titre || "ERP Rodis", {
       body: donnees.corps || "",
       icon: "/icons/icon-192.png",
       badge: "/icons/icon-192.png",
       // Meme tag = remplacee au lieu de s'empiler ; renotify = elle sonne de nouveau
       tag: donnees.tag || "erp-rodis",
       renotify: true,
+      silent: false,
       requireInteraction: true,
-      vibrate: [300, 150, 300, 150, 600],
+      vibrate: [500, 200, 500, 200, 500, 200, 900],
       data: { url: donnees.url || "/" },
-    })
+      }),
+    ])
   );
 });
 

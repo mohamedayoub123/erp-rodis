@@ -192,7 +192,7 @@ export type DemandeAutorisationEnvoyee = { id: number; demandeur: string; resume
 export async function notifierDemandeAutorisation(demande: DemandeAutorisationEnvoyee) {
   const motif = demande.motif?.trim();
   return notifierAdmins({
-    titre: `Autorisation demandée par ${demande.demandeur}`,
+    titre: `Demande d'autorisation : ${demande.demandeur}`,
     corps: motif ? `${demande.resume}\nSon explication : ${motif}` : demande.resume,
     tag: `autorisation-${demande.id}`,
   });

@@ -4,6 +4,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { annulerDemandeAction, demanderAutorisationAction, repondreAutorisationAction } from "@/app/autorisations-actions";
 import { attentionsDe, type Demande } from "@/lib/autorisations-regles";
+import { sonnerDemande } from "./son-autorisation";
 
 // Evenement envoye par un ecran qui vient d'etre bloque sans changer de page (choix du code vrac du Dashboard)
 export const EVENEMENT_AUTORISATIONS = "autorisations:maj";
@@ -16,30 +17,6 @@ function heure(date: string | null) {
 }
 
 const BOUTON = "rounded-full px-4 py-2 text-xs font-bold transition disabled:opacity-50";
-
-// 3 petits bips quand une nouvelle demande arrive chez l'admin (ERP ouvert). Le navigateur peut refuser le son tant qu'on n'a pas touche
-// la page : sans gravite, la notification du telephone (public/sw.js) sonne de toute facon.
-function biper() {
-  try {
-    const Contexte = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Contexte) return;
-    const contexte = new Contexte();
-    [880, 660, 880].forEach((frequence, rang) => {
-      const oscillateur = contexte.createOscillator();
-      const volume = contexte.createGain();
-      const debut = contexte.currentTime + rang * 0.25;
-      oscillateur.frequency.value = frequence;
-      volume.gain.setValueAtTime(0.25, debut);
-      volume.gain.exponentialRampToValueAtTime(0.001, debut + 0.2);
-      oscillateur.connect(volume).connect(contexte.destination);
-      oscillateur.start(debut);
-      oscillateur.stop(debut + 0.22);
-    });
-    window.setTimeout(() => void contexte.close(), 1500);
-  } catch {
-    // Pas de son possible ici
-  }
-}
 
 // Panneau en bas de l'ecran, sur toutes les pages :
 //  * celui qui est bloque : "Demander l'autorisation", puis la reponse ;
@@ -63,7 +40,7 @@ export function PanneauAutorisations({ role }: { role: "decideur" | "demandeur" 
       const recues = ((await reponse.json()) as { demandes?: Demande[] }).demandes ?? [];
       // Quelque chose de nouveau (demande, reponse, blocage) : le panneau se rouvre
       const nouveau = recues.some((d) => !dejaVues.current.has(`${d.id}:${d.statut}`));
-      if (role === "decideur" && recues.some((d) => d.statut === "demandee" && !dejaVues.current.has(`${d.id}:${d.statut}`))) biper();
+      if (role === "decideur" && recues.some((d) => d.statut === "demandee" && !dejaVues.current.has(`${d.id}:${d.statut}`))) sonnerDemande();
       for (const d of recues) dejaVues.current.add(`${d.id}:${d.statut}`);
       setDemandes(recues);
       if (nouveau) setReplie(false);
@@ -76,6 +53,18 @@ export function PanneauAutorisations({ role }: { role: "decideur" | "demandeur" 
     const minuteur = window.setTimeout(charger, 0);
     return () => window.clearTimeout(minuteur);
   }, [adresse, charger]);
+
+  // Le service worker previent quand une notification arrive : la liste se relit tout de suite et l'admin entend le son
+  useEffect(() => {
+    if (!("serviceWorker" in navigator)) return;
+    const surMessage = (evenement: MessageEvent) => {
+      if (evenement.data?.type !== "autorisations:maj") return;
+      if (evenement.data.son && role === "decideur") sonnerDemande();
+      charger();
+    };
+    navigator.serviceWorker.addEventListener("message", surMessage);
+    return () => navigator.serviceWorker.removeEventListener("message", surMessage);
+  }, [role, charger]);
 
   useEffect(() => {
     const apresEnvoi: number[] = [];

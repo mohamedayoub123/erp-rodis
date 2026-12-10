@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { sonnerPourEssai } from "./son-autorisation";
 
 // Menu "Notifications" de la barre du haut (comptes admin) : recevoir les demandes d'autorisation sur CET appareil, avec le son du
 // telephone, meme quand l'ERP est ferme (Web Push : public/sw.js, lib/push-notifications.ts, app/api/push/*).
@@ -97,7 +98,7 @@ export function NotificationsTelephone() {
       }
       sessionStorage.setItem("notifications-synchro", abonnement.endpoint);
       setEtat("actif");
-      setMessage({ ok: true, texte: "C'est activé sur cet appareil. Appuie sur « Envoyer un test » pour entendre le son." });
+      setMessage({ ok: true, texte: "C'est activé sur cet appareil. Appuie sur « Envoyer un test » pour voir la notification." });
     } catch {
       setMessage({ ok: false, texte: "Impossible d'activer les notifications sur cet appareil. Recharge la page puis recommence." });
     } finally {
@@ -157,7 +158,8 @@ export function NotificationsTelephone() {
       <div className="absolute right-0 top-[calc(100%+10px)] z-50 w-[min(320px,calc(100vw-2rem))] rounded-[1.5rem] border border-slate-200 bg-white p-4 shadow-[0_22px_60px_rgba(15,23,42,0.16)]">
         <p className="text-sm font-bold text-slate-900">Demandes d&apos;autorisation sur cet appareil</p>
         <p className="mt-1 text-xs text-slate-500">
-          Quand quelqu&apos;un demande une autorisation, ce téléphone sonne avec son son de notification, même si l&apos;ERP est fermé.
+          Quand quelqu&apos;un demande une autorisation, ce téléphone reçoit une notification, même si l&apos;ERP est fermé : son son est celui des
+          notifications du téléphone. Si l&apos;ERP est ouvert, il dit aussi « Demande d&apos;autorisation ».
         </p>
 
         {etat === "iphone" ? (
@@ -195,6 +197,9 @@ export function NotificationsTelephone() {
             <>
               <button type="button" disabled={occupe} onClick={tester} className={`${BOUTON} bg-slate-950 text-white hover:bg-slate-800`}>
                 Envoyer un test
+              </button>
+              <button type="button" onClick={sonnerPourEssai} className={`${BOUTON} border border-slate-200 bg-white text-slate-700 hover:bg-slate-50`}>
+                Entendre le son
               </button>
               <button
                 type="button"
