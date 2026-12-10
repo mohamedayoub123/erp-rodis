@@ -1,4 +1,5 @@
 import { compterParStatut, type LigneListeClients, type StatutListe } from "@/lib/liste-clients-commandes";
+import { BoutonLivrer } from "./bouton-livrer";
 
 // Nom de la colonne de date : c'est la date ecrite dans la ligne "Note" en haut de chaque client du Tableau de commande (production terminee, marchandise prete)
 export const LIBELLE_DATE = "Date de mise à disposition";
@@ -27,14 +28,24 @@ const STATUTS: Record<StatutListe, { libelle: string; ligne: string; pastille: s
 
 const ORDRE: StatutListe[] = ["BL_TRANSFORME", "EN_COURS", "STAND"];
 
-export function ListeClients({ lignes }: { lignes: LigneListeClients[] }) {
+// peutLivrer : David et les admins voient une colonne "Livraison" avec le bouton Livrer. modeLivres : on affiche les clients deja livres (gris), avec
+// "Remettre dans la liste".
+export function ListeClients({
+  lignes,
+  peutLivrer = false,
+  modeLivres = false,
+}: {
+  lignes: LigneListeClients[];
+  peutLivrer?: boolean;
+  modeLivres?: boolean;
+}) {
   const totaux = compterParStatut(lignes);
 
   return (
     <>
       <div className="flex flex-wrap gap-2">
         <span className="rounded-full border border-slate-300 bg-white px-4 py-1.5 text-sm font-bold text-slate-900">
-          {lignes.length} client{lignes.length > 1 ? "s" : ""} / proforma
+          {lignes.length} ligne{lignes.length > 1 ? "s" : ""}{modeLivres ? (lignes.length > 1 ? " livrées" : " livrée") : ""}
         </span>
         {ORDRE.map((statut) => (
           <span key={statut} className={`rounded-full border px-4 py-1.5 text-sm font-bold ${STATUTS[statut].compteur}`}>
@@ -44,34 +55,55 @@ export function ListeClients({ lignes }: { lignes: LigneListeClients[] }) {
       </div>
 
       {lignes.length === 0 ? (
-        <p className="rounded-2xl bg-slate-50 px-4 py-6 text-center text-sm font-semibold text-slate-600">Aucune commande non livrée.</p>
+        <p className="rounded-2xl bg-slate-50 px-4 py-6 text-center text-sm font-semibold text-slate-600">
+          {modeLivres ? "Aucune ligne livrée pour le moment." : "Aucune commande non livrée."}
+        </p>
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-slate-300">
-          <table className="w-full min-w-[34rem] border-collapse text-left">
-            <thead>
+          {/* Telephone : chaque ligne devient une petite carte (client + proforma, bouton Livrer dessous) ; ordinateur : tableau normal */}
+          <table className="block w-full border-collapse text-left sm:table sm:min-w-[34rem]">
+            <thead className="hidden sm:table-header-group">
               <tr className="bg-slate-900 text-white">
-                <th className="w-12 px-3 py-3 text-center text-sm font-bold">N°</th>
+                <th className="hidden w-12 px-3 py-3 text-center text-sm font-bold sm:table-cell">N°</th>
                 <th className="px-3 py-3 text-sm font-bold">Client</th>
                 <th className="px-3 py-3 text-sm font-bold">N° proforma</th>
-                <th className="px-3 py-3 text-sm font-bold">État</th>
-                <th className="px-3 py-3 text-sm font-bold">
+                <th className="hidden px-3 py-3 text-sm font-bold sm:table-cell">État</th>
+                <th className="hidden px-3 py-3 text-sm font-bold sm:table-cell">
                   {LIBELLE_DATE}
                   <span className="block text-[11px] font-medium text-slate-300">production terminée, prêt</span>
                 </th>
+                {peutLivrer ? <th className="px-3 py-3 text-sm font-bold">Livraison</th> : null}
               </tr>
             </thead>
-            <tbody>
+            <tbody className="block sm:table-row-group">
               {lignes.map((ligne, rang) => {
                 const style = STATUTS[ligne.statut];
                 return (
-                  <tr key={ligne.cle} className={`border-b border-white/70 border-l-8 ${style.ligne}`}>
-                    <td className="px-3 py-2.5 text-center text-sm font-semibold text-slate-700">{rang + 1}</td>
-                    <td className="px-3 py-2.5 text-base font-bold text-slate-950">{ligne.client}</td>
-                    <td className="px-3 py-2.5 text-base font-bold tabular-nums text-slate-900">{ligne.numeroProforma ? `#${ligne.numeroProforma}` : "-"}</td>
-                    <td className="px-3 py-2.5">
+                  <tr
+                    key={ligne.cle}
+                    className={`flex flex-wrap items-center justify-between gap-x-3 border-b border-white/70 border-l-8 sm:table-row ${modeLivres ? "border-l-slate-400 bg-slate-200 text-slate-600" : style.ligne}`}
+                  >
+                    <td className="hidden px-3 py-2.5 text-center text-sm font-semibold text-slate-700 sm:table-cell">{rang + 1}</td>
+                    <td className="min-w-0 flex-1 px-3 py-2.5 text-base font-bold text-slate-950 sm:table-cell">
+                      {ligne.client}
+                      {/* Sur telephone : l'etat et la date passent sous le nom du client (les colonnes Etat et Date sont cachees) */}
+                      <span className="mt-0.5 block text-xs font-semibold text-slate-700 sm:hidden">
+                        {style.libelle}
+                        {ligne.dateAffichee ? ` · ${ligne.dateAffichee}` : " · pas de date"}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2.5 text-base font-bold tabular-nums text-slate-900 sm:table-cell">
+                      {ligne.numeroProforma ? `#${ligne.numeroProforma}` : "-"}
+                      {ligne.camion ? (
+                        <span className="ml-2 whitespace-nowrap text-xs font-semibold text-slate-600" title={`Camion ${ligne.camion.rang} sur ${ligne.camion.total}`}>
+                          ({ligne.camion.rang}/{ligne.camion.total})
+                        </span>
+                      ) : null}
+                    </td>
+                    <td className="hidden px-3 py-2.5 sm:table-cell">
                       <span className={`inline-block rounded-full px-3 py-1 text-xs font-black uppercase tracking-wide ${style.pastille}`}>{style.libelle}</span>
                     </td>
-                    <td className="px-3 py-2.5 text-base tabular-nums" title={ligne.note || undefined}>
+                    <td className="hidden px-3 py-2.5 text-base tabular-nums sm:table-cell" title={ligne.note || undefined}>
                       {ligne.dateIso ? (
                         <span className="font-black text-slate-950">{ligne.dateAffichee}</span>
                       ) : ligne.dateAffichee ? (
@@ -80,6 +112,11 @@ export function ListeClients({ lignes }: { lignes: LigneListeClients[] }) {
                         <span className="text-sm font-medium text-slate-500">Pas de date</span>
                       )}
                     </td>
+                    {peutLivrer ? (
+                      <td className="w-full px-3 pb-3 pt-0 sm:table-cell sm:w-auto sm:py-2.5">
+                        <BoutonLivrer cle={ligne.cle} client={ligne.client} remettre={modeLivres} />
+                      </td>
+                    ) : null}
                   </tr>
                 );
               })}

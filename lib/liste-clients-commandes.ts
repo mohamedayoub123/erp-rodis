@@ -1,23 +1,30 @@
-// Liste des clients du Tableau de commande (page /tableau-commandes/liste-clients) : une ligne par client + numero de proforma (= une colonne du
-// Tableau), classee BL transforme (vert), puis En cours (jaune), puis Stand (orange), avec la date ecrite dans la ligne "Note" en haut de la colonne.
+// Liste des clients du Tableau de commande (page /tableau-commandes/liste-clients) : UNE LIGNE PAR CAMION (= une ligne de la table commandes). Un proforma
+// de 5 camions s'ecrit 5 fois avec le client ; un camion deja livre (statut LIVREE) n'est plus dans la liste, donc il en reste 4. Classement : BL transforme
+// (vert), puis En cours (jaune), puis Stand (orange), avec la date ecrite dans la ligne "Note" en haut de la colonne du client dans le Tableau.
 // Fichier sans acces a la base (la page lit les commandes et passe les lignes ici).
 
 export type StatutListe = "BL_TRANSFORME" | "EN_COURS" | "STAND";
 
 export type CommandeLue = {
   id: number;
-  // Meme cle que les colonnes du Tableau (buildCommandeKey) : plusieurs camions d'un meme proforma = une seule ligne
+  // Meme cle que les colonnes du Tableau (buildCommandeKey) : tous les camions d'un meme proforma partagent la Note de la 1ere commande du groupe
   cle: string;
   client: string | null;
   statut: string | null;
   numero_proforma: string | null;
+  // Nombre de camions / TC du proforma ("4")
+  type_tc: string | null;
   note_tableau_commande: string | null;
 };
 
 export type LigneListeClients = {
+  // Cle de la ligne pour le bouton Livrer : "commande::" + id de la commande (un camion)
   cle: string;
   client: string;
+  // Tel qu'ecrit dans la commande : "4070", "4070-2", "4070-3"...
   numeroProforma: string;
+  // "camion 2 sur 4" : seulement quand le proforma a plusieurs camions
+  camion: { rang: number; total: number } | null;
   statut: StatutListe;
   // Date lue dans la Note ("2026-12-07"), null si la Note n'en contient pas
   dateIso: string | null;
@@ -57,28 +64,43 @@ export function lireDateDeLaNote(note: string | null | undefined): { iso: string
   return { iso: `${annee}-${deux(mois)}-${deux(jour)}`, affichee: `${deux(jour)}/${deux(mois)}/${annee}` };
 }
 
-function numeroDeProforma(numero: string) {
-  const chiffres = Number.parseInt(numero.replace(/-\d+$/, ""), 10);
-  return Number.isFinite(chiffres) ? chiffres : Number.MAX_SAFE_INTEGER;
+// "4070-3" -> numero 4070, camion 3 ; "4070" -> numero 4070, camion 1 (le 1er camion n'a pas de suffixe)
+function decouperProforma(numero: string) {
+  const texte = numero.trim();
+  const suffixe = /-(\d+)$/.exec(texte);
+  const chiffres = Number.parseInt(texte.replace(/-\d+$/, ""), 10);
+  return { base: Number.isFinite(chiffres) ? chiffres : Number.MAX_SAFE_INTEGER, rang: suffixe ? Number(suffixe[1]) : 1 };
 }
 
-// Les commandes arrivent dans l'ordre du Tableau (les plus anciennes d'abord) ; la 1ere commande d'un groupe donne client, statut et Note, exactement
-// comme les colonnes du Tableau. Classement : BL transforme, En cours, Stand ; dans chaque couleur la date la plus proche d'abord (sans date a la fin),
-// puis le numero de proforma.
+export function cleDeLigne(commandeId: number) {
+  return `commande::${commandeId}`;
+}
+
+// Les commandes arrivent dans l'ordre du Tableau (les plus anciennes d'abord). La Note d'un groupe (proforma) est celle de sa 1ere commande, comme les
+// colonnes du Tableau ; l'etat est celui de chaque camion. Classement : BL transforme, En cours, Stand ; dans chaque couleur la date la plus proche
+// d'abord (sans date a la fin), puis le numero de proforma et le camion.
 export function preparerListeClients(commandes: CommandeLue[]): LigneListeClients[] {
-  const vues = new Set<string>();
-  const lignes: LigneListeClients[] = [];
-
+  const noteDuGroupe = new Map<string, string>();
   for (const commande of commandes) {
-    if (vues.has(commande.cle)) continue;
-    vues.add(commande.cle);
+    if (!noteDuGroupe.has(commande.cle)) noteDuGroupe.set(commande.cle, String(commande.note_tableau_commande ?? "").trim());
+  }
 
-    const note = String(commande.note_tableau_commande ?? "").trim();
+  const lignes: LigneListeClients[] = [];
+  const vues = new Set<number>();
+  for (const commande of commandes) {
+    if (vues.has(commande.id)) continue;
+    vues.add(commande.id);
+
+    const numeroProforma = String(commande.numero_proforma ?? "").trim();
+    const total = Number.parseInt(String(commande.type_tc ?? ""), 10);
+    const rang = decouperProforma(numeroProforma).rang;
+    const note = noteDuGroupe.get(commande.cle) ?? "";
     const date = lireDateDeLaNote(note);
     lignes.push({
-      cle: commande.cle,
+      cle: cleDeLigne(commande.id),
       client: String(commande.client ?? "").trim() || "-",
-      numeroProforma: String(commande.numero_proforma ?? "").trim(),
+      numeroProforma,
+      camion: Number.isInteger(total) && total > 1 && rang >= 1 && rang <= total ? { rang, total } : null,
       statut: statutDeListe(commande.statut),
       dateIso: date.iso,
       dateAffichee: date.affichee,
@@ -94,8 +116,10 @@ export function preparerListeClients(commandes: CommandeLue[]): LigneListeClient
       if (b.dateIso === null) return -1;
       return a.dateIso < b.dateIso ? -1 : 1;
     }
-    const parNumero = numeroDeProforma(a.numeroProforma) - numeroDeProforma(b.numeroProforma);
-    if (parNumero !== 0) return parNumero;
+    const pa = decouperProforma(a.numeroProforma);
+    const pb = decouperProforma(b.numeroProforma);
+    if (pa.base !== pb.base) return pa.base - pb.base;
+    if (pa.rang !== pb.rang) return pa.rang - pb.rang;
     return a.client.localeCompare(b.client, "fr", { sensitivity: "base" });
   });
 }
@@ -104,4 +128,12 @@ export function compterParStatut(lignes: LigneListeClients[]): Record<StatutList
   const total: Record<StatutListe, number> = { BL_TRANSFORME: 0, EN_COURS: 0, STAND: 0 };
   for (const ligne of lignes) total[ligne.statut] += 1;
   return total;
+}
+
+// Lignes marquees "livrees" (bouton Livrer) : elles partent de la liste mais restent dans le Tableau de commande
+export function separerLivres(lignes: LigneListeClients[], clesLivrees: ReadonlySet<string>) {
+  const visibles: LigneListeClients[] = [];
+  const livres: LigneListeClients[] = [];
+  for (const ligne of lignes) (clesLivrees.has(ligne.cle) ? livres : visibles).push(ligne);
+  return { visibles, livres };
 }
