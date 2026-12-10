@@ -83,21 +83,20 @@ self.addEventListener("push", (event) => {
   );
 });
 
-// Un clic sur la notification : la demande s'ouvre en ecran plein (Autoriser / Refuser). L'ERP deja ouvert passe devant et affiche cet
-// ecran par-dessus sa page, sans la changer (une saisie en cours ne doit pas etre perdue) ; sinon l'ERP s'ouvre sur "/?demande=numero".
+// Un clic sur la notification : l'ERP deja ouvert passe devant (le panneau des autorisations se met a jour tout seul au retour),
+// sinon l'ERP s'ouvre. On ne change jamais la page d'un ERP ouvert : une saisie en cours ne doit pas etre perdue.
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const adresse = new URL((event.notification.data && event.notification.data.url) || "/", self.location.origin);
-  const demande = Number(adresse.searchParams.get("demande"));
+  const adresse = new URL((event.notification.data && event.notification.data.url) || "/", self.location.origin).href;
 
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((fenetres) => {
       const ouverte = fenetres.find((fenetre) => new URL(fenetre.url).origin === self.location.origin && "focus" in fenetre);
       if (ouverte) {
-        ouverte.postMessage(demande > 0 ? { type: "autorisations:ouvrir", id: demande } : { type: "autorisations:maj" });
+        ouverte.postMessage({ type: "autorisations:maj" });
         return ouverte.focus();
       }
-      return self.clients.openWindow(adresse.href);
+      return self.clients.openWindow(adresse);
     })
   );
 });
