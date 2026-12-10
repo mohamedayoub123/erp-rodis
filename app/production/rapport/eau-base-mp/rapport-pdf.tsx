@@ -101,7 +101,10 @@ export function RapportPdf({
   conditionnement,
   poidsPrix,
   sourceVrac,
+  livraison = false,
 }: {
+  // Bouton Livraison : cartons et vrac viennent des livraisons aux clients
+  livraison?: boolean;
   periode: string;
   editeLe: string;
   // Prix enregistres (ceux de l'ecran apres "Enregistrer")
@@ -116,7 +119,13 @@ export function RapportPdf({
   const groupes = groupesDuResume(lignes);
   const total = totalDuResume(lignes);
   const manques = manquesDuResume(donnees);
-  const titre = voirPrix ? "Coût de production" : "Consommation de production";
+  const titre = livraison
+    ? voirPrix
+      ? "Coût des livraisons"
+      : "Consommation des livraisons"
+    : voirPrix
+      ? "Coût de production"
+      : "Consommation de production";
   const sujets = donnees.charges ? "Eau · Base · MP · Conditionnement · Énergie · Salaires" : "Eau · Base · MP · Conditionnement";
 
   const postes = lignes
@@ -266,7 +275,7 @@ export function RapportPdf({
             <p>{nombre(vracTotal)} kg</p>
           </div>
           <div className="rp-repere">
-            <p>Cartons fabriqués</p>
+            <p>{livraison ? "Cartons livrés" : "Cartons fabriqués"}</p>
             <p>{conditionnement ? nombre(conditionnement.cartons) : "—"}</p>
           </div>
           <div className="rp-repere">

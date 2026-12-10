@@ -14,9 +14,19 @@ export const CLE_COMPOSITION = "composition_vrac";
 
 export type LigneTypeVrac = TypeVrac & {
   kg: number;
-  // Produits du type qui ont eu une saisie sur la periode (les plus gros d'abord)
-  produits: { nom: string; kg: number }[];
+  // Produits du type qui ont eu une saisie sur la periode (les plus gros d'abord). Livraison : cartons livres de ce produit
+  produits: { nom: string; kg: number; cartons?: number }[];
   pourcentages: Pourcentages;
+};
+
+// Mode Livraison seulement : d'ou vient le vrac (cartons livres x pieces par carton x contenance)
+export type SuiteLivraison = {
+  // Cartons livres des produits finis de la periode
+  cartons: number;
+  // Les memes cartons par produit (sert aussi au calcul des articles de conditionnement)
+  livres: { articleId: number; nom: string; cartons: number }[];
+  // Produits livres dont le vrac ne se calcule pas : pas de contenance ou pas de pieces par carton sur la fiche article
+  sansPoids: { nom: string; cartons: number }[];
 };
 
 export type RapportCompositionVrac = {
@@ -24,6 +34,8 @@ export type RapportCompositionVrac = {
   kgTotal: number;
   // Panne de lecture des pourcentages : les kg restent affiches, l'enregistrement est bloque
   erreurPourcentages: string | null;
+  // Present seulement quand le vrac vient des livraisons
+  livraison?: SuiteLivraison;
 };
 
 // Toutes les lignes d'une requete, pages lancees en parallele (voir lib/fetch-all-rows-parallel.ts)
@@ -65,23 +77,42 @@ export function pourcentagesDesReglages(donnees: Record<string, unknown>): Map<s
   return resultat;
 }
 
+type EntreeVrac = { id: number; programme_ligne_id: number; quantite: number | null; date_jour: string };
+
+// Sans cartonsLivres : le vrac saisi dans la Fabrication (et l'historique Excel des premiers mois). Avec cartonsLivres (cartons livres par
+// article, voir lib/livraisons-periode.ts) : le vrac des produits livres = cartons x pieces par carton x contenance de la fiche article
+// (pieces par carton = douzaines x 12), la Fabrication n'est pas lue.
 export async function lireRapportCompositionVrac(
   dateDebut: string,
   dateFin: string,
-  historique: HistoriqueProduction = SANS_HISTORIQUE
+  historique: HistoriqueProduction = SANS_HISTORIQUE,
+  cartonsLivres?: Map<number, number>
 ): Promise<RapportCompositionVrac> {
   const [entrees, articles, reglages] = await Promise.all([
-    lirePages<{ id: number; programme_ligne_id: number; quantite: number | null; date_jour: string }>((debut, fin, compte) =>
+    cartonsLivres
+      ? Promise.resolve([] as EntreeVrac[])
+      : lirePages<EntreeVrac>((debut, fin, compte) =>
+          supabaseServer
+            .from("production_vrac_entries")
+            .select("id, programme_ligne_id, quantite, date_jour", compte)
+            .gte("date_jour", dateDebut)
+            .lte("date_jour", dateFin)
+            .order("id", { ascending: true })
+            .range(debut, fin)
+        ),
+    lirePages<{
+      id: number;
+      nom_article: string | null;
+      type_article: string | null;
+      nature: string | null;
+      contenance: number | string | null;
+      piece_par_carton: number | string | null;
+    }>((debut, fin, compte) =>
       supabaseServer
-        .from("production_vrac_entries")
-        .select("id, programme_ligne_id, quantite, date_jour", compte)
-        .gte("date_jour", dateDebut)
-        .lte("date_jour", dateFin)
+        .from("articles")
+        .select("id, nom_article, type_article, nature, contenance, piece_par_carton", compte)
         .order("id", { ascending: true })
         .range(debut, fin)
-    ),
-    lirePages<{ id: number; nom_article: string | null; type_article: string | null; nature: string | null }>((debut, fin, compte) =>
-      supabaseServer.from("articles").select("id, nom_article, type_article, nature", compte).order("id", { ascending: true }).range(debut, fin)
     ),
     lireReglages().then(
       (r) => ({ pourcentages: pourcentagesDesReglages(r.donnees), erreur: null as string | null }),
@@ -103,7 +134,7 @@ export async function lireRapportCompositionVrac(
     })
   );
 
-  const parType = new Map<string, { type: TypeVrac; kg: number; produits: Map<string, number> }>();
+  const parType = new Map<string, { type: TypeVrac; kg: number; produits: Map<string, { kg: number; cartons: number }> }>();
   const typeDe = (t: TypeVrac) => {
     let ligne = parType.get(t.cle);
     if (!ligne) {
@@ -123,12 +154,37 @@ export async function lireRapportCompositionVrac(
 
   let kgTotal = 0;
   // Du vrac saisi n'est jamais laisse de cote : sans type reconnu, il va dans "Autre"
-  const ajouter = (kg: number, nom: string, t: TypeVrac | null) => {
+  const ajouter = (kg: number, nom: string, t: TypeVrac | null, cartons = 0) => {
     const cumul = typeDe(t ?? { cle: "autre", libelle: "Autre" });
     cumul.kg += kg;
-    cumul.produits.set(nom, (cumul.produits.get(nom) ?? 0) + kg);
+    const produit = cumul.produits.get(nom) ?? { kg: 0, cartons: 0 };
+    produit.kg += kg;
+    produit.cartons += cartons;
+    cumul.produits.set(nom, produit);
     kgTotal += kg;
   };
+
+  // Livraison : cartons livres x pieces par carton x contenance. Seuls les produits finis comptent (une sortie de vrac n'est pas une livraison).
+  let livraison: SuiteLivraison | undefined;
+  if (cartonsLivres) {
+    const livres: SuiteLivraison["livres"] = [];
+    const sansPoids: SuiteLivraison["sansPoids"] = [];
+    let cartonsTotal = 0;
+    for (const [articleId, cartons] of cartonsLivres) {
+      const article = articleParId.get(articleId);
+      if (!article || article.nature !== "fini" || !(cartons > 0)) continue;
+      // Les articles en plastique (seaux, couvercles, casiers...) sont revendus tels quels : pas de vrac
+      if ((article.type_article ?? "").trim().toLowerCase() === "plastique") continue;
+      const nom = (article.nom_article ?? "").replace(/\s+/g, " ").trim() || `Article ${articleId}`;
+      livres.push({ articleId, nom, cartons });
+      cartonsTotal += cartons;
+      const kgParCarton = Number(article.contenance ?? 0) * Number(article.piece_par_carton ?? 0);
+      if (kgParCarton > 0) ajouter(cartons * kgParCarton, nom, typeDuProduit(nom, article.type_article), cartons);
+      else sansPoids.push({ nom, cartons });
+    }
+    sansPoids.sort((a, b) => b.cartons - a.cartons);
+    livraison = { cartons: cartonsTotal, livres, sansPoids };
+  }
 
   for (const entree of entrees) {
     const kg = Number(entree.quantite ?? 0);
@@ -151,9 +207,11 @@ export async function lireRapportCompositionVrac(
     .map(({ type, kg, produits }) => ({
       ...type,
       kg,
-      produits: [...produits].map(([nom, quantite]) => ({ nom, kg: quantite })).sort((a, b) => b.kg - a.kg),
+      produits: [...produits]
+        .map(([nom, produit]) => ({ nom, kg: produit.kg, ...(livraison ? { cartons: produit.cartons } : {}) }))
+        .sort((a, b) => b.kg - a.kg),
       pourcentages: reglages.pourcentages.get(type.cle) ?? { eau: null, base: null },
     }));
 
-  return { lignes, kgTotal, erreurPourcentages: reglages.erreur };
+  return { lignes, kgTotal, erreurPourcentages: reglages.erreur, ...(livraison ? { livraison } : {}) };
 }

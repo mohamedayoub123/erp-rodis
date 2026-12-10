@@ -7,7 +7,9 @@ import { canViewPageUser, canVoirPrixUser, canWritePageUser, getCurrentStockUser
 import { lireRapportCompositionVrac, lireReglages } from "@/lib/composition-vrac-donnees";
 import { poidsPrixDesReglages, type PoidsPrix } from "@/lib/conditionnement-poids-prix";
 import { lireConditionnementUtilise } from "@/lib/conditionnement-utilise";
-import { DEBUT_HISTORIQUE, FIN_HISTORIQUE, lireHistoriqueProduction } from "@/lib/historique-production";
+import { DEBUT_HISTORIQUE, FIN_HISTORIQUE, SANS_HISTORIQUE, lireHistoriqueProduction } from "@/lib/historique-production";
+import { lireCartonsLivres } from "@/lib/livraisons-periode";
+import { formaterEntier } from "@/lib/formats";
 import { CompositionTable } from "./composition-table";
 import { SectionConditionnementUtilise } from "./conditionnement-utilise";
 import { lirePrixEau } from "./prix-eau";
@@ -35,7 +37,7 @@ import {
 // avec des cases a saisir comme les pourcentages : poids d'une piece et prix du kg de matiere (plastique), prix d'une piece (le reste).
 // Du 1er janvier au 31 aout 2026, le vrac et les cartons viennent du fichier Excel de suivi de production (en aout, il remplace l'ERP).
 
-type SearchParams = Promise<{ date_debut?: string; date_fin?: string }>;
+type SearchParams = Promise<{ date_debut?: string; date_fin?: string; mode?: string }>;
 
 function jourValide(valeur: string | undefined): string | null {
   const texte = (valeur ?? "").trim();
@@ -57,6 +59,10 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
 
   const dateDebut = jourValide(params.date_debut) ?? jourUtc(annee, mois, 1);
   const dateFin = jourValide(params.date_fin) ?? aujourdhui;
+  // Production (par defaut) : vrac et cartons fabriques. Livraison : cartons livres aux clients x pieces par carton x contenance.
+  const livraison = params.mode === "livraison";
+  const lienMode = (debut: string, fin: string, mode: "production" | "livraison") =>
+    `/production/rapport/eau-base-mp?date_debut=${debut}&date_fin=${fin}${mode === "livraison" ? "&mode=livraison" : ""}`;
 
   const raccourcis = [
     { libelle: "Ce mois", debut: jourUtc(annee, mois, 1), fin: aujourdhui },
@@ -65,15 +71,23 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
   ];
 
   const currentUser = await getCurrentStockUser();
-  const lectureHistorique = lireHistoriqueProduction(dateDebut, dateFin);
+  // L'historique Excel (janvier a aout) ne concerne que la production ; les livraisons sont lues telles qu'elles sont dans le stock
+  const lectureHistorique = livraison ? Promise.resolve(SANS_HISTORIQUE) : lireHistoriqueProduction(dateDebut, dateFin);
+  const lectureRapport = livraison
+    ? lireCartonsLivres(dateDebut, dateFin).then((cartons) => lireRapportCompositionVrac(dateDebut, dateFin, SANS_HISTORIQUE, cartons))
+    : lectureHistorique.then((h) => lireRapportCompositionVrac(dateDebut, dateFin, h));
   const lectureVoirPrix = canVoirPrixUser(currentUser);
   const [historique, rapport, droitModifier, conditionnement, voirPrix, reglages, prixEau, charges] = await Promise.all([
     lectureHistorique,
-    lectureHistorique.then((h) => lireRapportCompositionVrac(dateDebut, dateFin, h)),
+    lectureRapport,
     canWritePageUser(currentUser, "productionRapportCompositionVrac"),
     // Une panne de cette partie n'empeche pas d'afficher le vrac
-    lectureHistorique
-      .then((h) => lireConditionnementUtilise(dateDebut, dateFin, h))
+    lectureRapport
+      .then((r) =>
+        r.livraison
+          ? lireConditionnementUtilise(dateDebut, dateFin, SANS_HISTORIQUE, r.livraison.livres)
+          : lectureHistorique.then((h) => lireConditionnementUtilise(dateDebut, dateFin, h))
+      )
       .then(
         (donnees) => ({ donnees, erreur: null as string | null }),
         (e: Error) => ({ donnees: null, erreur: e.message })
@@ -111,7 +125,9 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
   const prix100: Prix100Kg = voirPrix ? reglages.prix100 : {};
   // La MP se chiffre type par type : Prix 100 kg du tableau, divise par le % de MP, fois les kg de MP
   const coutMp = voirPrix ? coutMpDesTypes(rapport.lignes, prix100) : SANS_COUT_MP;
-  const sourceVrac = !historique.remplaceErp
+  const sourceVrac = livraison
+    ? "cartons livrés x pièces x contenance"
+    : !historique.remplaceErp
     ? "saisi dans la Fabrication"
     : toutDansExcel
       ? "fichier Excel Suivi Production"
@@ -119,6 +135,7 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
 
   // Les memes chiffres pour le PDF et pour l'Excel
   const periode = `Du ${formaterJour(dateDebut)} au ${formaterJour(dateFin)}`;
+  const suffixeFichier = livraison ? " - livraisons" : "";
   const donneesResume = {
     vrac: totauxDuVrac,
     prixLitre: prixEau?.prixLitre ?? null,
@@ -141,7 +158,7 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
               <p className="text-sm font-semibold uppercase tracking-[0.16em] text-sky-700">ERP Rodis</p>
               <h1 className="mt-2 text-3xl font-black tracking-tight text-slate-900">Eau / Base / MP par type</h1>
               <p className="mt-2 text-sm text-slate-600">
-                Vrac {historique.remplaceErp ? "" : "saisi dans la Fabrication "}du {formaterJour(dateDebut)} au {formaterJour(dateFin)},
+                Vrac {livraison ? "livre " : historique.remplaceErp ? "" : "saisi dans la Fabrication "}du {formaterJour(dateDebut)} au {formaterJour(dateFin)},
                 reparti par type de produit avec tes pourcentages.
               </p>
               <p className="mt-1 text-xs text-slate-400">
@@ -160,14 +177,14 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
             <div className="flex flex-col gap-2 sm:items-end">
               <div className="flex flex-wrap items-center gap-3">
                 <BoutonExportPdf
-                  nomFichier={`Cout de production - ${dateDebut} au ${dateFin}`}
+                  nomFichier={`Cout de production${suffixeFichier} - ${dateDebut} au ${dateFin}`}
                   label="Télécharger en PDF"
                   miseEnPage={{ bloc: ".rapport-pdf", page: ".rp-page" }}
                 />
                 <BoutonExcelRapport
-                  nomFichier={`Cout de production - ${dateDebut} au ${dateFin}`}
+                  nomFichier={`Cout de production${suffixeFichier} - ${dateDebut} au ${dateFin}`}
                   rapport={{
-                    periode,
+                    periode: livraison ? `Livraisons - ${periode}` : periode,
                     donnees: donneesResume,
                     types: rapport.lignes.map(({ libelle, kg, pourcentages }) => ({ libelle, kg, pourcentages })),
                     conditionnement: donneesConditionnement?.lignes ?? null,
@@ -185,7 +202,26 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
         </section>
 
         <section className="rounded-[1.75rem] border border-black/5 bg-white p-5 shadow-[0_18px_40px_rgba(15,23,42,0.06)]">
-          <form key={`${dateDebut}-${dateFin}`} className="flex flex-wrap items-end gap-4">
+          <div className="mb-4 flex flex-wrap items-center gap-3" role="group" aria-label="Vrac calculé à partir de">
+            <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Vrac calculé à partir de</span>
+            {([["production", "Production"], ["livraison", "Livraison"]] as const).map(([mode, libelle]) => (
+              <Link
+                key={mode}
+                href={lienMode(dateDebut, dateFin, mode)}
+                aria-current={(mode === "livraison") === livraison ? "page" : undefined}
+                className={`rounded-2xl border px-6 py-3 text-sm font-bold ${
+                  (mode === "livraison") === livraison ? "border-slate-950 bg-slate-950 text-white" : "border-slate-200 text-slate-700"
+                }`}
+              >
+                {libelle}
+              </Link>
+            ))}
+            <span className="text-xs text-slate-500">
+              {livraison ? "cartons livrés x pièces par carton x contenance" : "vrac saisi dans la Fabrication"}
+            </span>
+          </div>
+          <form key={`${dateDebut}-${dateFin}-${livraison}`} className="flex flex-wrap items-end gap-4">
+            {livraison ? <input type="hidden" name="mode" value="livraison" /> : null}
             <label className="grid gap-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
               Du
               <input
@@ -210,7 +246,7 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
             {raccourcis.map((r) => (
               <Link
                 key={r.libelle}
-                href={`/production/rapport/eau-base-mp?date_debut=${r.debut}&date_fin=${r.fin}`}
+                href={lienMode(r.debut, r.fin, livraison ? "livraison" : "production")}
                 className={`rounded-2xl border px-5 py-3 text-sm font-semibold ${
                   r.debut === dateDebut && r.fin === dateFin ? "border-sky-300 bg-sky-50 text-sky-800" : "border-slate-200 text-slate-700"
                 }`}
@@ -240,6 +276,28 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
         {rapport.erreurPourcentages ? (
           <div className="rounded-[1.75rem] border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-800">
             Les pourcentages enregistres n&apos;ont pas pu etre lus ({rapport.erreurPourcentages}). Recharge la page avant de les modifier.
+          </div>
+        ) : null}
+
+        {rapport.livraison ? (
+          <div className="rounded-[1.75rem] border border-sky-200 bg-sky-50 px-5 py-4 text-sm text-sky-900">
+            <span className="font-semibold">
+              Livraison : {formaterEntier(rapport.livraison.cartons)} cartons livrés du {formaterJour(dateDebut)} au {formaterJour(dateFin)}.
+            </span>{" "}
+            Vrac de chaque produit = cartons livrés x pièces par carton (douzaines x 12) x contenance de la fiche article. Les livraisons sont
+            les sorties du stock avec un client (commandes, sorties manuelles et ancien historique Excel), comme dans « Livraison par client ». La
+            Fabrication n&apos;est pas lue ; les articles en plastique (seaux, couvercles...) ne sont pas comptés. Pourcentages et Prix 100 kg sont les mêmes que pour la Production.
+          </div>
+        ) : null}
+
+        {rapport.livraison && rapport.livraison.sansPoids.length > 0 ? (
+          <div className="rounded-[1.75rem] border border-orange-200 bg-orange-50 px-5 py-4 text-sm text-orange-900">
+            <span className="font-semibold">
+              {rapport.livraison.sansPoids.length} produit{rapport.livraison.sansPoids.length > 1 ? "s" : ""} livré{rapport.livraison.sansPoids.length > 1 ? "s" : ""} sans vrac calculé
+              ({formaterEntier(rapport.livraison.sansPoids.reduce((somme, p) => somme + p.cartons, 0))} cartons)
+            </span>{" "}
+            : la contenance ou les pièces par carton sont vides sur la fiche article. {rapport.livraison.sansPoids.slice(0, 10).map((p) => `${p.nom} (${formaterEntier(p.cartons)})`).join(", ")}
+            {rapport.livraison.sansPoids.length > 10 ? `, et ${rapport.livraison.sansPoids.length - 10} autres` : ""}.
           </div>
         ) : null}
 
@@ -274,6 +332,7 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
           erreurPoidsPrix={reglages.erreur}
           voirPrix={voirPrix}
           peutModifier={droitModifier}
+          livraison={livraison}
         />
 
         {charges ? <DetailCharges charges={charges} nomFichier={`energie-salaires-${dateDebut}-au-${dateFin}.xlsx`} /> : null}
@@ -288,6 +347,7 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
       conditionnement={donneesConditionnement}
       poidsPrix={poidsPrix}
       sourceVrac={sourceVrac}
+      livraison={livraison}
     />
     </>
   );

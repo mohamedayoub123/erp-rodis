@@ -127,27 +127,29 @@ async function lireParPaquets<T>(table: string, colonnes: string, colonneId: str
   return resultats.flat();
 }
 
+type EntreeCarton = { id: number; programme_ligne_id: number; quantite: number | string | null; date_jour: string };
+
+// Sans cartonsLivres : les cartons fabriques au Conditionnement sur la periode. Avec cartonsLivres (rapport en mode Livraison) : ces cartons
+// livres a la place, la Fabrication et l'historique ne sont pas lus.
 export async function lireConditionnementUtilise(
   dateDebut: string,
   dateFin: string,
-  historique: HistoriqueProduction = SANS_HISTORIQUE
+  historique: HistoriqueProduction = SANS_HISTORIQUE,
+  cartonsLivres?: { articleId: number; nom: string; cartons: number }[]
 ): Promise<ConditionnementUtilise> {
-  const entrees = await fetchAllRowsFirstPageCount<{
-    id: number;
-    programme_ligne_id: number;
-    quantite: number | string | null;
-    date_jour: string;
-  }>(
-    (debut, fin, avecCompte) =>
-      supabaseServer
-        .from("production_carton_entries")
-        .select("id, programme_ligne_id, quantite, date_jour", avecCompte ? { count: "exact" } : undefined)
-        .gte("date_jour", dateDebut)
-        .lte("date_jour", dateFin)
-        .order("id", { ascending: true })
-        .range(debut, fin),
-    1000
-  );
+  const entrees: EntreeCarton[] = cartonsLivres
+    ? []
+    : await fetchAllRowsFirstPageCount<EntreeCarton>(
+        (debut, fin, avecCompte) =>
+          supabaseServer
+            .from("production_carton_entries")
+            .select("id, programme_ligne_id, quantite, date_jour", avecCompte ? { count: "exact" } : undefined)
+            .gte("date_jour", dateDebut)
+            .lte("date_jour", dateFin)
+            .order("id", { ascending: true })
+            .range(debut, fin),
+        1000
+      );
 
   const lignesProgramme = await lireParPaquets<{ id: number; article_id: number | null; produit: string | null }>(
     "programme_lignes",
@@ -178,6 +180,9 @@ export async function lireConditionnementUtilise(
     production.set(cle, cumul);
   };
 
+  for (const livre of cartonsLivres ?? []) {
+    if (livre.cartons > 0) ajouter(livre.articleId, livre.nom, null, livre.cartons);
+  }
   for (const entree of entrees) {
     const quantite = Number(entree.quantite ?? 0);
     if (!Number.isFinite(quantite) || quantite === 0 || remplaceeParExcel(historique, entree.date_jour)) continue;

@@ -244,7 +244,8 @@ export function CompositionTable({
                         <ul className="mt-1 max-h-48 space-y-0.5 overflow-auto pr-2">
                           {ligne.produits.map((produit) => (
                             <li key={produit.nom}>
-                              {produit.nom} : {formaterKg(produit.kg)} kg
+                              {produit.nom} : {produit.cartons !== undefined ? `${formaterKg(produit.cartons)} cartons = ` : ""}
+                              {formaterKg(produit.kg)} kg
                             </li>
                           ))}
                         </ul>

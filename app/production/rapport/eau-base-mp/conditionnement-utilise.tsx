@@ -16,7 +16,10 @@ export function SectionConditionnementUtilise({
   erreurPoidsPrix,
   voirPrix,
   peutModifier,
+  livraison = false,
 }: {
+  // Bouton Livraison : les cartons sont ceux livres aux clients, pas ceux fabriques
+  livraison?: boolean;
   donnees: ConditionnementUtilise | null;
   erreur: string | null;
   nomFichier: string;
@@ -43,12 +46,13 @@ export function SectionConditionnementUtilise({
         <div>
           <h2 className="text-2xl font-black tracking-tight text-slate-900">Articles de conditionnement utilisés</h2>
           <p className="mt-1 text-sm text-slate-600">
-            Cartons fabriqués au Conditionnement sur la période x la formule (Recette Conditionnement) de chaque produit. Sans les déchets.
+            {livraison ? "Cartons livrés aux clients" : "Cartons fabriqués au Conditionnement"} sur la période x la formule (Recette Conditionnement)
+            de chaque produit. Sans les déchets.
           </p>
         </div>
         <div className="flex flex-wrap gap-6">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Cartons fabriqués</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">{livraison ? "Cartons livrés" : "Cartons fabriqués"}</p>
             <p className="text-2xl font-black tabular-nums text-slate-900">{formaterEntier(donnees.cartons)}</p>
           </div>
           <div>
