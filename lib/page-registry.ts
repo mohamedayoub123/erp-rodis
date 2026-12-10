@@ -403,6 +403,14 @@ export const PAGE_REGISTRY: PageDefinition[] = [
     pathPrefixes: ["/tableau-commandes/stock-restant"],
     hasWrite: false,
   },
+  // Nouvelle page : fermee par defaut (voir lib/pages-existantes.ts), a accorder depuis Admin
+  {
+    key: "tableauCommandesListeClients",
+    module: "TableauCommandes",
+    label: "Liste des clients (etat et date de mise a disposition)",
+    pathPrefixes: ["/tableau-commandes/liste-clients"],
+    hasWrite: false,
+  },
 
   // Dormant
   {

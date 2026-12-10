@@ -7,6 +7,7 @@ import { calculerComposantsFamille } from "@/lib/composants-conditionnement";
 import { type ComposantArticle } from "@/lib/composants-types";
 import { ToutesFamillesExportButton } from "./export-toutes-familles-button";
 import { LienParType } from "./lien-par-type";
+import { LienListeClients } from "./lien-liste-clients";
 import { FAMILY_ORDER, FAMILY_BUTTON_STYLES, fetchDynamicFamilies } from "./family-lib";
 import { EMPTY_TABLE_FAMILIES, loadFamilyTableData, loadSharedFamilyData } from "./family-data";
 import { loadManquantData } from "./manquant-data";
@@ -145,6 +146,7 @@ export default async function TableauCommandesPage({
                   Gerer les gammes
                 </Link>
                 <LienParType />
+                <LienListeClients />
                 <ToutesFamillesExportButton />
                 <Link
                   href="/commandes"

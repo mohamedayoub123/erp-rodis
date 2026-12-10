@@ -11,6 +11,7 @@ import { FAMILY_BUTTON_STYLES } from "./family-lib";
 import { buildFamilyView } from "./family-view";
 import { HighlightableRow } from "./highlightable-row";
 import { LienParType } from "./lien-par-type";
+import { LienListeClients } from "./lien-liste-clients";
 import { CommandeNoteCell } from "./note-cell";
 import { normalizeArticle } from "./stock-articles";
 import { TableauExportButton } from "./tableau-export-button";
@@ -114,6 +115,7 @@ export function renderGenericFamilyTemplate(
                 Article manquant
               </Link>
               <LienParType />
+              <LienListeClients />
               <LienColonnesConditionnement />
               <TableauExportButton
                 title={selectedFamille}

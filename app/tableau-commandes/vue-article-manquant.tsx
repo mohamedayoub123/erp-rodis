@@ -7,6 +7,7 @@ import { getStatusLabel, type CommandColumn } from "./family-data";
 import { FAMILY_BUTTON_STYLES } from "./family-lib";
 import { HighlightableRow } from "./highlightable-row";
 import { LienParType } from "./lien-par-type";
+import { LienListeClients } from "./lien-liste-clients";
 import type { ManquantFamilySection } from "./manquant-data";
 import { CommandeNoteCell } from "./note-cell";
 import { normalizeArticle } from "./stock-articles";
@@ -153,6 +154,7 @@ export function renderArticleManquantInsideTableau(
                 Gerer les gammes
               </Link>
               <LienParType />
+              <LienListeClients />
               <Link
                 href="/commandes"
                 className="rounded-full bg-slate-950 px-4 py-2 text-[16px] font-medium text-white"
@@ -160,6 +162,7 @@ export function renderArticleManquantInsideTableau(
                 Commandes
               </Link>
               <LienParType />
+              <LienListeClients />
               <LienColonnesConditionnement />
               <TableauExportButton
                 title={selectedFamille ? `Article manquant - ${selectedFamille}` : "Article manquant"}
