@@ -17,7 +17,7 @@ const DELAI_ENVOI_MS = 8000;
 export type PushMessage = {
   titre: string;
   corps: string;
-  // Page ouverte au clic (par defaut l'accueil : le panneau des autorisations s'affiche sur toutes les pages)
+  // Page ouverte au clic (par defaut l'accueil ; "/?demande=12" ouvre la demande 12 en ecran plein : le panneau des autorisations est sur toutes les pages)
   url?: string;
   // Meme tag = la notification est remplacee (et sonne de nouveau) au lieu de s'empiler
   tag?: string;
@@ -195,5 +195,7 @@ export async function notifierDemandeAutorisation(demande: DemandeAutorisationEn
     titre: `Demande d'autorisation : ${demande.demandeur}`,
     corps: motif ? `${demande.resume}\nSon explication : ${motif}` : demande.resume,
     tag: `autorisation-${demande.id}`,
+    // Au clic, l'ERP ouvre cette demande en ecran plein (Autoriser / Refuser)
+    url: `/?demande=${demande.id}`,
   });
 }
