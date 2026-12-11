@@ -6,7 +6,6 @@ import { supabaseServer } from "@/lib/supabase-server";
 import { revalidateSuiviPages } from "./rafraichir";
 import { redirect } from "next/navigation";
 import { lireQuantitesParCode, type LigneQuantites, SEUIL_FIN_PROGRAMME_CARTONS } from "./dashboard/quantites-fin-programme";
-import { controleSaisie } from "@/lib/autorisations";
 
 // Insere le code precis dans production_code_termine plutot que de mettre a
 // jour un flag ligne entiere - une ligne decoupee en plusieurs codes (voir
@@ -75,52 +74,33 @@ export async function withAvertissementRedirect(action: () => Promise<void>) {
 // (voir commentaire sur releaseRemainingMpReserve) : elle reste visible sur
 // /production/retours-conditionnement jusqu'a ce que l'utilisateur y cree
 // le retour, qui la remet a 0 a ce moment-la seulement.
-// Plus de SEUIL_FIN_PROGRAMME_CARTONS cartons d'ecart entre le prevu et le fait : seul un admin peut terminer le code a la main
-// (ecart inconnu = prevu non renseigne : pas de blocage, rien a comparer). Un compte qui peut demander une autorisation passe si
-// l'admin a dit oui ; renvoie alors le controle a "consommer" apres l'enregistrement.
-export async function verifierEcartFinProgrammeCartons(formData: FormData) {
+// Plus de SEUIL_FIN_PROGRAMME_CARTONS cartons d'ecart entre le prevu et le fait : seul un admin (ayoub / mayoub) peut terminer le code a la main.
+// Aucun autre passe-droit : ni la case "Fin programme SANS limite" de l'ecran Admin (plus lue ici), ni la demande d'autorisation.
+// Ecart inconnu = prevu non renseigne : pas de blocage, rien a comparer. Le message est lance (withAvertissementRedirect l'affiche).
+export async function verifierEcartFinProgrammeCartons(formData: FormData): Promise<void> {
   const currentUser = await getCurrentStockUser();
-  if (isAdminUser(currentUser)) return null;
-  // Case "Fin programme SANS limite" cochee pour cette personne dans Admin > permissions
-  if ((await getDashboardProductionUser(currentUser)).finProgrammeSansLimite) return null;
+  if (isAdminUser(currentUser)) return;
 
   const ligneId = Number(String(formData.get("ligne_id") || "0"));
   const code = String(formData.get("code") || "").trim();
-  if (!ligneId || !code) return null;
+  if (!ligneId || !code) return;
 
   const { data } = await supabaseServer
     .from("programme_lignes")
     .select("id, numero_lot, numero_lot_detail, vrac_a_fabriquer, qt_carton")
     .eq("id", ligneId)
     .maybeSingle();
-  if (!data) return null;
+  if (!data) return;
 
   const quantite = (await lireQuantitesParCode("carton", [data as LigneQuantites])).get(`${ligneId}::${code}`);
-  if (!quantite || quantite.prevu === null) return null;
+  if (!quantite || quantite.prevu === null) return;
 
   const ecart = quantite.prevu - quantite.fait;
-  if (Math.abs(ecart) <= SEUIL_FIN_PROGRAMME_CARTONS) return null;
+  if (Math.abs(ecart) <= SEUIL_FIN_PROGRAMME_CARTONS) return;
 
   const arrondi = (valeur: number) => Math.round(valeur * 100) / 100;
-  const controle = controleSaisie(
-    {
-      utilisateur: currentUser,
-      etape: "fin_programme",
-      code,
-      ligneId,
-      precision: String(ligneId),
-      titre: "Fin programme Conditionnement",
-      url: "/production/suivi/dashboard",
-    },
-    (message) => {
-      throw new Error(message);
-    }
-  );
-  controle.bloquer(
-    "fin_programme",
+  throw new Error(
     `Fin programme impossible pour ${code} : ecart de ${arrondi(Math.abs(ecart))} cartons (prevu ${arrondi(quantite.prevu)}, fait ${arrondi(quantite.fait)}), ` +
       `plus de ${SEUIL_FIN_PROGRAMME_CARTONS} cartons. Seul Mayoub peut terminer ce code a la main.`
   );
-  await controle.verifier(null);
-  return controle;
 }

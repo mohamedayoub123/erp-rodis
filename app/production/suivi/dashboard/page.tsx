@@ -183,7 +183,6 @@ export default async function PlanningDashboardPage({
                 dash={dash}
                 isAdmin={isAdmin}
                 canDeleteLigne={canDeleteLigne}
-                peutDemander={peutDemander}
                 hasFilters={filtres.hasFilters}
                 renderProduitConditionnement={cellules.renderProduitConditionnement}
                 renderCodeConditionnement={cellules.renderCodeConditionnement}

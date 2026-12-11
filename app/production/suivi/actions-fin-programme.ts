@@ -24,9 +24,8 @@ export async function markVracTermineAction(formData: FormData) {
 
 export async function markCartonTermineAction(formData: FormData) {
   await withAvertissementRedirect(async () => {
-    const controle = await verifierEcartFinProgrammeCartons(formData);
+    await verifierEcartFinProgrammeCartons(formData);
     await markCodeTermine(formData, "carton");
-    await controle?.consommer();
   });
 }
 

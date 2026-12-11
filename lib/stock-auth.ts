@@ -46,7 +46,7 @@ function dashboardProductionParDefaut(isAdmin: boolean): DashboardProductionPerm
     entrerParLigne: true,
     ajouterFiche: true,
     finProgramme: true,
-    // Fin programme Conditionnement au-dela de 10 cartons d'ecart : reserve aux admins sauf si la case est cochee pour la personne
+    // Plus utilise : Fin programme Conditionnement au-dela du seuil d'ecart (lib/seuil-fin-programme.ts) est reserve aux admins, sans exception
     finProgrammeSansLimite: isAdmin,
     sallePesage: isAdmin,
     salleConditionnement: isAdmin,

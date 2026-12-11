@@ -18,7 +18,6 @@ export function ColonneConditionnement({
   dash,
   isAdmin,
   canDeleteLigne,
-  peutDemander,
   hasFilters,
   renderProduitConditionnement,
   renderCodeConditionnement,
@@ -32,7 +31,6 @@ export function ColonneConditionnement({
   dash: DashboardProductionPermissions;
   isAdmin: boolean;
   canDeleteLigne: boolean;
-  peutDemander: boolean;
   hasFilters: boolean;
   renderProduitConditionnement: Cellules["renderProduitConditionnement"];
   renderCodeConditionnement: Cellules["renderCodeConditionnement"];
@@ -137,8 +135,6 @@ export function ColonneConditionnement({
                   <td className="px-4 py-3">
                     {dash.finProgramme ? (
                       !isAdmin &&
-                      !dash.finProgrammeSansLimite &&
-                      !peutDemander &&
                       !row.cartonPrevuIsNull &&
                       Math.abs(row.cartonRestant) > SEUIL_FIN_PROGRAMME_CARTONS ? (
                         <span
