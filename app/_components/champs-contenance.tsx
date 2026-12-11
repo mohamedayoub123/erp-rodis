@@ -1,4 +1,4 @@
-import { CONDITIONNEMENTS, uniteContenance } from "@/lib/contenance-mp";
+import { CONDITIONNEMENTS, uniteContenance } from "@/lib/contenance-mp-pur";
 
 // Contenance (nombre) et, a cote, le type dans une liste fixe : Sac, Fut, Barrique, Carton, Bidon, Colis. Le nombre est en kg, ou en
 // PIECES pour un article compte a la piece (cartons, articles de conditionnement : unite pcs). Meme composant pour

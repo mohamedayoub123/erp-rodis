@@ -50,7 +50,8 @@ export default async function VolumeLotMpPage() {
               <h1 className="mt-2 text-3xl font-black tracking-tight text-slate-900">Volume par lot MP</h1>
               <p className="mt-2 text-sm text-slate-600">
                 Choisis un article et son lot, tape la longueur, la largeur et la hauteur du lot entier (en cm) : le volume en m³ sort tout
-                seul. Une fois enregistré, il apparait dans la colonne Volume de la page Stock Matiere Premiere.
+                seul. Une fois enregistré, il apparait dans la colonne Volume de la page Stock Matiere Premiere. Tu peux aussi enregistrer la
+                contenance du lot et son type (sac, fût, barrique…), comme à la réception d&apos;un Import.
               </p>
             </div>
             <div className="flex items-center gap-3">

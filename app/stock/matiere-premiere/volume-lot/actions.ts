@@ -6,6 +6,9 @@ import { lirePagesAvecLimite } from "@/lib/lecteur-valide";
 import { logAudit } from "@/lib/audit-log";
 import { dimensionsLotMpDisponible, SQL_DIMENSIONS_LOT } from "@/lib/dimensions-lot-mp";
 import { calculerVolumeLot, codeLot, regrouperLotsArticle, type LigneLotMp } from "@/lib/volume-lot-mp";
+import { conditionnementMpDisponible, contenanceMpDisponible, formaterContenance, SQL_CONTENANCE } from "@/lib/contenance-mp";
+import { contenancesParLot, idsEntreesDuLot, validerContenanceLot, type LigneEntreeContenance } from "@/lib/contenance-lot-mp";
+import { decouper } from "@/lib/decouper";
 
 export type DimensionsLot = { longueur: number; largeur: number; hauteur: number };
 
@@ -18,10 +21,30 @@ export type LotAffiche = {
   datePeremption: string | null;
   // dimensions deja enregistrees pour ce lot (null = jamais renseignees)
   dimensions: DimensionsLot | null;
+  // contenance du lot (nombre en kg ou pieces) et type (SAC, FUT...) deja enregistres, comme a la reception d'un Import ; null = jamais renseignes
+  contenance: number | null;
+  conditionnement: string | null;
+  // les entrees du lot n'ont pas toutes la meme contenance : l'enregistrement les met d'accord
+  contenancesMultiples: boolean;
 };
 
 export type LotsArticleVolume =
-  | { ok: true; article: { id: number; nom: string; unite: string | null }; lots: LotAffiche[]; tableDisponible: boolean }
+  | {
+      ok: true;
+      article: {
+        id: number;
+        nom: string;
+        unite: string | null;
+        // contenance et type HABITUELS de l'article (proposes quand le lot n'a encore rien d'enregistre)
+        contenance: number | null;
+        conditionnement: string | null;
+      };
+      lots: LotAffiche[];
+      tableDisponible: boolean;
+      // colonnes contenance / type existantes (SQL add_contenance_mp.sql / add_conditionnement_mp.sql executes)
+      contenanceDisponible: boolean;
+      typeDisponible: boolean;
+    }
   | { ok: false; message: string };
 
 export type RetourEnregistrement = { ok: true; message: string } | { ok: false; message: string };
@@ -38,15 +61,17 @@ export async function lireLotsArticleVolumeAction(articleId: number): Promise<Lo
   }
 
   try {
+    const [contenanceDisponible, typeDisponible] = await Promise.all([contenanceMpDisponible(), conditionnementMpDisponible()]);
+    const colonnesArticle = ["id", "nom_article", "unite", ...(contenanceDisponible ? ["contenance"] : []), ...(typeDisponible ? ["conditionnement"] : [])].join(", ");
     const { data: article, error: erreurArticle } = await supabaseServer
       .from("articles_matiere_premiere")
-      .select("id, nom_article, unite")
+      .select(colonnesArticle)
       .eq("id", articleId)
-      .maybeSingle();
+      .maybeSingle<{ id: number; nom_article: string; unite: string | null; contenance?: number | null; conditionnement?: string | null }>();
     if (erreurArticle) return { ok: false, message: erreurArticle.message };
     if (!article) return { ok: false, message: "Article introuvable." };
 
-    const lignes = await lirePagesAvecLimite<LigneLotMp>(
+    const lignes = await lirePagesAvecLimite<LigneLotMp & LigneEntreeContenance>(
       () =>
         supabaseServer
           .from("lots_stock_matiere_premiere")
@@ -55,15 +80,16 @@ export async function lireLotsArticleVolumeAction(articleId: number): Promise<Lo
       (debut, fin) =>
         supabaseServer
           .from("lots_stock_matiere_premiere")
-          .select("numero_lot, depot_id, qte_entree, qte_sortie, date_expiration")
+          .select(["id", "numero_lot", "depot_id", "qte_entree", "qte_sortie", "date_expiration", ...(contenanceDisponible ? ["contenance"] : []), ...(typeDisponible ? ["conditionnement"] : [])].join(", "))
           .eq("article_id", articleId)
           .order("id", { ascending: true })
           .range(debut, fin) as unknown as PromiseLike<{
-          data: LigneLotMp[] | null;
+          data: (LigneLotMp & LigneEntreeContenance)[] | null;
           error: { message: string } | null;
         }>
     );
     const lots = regrouperLotsArticle(lignes);
+    const contenanceParCode = contenancesParLot(lignes);
 
     const tableDisponible = await dimensionsLotMpDisponible();
     const dimensionsParCode = new Map<string, DimensionsLot>();
@@ -86,8 +112,16 @@ export async function lireLotsArticleVolumeAction(articleId: number): Promise<Lo
 
     return {
       ok: true,
-      article: { id: article.id as number, nom: article.nom_article as string, unite: (article.unite as string | null) ?? null },
+      article: {
+        id: article.id as number,
+        nom: article.nom_article as string,
+        unite: (article.unite as string | null) ?? null,
+        contenance: typeof article.contenance === "number" ? Number(article.contenance) : null,
+        conditionnement: article.conditionnement ? String(article.conditionnement) : null,
+      },
       tableDisponible,
+      contenanceDisponible,
+      typeDisponible,
       lots: lots.map((lot) => ({
         cle: lot.cle,
         numeroLot: lot.numeroLot,
@@ -100,6 +134,9 @@ export async function lireLotsArticleVolumeAction(articleId: number): Promise<Lo
           .join(" ; "),
         datePeremption: lot.datePeremption,
         dimensions: dimensionsParCode.get(lot.cle) ?? null,
+        contenance: contenanceParCode.get(lot.cle)?.contenance ?? null,
+        conditionnement: contenanceParCode.get(lot.cle)?.conditionnement ?? null,
+        contenancesMultiples: contenanceParCode.get(lot.cle)?.plusieurs ?? false,
       })),
     };
   } catch (error) {
@@ -219,5 +256,83 @@ export async function supprimerDimensionsLotAction(articleId: number, numeroLot:
     return { ok: true, message: "Dimensions supprimees : la colonne Volume est vide pour ce lot." };
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : "Suppression impossible." };
+  }
+}
+
+// Enregistre la contenance du lot (nombre en kg ou pieces) et son type, comme a la reception d'un Import : sur TOUTES les lignes d'entree de ce
+// lot (celles qui portent la contenance) et, si le lot vient d'un Import, sur la reception Import liee. Droit "Modifier" de la page. Les
+// sorties du lot ne portent pas de contenance : on n'y touche pas.
+export async function enregistrerContenanceLotAction(
+  articleId: number,
+  numeroLot: string,
+  contenance: number | null,
+  conditionnement: string | null
+): Promise<RetourEnregistrement> {
+  const currentUser = await getCurrentStockUser();
+  if (!(await canWritePageUser(currentUser, "volumeLotMp"))) {
+    return { ok: false, message: "Cet utilisateur ne peut pas enregistrer de contenance." };
+  }
+  if (!Number.isInteger(articleId) || articleId <= 0) return { ok: false, message: "Article invalide." };
+  const code = codeLot(numeroLot);
+  if (!code) return { ok: false, message: "Choisis un lot." };
+
+  const [contenanceDisponible, typeDisponible] = await Promise.all([contenanceMpDisponible(), conditionnementMpDisponible()]);
+  if (!contenanceDisponible) {
+    return { ok: false, message: `Pour enregistrer la contenance, execute d'abord le SQL ${SQL_CONTENANCE} dans Supabase (SQL Editor).` };
+  }
+  const valide = validerContenanceLot(contenance, conditionnement, typeDisponible);
+  if (!valide.ok) return { ok: false, message: valide.message };
+
+  try {
+    const { data: article } = await supabaseServer
+      .from("articles_matiere_premiere")
+      .select("nom_article, unite")
+      .eq("id", articleId)
+      .maybeSingle<{ nom_article: string; unite: string | null }>();
+    if (!article) return { ok: false, message: "Article introuvable." };
+
+    const colonnesLot = ["id", "numero_lot", "qte_entree", "contenance", ...(typeDisponible ? ["conditionnement"] : [])].join(", ");
+    const lignes = await lirePagesAvecLimite<LigneEntreeContenance>(
+      () => supabaseServer.from("lots_stock_matiere_premiere").select("id", { count: "exact", head: true }).eq("article_id", articleId),
+      (debut, fin) =>
+        supabaseServer
+          .from("lots_stock_matiere_premiere")
+          .select(colonnesLot)
+          .eq("article_id", articleId)
+          .order("id", { ascending: true })
+          .range(debut, fin) as unknown as PromiseLike<{ data: LigneEntreeContenance[] | null; error: { message: string } | null }>
+    );
+    const ids = idsEntreesDuLot(lignes, numeroLot);
+    if (ids.length === 0) return { ok: false, message: "Ce lot n'a aucune entree : la contenance ne peut pas etre enregistree." };
+    const avant = contenancesParLot(lignes).get(code) ?? null;
+
+    const miseAJour: Record<string, number | string | null> = { contenance: valide.contenance };
+    if (typeDisponible) miseAJour.conditionnement = valide.conditionnement;
+
+    // Par paquets : une liste .in() trop longue echoue sans bruit
+    for (const paquet of decouper(ids, 200)) {
+      const { error } = await supabaseServer.from("lots_stock_matiere_premiere").update(miseAJour).in("id", paquet);
+      if (error) return { ok: false, message: error.message };
+    }
+    // Reception Import liee au lot (meme contenance qu'a la reception) : l'ecran Import montre alors la meme chose
+    for (const paquet of decouper(ids, 200)) {
+      const { error } = await supabaseServer.from("bons_commande_mp_imports").update(miseAJour).in("lot_stock_id", paquet);
+      if (error) return { ok: false, message: `Contenance enregistree sur le lot, mais pas sur la reception Import : ${error.message}` };
+    }
+
+    const libelle = formaterContenance(valide.contenance, valide.conditionnement, article.unite);
+    await logAudit({
+      utilisateur: currentUser,
+      module: "Volume par lot MP",
+      action: avant ? "modification" : "creation",
+      cible: `${article.nom_article} / lot ${String(numeroLot).trim()}`,
+      resume: `Contenance du lot ${String(numeroLot).trim()} (${article.nom_article}) : ${libelle}`,
+      avant: avant ? { contenance: avant.contenance, conditionnement: avant.conditionnement } : null,
+      apres: { contenance: valide.contenance, conditionnement: valide.conditionnement, lignes_entree: ids.length },
+    });
+
+    return { ok: true, message: `Contenance enregistree : ${libelle}.` };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : "Enregistrement impossible." };
   }
 }
