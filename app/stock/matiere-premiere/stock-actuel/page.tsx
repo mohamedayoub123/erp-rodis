@@ -13,8 +13,35 @@ import { fetchStockActuelMpDepotE } from "../rapport/capacite-conditionnement/ca
 import { formaterNombre } from "@/lib/formats";
 import { lireArticlesMp, lireImportsBc, lireLignesBc } from "../lectures";
 import { dossierKey } from "@/lib/dossier-import-mp";
+import { lireToutesLesLignes } from "@/lib/lire-toutes-les-lignes";
+import { conditionnementMpDisponible, contenanceMpDisponible, formaterContenance } from "@/lib/contenance-mp";
+import {
+  formaterDimensions,
+  formaterLitres,
+  formaterM3,
+  formaterNombreColis,
+  nombreColis,
+  sommeValeursConnues,
+  volumeColisLitres,
+  volumeQuantiteM3,
+} from "@/lib/volume-colis";
 
-type ArticleGammeRow = { id: number; gamme: string | null };
+// Fiche article : la gamme et l'emballage (dimensions du colis saisies a la reception ou sur la fiche, contenance habituelle de l'article)
+type ArticleGammeRow = {
+  id: number;
+  gamme: string | null;
+  longueur: number | null;
+  largeur: number | null;
+  hauteur: number | null;
+  contenance?: number | null;
+  conditionnement?: string | null;
+};
+
+function versNombre(valeur: number | string | null | undefined): number | null {
+  if (valeur === null || valeur === undefined || valeur === "") return null;
+  const nombre = Number(valeur);
+  return Number.isFinite(nombre) ? nombre : null;
+}
 
 type BcLigneRow = {
   id: number;
@@ -64,6 +91,15 @@ type StockRow = {
   gamme: string | null;
   unite: string | null;
   stock_actuel: number;
+  contenance: number | null;
+  conditionnement: string | null;
+  contenanceDuLot: boolean; // la contenance vient du dernier lot (l'article n'en a pas)
+  longueur: number | null;
+  largeur: number | null;
+  hauteur: number | null;
+  litresColis: number | null; // volume d'UN colis
+  nbColis: number | null; // stock / contenance
+  volumeM3: number | null; // volume du stock = nombre de colis x volume d'un colis
   bcRefs: BcRef[];
   importRefs: DossierRef[];
 };
@@ -84,7 +120,25 @@ async function fetchStockActuelMp() {
 // scripts/sql/add_stock_actuel_rpcs.sql) - recuperee a part et fusionnee
 // en memoire par article_id, meme principe que bcRefsByArticle/
 // importRefsByArticle plus bas.
-const fetchGammeByArticleId = () => lireArticlesMp<ArticleGammeRow>("id, gamme", null);
+const fetchGammeByArticleId = (avecContenance: boolean, avecType: boolean) =>
+  lireArticlesMp<ArticleGammeRow>(
+    `id, gamme, longueur, largeur, hauteur${avecContenance ? ", contenance" : ""}${avecType ? ", conditionnement" : ""}`,
+    null
+  );
+
+// Contenance saisie sur les lots (lignes d'ENTREE seulement : les sorties n'en portent pas). Sert quand l'article n'a pas de contenance habituelle :
+// on prend alors celle du DERNIER lot (id le plus grand) qui en a une, et la page le dit.
+type LotContenanceRow = { id: number; article_id: number | null; contenance: number | null; conditionnement?: string | null };
+const fetchContenancesLots = (avecType: boolean) =>
+  lireToutesLesLignes<LotContenanceRow>((from, to) =>
+    supabaseServer
+      .from("lots_stock_matiere_premiere")
+      .select(`id, article_id, contenance${avecType ? ", conditionnement" : ""}`)
+      .gt("contenance", 0)
+      .gt("qte_entree", 0)
+      .order("id", { ascending: true })
+      .range(from, to)
+  );
 
 const fetchAllBcLignes = () => lireLignesBc<BcLigneRow>("id, article_id, code, n_doss_4d, n_doss_erp, quantite, statut", null);
 
@@ -116,23 +170,34 @@ export default async function StockActuelMpPage({ searchParams }: { searchParams
   const categorieFilter = (params.categorie || "").trim().toLowerCase();
   const hasFilters = Boolean(articleFilter || gammeFilter || categorieFilter);
 
+  // Contenance (et son type) : colonnes creees par des SQL a part, lues seulement si elles existent
+  const [avecContenance, avecType] = await Promise.all([contenanceMpDisponible(), conditionnementMpDisponible()]);
+
   const [
     { rows: articles, error: articlesError },
     { rows: gammeRows, error: gammeError },
     { rows: bcLignes, error: bcError },
     { rows: importEvenements, error: importError },
     dossiersStatut,
+    { rows: contenancesLots },
   ] = await Promise.all([
     fetchStockActuelMp(),
-    fetchGammeByArticleId(),
+    fetchGammeByArticleId(avecContenance, avecType),
     fetchAllBcLignes(),
     fetchAllImportEvenements(),
     fetchDossiersStatut(),
+    // Une panne de lecture des contenances des lots ne bloque pas la page : le volume se calcule alors avec la contenance de l'article seule
+    avecContenance ? fetchContenancesLots(avecType) : Promise.resolve({ rows: [] as LotContenanceRow[] }),
   ]);
   const statutParDossier = new Map(dossiersStatut.map((row) => [dossierKey(row.n_doss_4d, row.n_doss_erp), row]));
 
   const error = articlesError || gammeError || bcError || importError;
-  const gammeByArticleId = new Map(gammeRows.map((row) => [row.id, row.gamme]));
+  const ficheByArticleId = new Map(gammeRows.map((row) => [row.id, row]));
+  // Dernier lot de chaque article qui a une contenance (les lignes arrivent par id croissant : la derniere ecrite l'emporte)
+  const dernierLotByArticleId = new Map<number, LotContenanceRow>();
+  for (const lot of contenancesLots) {
+    if (lot.article_id !== null) dernierLotByArticleId.set(lot.article_id, lot);
+  }
   const aujourdhui = new Date().toISOString().slice(0, 10);
 
   // "Qte importee TOTALE" (tous evenements confondus, receptionnes ou pas)
@@ -198,21 +263,47 @@ export default async function StockActuelMpPage({ searchParams }: { searchParams
     importRefsByArticle.set(articleId, map);
   }
 
+  // Volume du stock affiche (Depot E) = nombre de colis (stock / contenance de l'article) x volume d'un colis (longueur x largeur x hauteur).
+  // Sans contenance ou sans les 3 dimensions : pas de volume ("-"), jamais un chiffre devine.
   const stockRows: StockRow[] = articles
-    .map((article) => ({
-      article_id: article.article_id,
-      nom_article: article.nom_article,
-      categorie: article.categorie,
-      gamme: gammeByArticleId.get(article.article_id) ?? null,
-      unite: article.unite,
-      stock_actuel: Number(article.stock_actuel ?? 0),
-      bcRefs: bcRefsByArticle.get(article.article_id) ?? [],
-      importRefs: [...(importRefsByArticle.get(article.article_id)?.values() ?? [])],
-    }))
+    .map((article) => {
+      const fiche = ficheByArticleId.get(article.article_id);
+      const stockActuel = Number(article.stock_actuel ?? 0);
+      const contenanceArticle = avecContenance ? versNombre(fiche?.contenance) : null;
+      const dernierLot = contenanceArticle === null ? dernierLotByArticleId.get(article.article_id) : undefined;
+      const contenance = contenanceArticle ?? versNombre(dernierLot?.contenance);
+      const contenanceDuLot = contenanceArticle === null && contenance !== null;
+      const longueur = versNombre(fiche?.longueur);
+      const largeur = versNombre(fiche?.largeur);
+      const hauteur = versNombre(fiche?.hauteur);
+      const litresColis = volumeColisLitres(longueur, largeur, hauteur);
+      return {
+        article_id: article.article_id,
+        nom_article: article.nom_article,
+        categorie: article.categorie,
+        gamme: fiche?.gamme ?? null,
+        unite: article.unite,
+        stock_actuel: stockActuel,
+        contenance,
+        conditionnement: avecType ? ((contenanceDuLot ? dernierLot?.conditionnement : fiche?.conditionnement) ?? null) : null,
+        contenanceDuLot,
+        longueur,
+        largeur,
+        hauteur,
+        litresColis,
+        nbColis: nombreColis(stockActuel, contenance),
+        volumeM3: volumeQuantiteM3(stockActuel, contenance, litresColis),
+        bcRefs: bcRefsByArticle.get(article.article_id) ?? [],
+        importRefs: [...(importRefsByArticle.get(article.article_id)?.values() ?? [])],
+      };
+    })
     .filter((row) => !articleFilter || matchesArticleSearch(row.nom_article, articleFilter))
     .filter((row) => !gammeFilter || (row.gamme || "").toLowerCase().includes(gammeFilter))
     .filter((row) => !categorieFilter || (row.categorie || "").toLowerCase().includes(categorieFilter))
     .sort((a, b) => a.nom_article.localeCompare(b.nom_article, "fr", { sensitivity: "base" }));
+
+  const volumeTotal = sommeValeursConnues(stockRows.map((row) => row.volumeM3));
+  const articlesSansVolume = stockRows.filter((row) => row.stock_actuel > 0 && row.volumeM3 === null).length;
 
   const articleOptions = [...new Set(articles.map((article) => article.nom_article))].map((label, id) => ({
     id,
@@ -231,6 +322,11 @@ export default async function StockActuelMpPage({ searchParams }: { searchParams
     { label: "Gamme", key: "gamme" },
     { label: "Unite", key: "unite" },
     { label: "Stock actuel", key: "stockActuel" },
+    ...(avecContenance ? [{ label: "Contenance", key: "contenance" }] : []),
+    { label: "Dimensions colis (cm)", key: "dimensions" },
+    { label: "Volume colis (L)", key: "volumeColisLitres" },
+    ...(avecContenance ? [{ label: "Nb colis", key: "nbColis" }] : []),
+    ...(avecContenance ? [{ label: "Volume du stock (m³)", key: "volumeM3" }] : []),
     { label: "Commande (BC)", key: "commandeBc" },
     { label: "Import", key: "import" },
   ];
@@ -241,6 +337,11 @@ export default async function StockActuelMpPage({ searchParams }: { searchParams
     gamme: row.gamme || "-",
     unite: row.unite || "-",
     stockActuel: row.stock_actuel,
+    contenance: formaterContenance(row.contenance, row.conditionnement, row.unite) + (row.contenanceDuLot ? " (dernier lot)" : ""),
+    dimensions: formaterDimensions(row.longueur, row.largeur, row.hauteur),
+    volumeColisLitres: row.litresColis === null ? "" : Math.round(row.litresColis * 100) / 100,
+    nbColis: row.nbColis === null ? "" : Math.round(row.nbColis * 100) / 100,
+    volumeM3: row.volumeM3 === null ? "" : Math.round(row.volumeM3 * 1000) / 1000,
     commandeBc: row.bcRefs.length
       ? row.bcRefs.map((ref) => `${ref.code} - Qte: ${ref.quantite}`).join(" | ")
       : "-",
@@ -269,7 +370,8 @@ export default async function StockActuelMpPage({ searchParams }: { searchParams
             </h1>
             <p className="mt-2 text-sm leading-6 text-slate-600 sm:text-base">
               Tous les articles matiere premiere avec leur stock actuel au Depot E uniquement
-              (calcule depuis les mouvements TE/TS), meme a zero, et les BC/import en cours.
+              (calcule depuis les mouvements TE/TS), meme a zero, avec la contenance, les dimensions du colis et le
+              volume du stock, et les BC/import en cours.
             </p>
           </div>
 
@@ -335,6 +437,16 @@ export default async function StockActuelMpPage({ searchParams }: { searchParams
               {hasFilters ? "Aucun resultat pour ce filtre." : "Aucun article pour le moment."}
             </div>
           ) : (
+            <>
+              {avecContenance ? (
+                <div className="border-b border-slate-100 bg-slate-50 px-6 py-3 text-sm text-slate-600">
+                  Volume total du stock affiche :{" "}
+                  <span className="font-semibold text-slate-900">{formaterM3(volumeTotal)}</span>
+                  {articlesSansVolume > 0
+                    ? ` - ${articlesSansVolume} article(s) en stock sans volume (contenance ou dimensions du colis manquantes)`
+                    : ""}
+                </div>
+              ) : null}
             <div className="overflow-x-auto">
               <table className="min-w-full text-left text-sm">
                 <thead className="sticky top-0 z-10 bg-slate-50 text-slate-500">
@@ -344,6 +456,10 @@ export default async function StockActuelMpPage({ searchParams }: { searchParams
                     <th className="px-6 py-4 font-semibold">Gamme</th>
                     <th className="px-6 py-4 font-semibold">Unite</th>
                     <th className="px-6 py-4 font-semibold">Stock actuel</th>
+                    {avecContenance ? <th className="whitespace-nowrap px-4 py-4 font-semibold">Contenance</th> : null}
+                    <th className="whitespace-nowrap px-4 py-4 font-semibold">Dimensions colis (cm)</th>
+                    {avecContenance ? <th className="whitespace-nowrap px-4 py-4 font-semibold">Nb colis</th> : null}
+                    {avecContenance ? <th className="whitespace-nowrap px-4 py-4 font-semibold">Volume du stock (m³)</th> : null}
                     <th className="px-6 py-4 font-semibold">Commande (BC)</th>
                     <th className="px-6 py-4 font-semibold">Import</th>
                   </tr>
@@ -366,6 +482,24 @@ export default async function StockActuelMpPage({ searchParams }: { searchParams
                           {formaterNombre(row.stock_actuel)}
                         </span>
                       </td>
+                      {avecContenance ? (
+                        <td className="whitespace-nowrap px-4 py-4 text-slate-600">
+                          {formaterContenance(row.contenance, row.conditionnement, row.unite)}
+                          {row.contenanceDuLot ? <span className="block text-xs text-slate-400">d&apos;apres le dernier lot</span> : null}
+                        </td>
+                      ) : null}
+                      <td className="whitespace-nowrap px-4 py-4 text-slate-600">
+                        {formaterDimensions(row.longueur, row.largeur, row.hauteur)}
+                        {row.litresColis !== null ? (
+                          <span className="block text-xs text-slate-400">
+                            1 colis = {formaterLitres(row.litresColis)} ({formaterM3(row.litresColis / 1000)})
+                          </span>
+                        ) : null}
+                      </td>
+                      {avecContenance ? <td className="whitespace-nowrap px-4 py-4 text-slate-600">{formaterNombreColis(row.nbColis)}</td> : null}
+                      {avecContenance ? (
+                        <td className="whitespace-nowrap px-4 py-4 font-semibold text-slate-900">{formaterM3(row.volumeM3)}</td>
+                      ) : null}
                       <td className="px-6 py-4 text-slate-600">
                         {row.bcRefs.length === 0 ? (
                           "-"
@@ -428,6 +562,7 @@ export default async function StockActuelMpPage({ searchParams }: { searchParams
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </section>
       </div>
