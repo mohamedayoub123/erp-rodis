@@ -196,7 +196,6 @@ export function LigneRowCells({
   alerte,
   onSelectArticle,
   onVracChange,
-  onVracBlur,
 }: {
   articles: ArticleOption[];
   // Types acceptes par la machine Conditionnement de cette ligne - liste
@@ -214,7 +213,6 @@ export function LigneRowCells({
   alerte: string | null;
   onSelectArticle: (article: ArticleOption | null, texte: string) => void;
   onVracChange: (next: string) => void;
-  onVracBlur: () => void;
 }) {
   const { qtCarton, vracInput, minutes } = quantites;
 
@@ -244,9 +242,8 @@ export function LigneRowCells({
           inputMode="decimal"
           value={vracInput}
           onChange={(event) => onVracChange(event.target.value)}
-          onBlur={onVracBlur}
           placeholder="Ex: 3000"
-          title="Rempli automatiquement avec ce que la chaine peut produire en 8 h (les articles d'une meme chaine se partagent les 8 h). Tu peux le changer : la Qt carton suit et les autres articles de la chaine se recalculent. Toujours par 50 kg (145 devient 150, 110 devient 100)."
+          title="Rempli automatiquement avec ce que la chaine peut produire en 8 h (les articles d'une meme chaine se partagent les 8 h). Tu peux le changer : la Qt carton suit et les autres articles de la chaine se recalculent. Le calcul automatique est par 50 kg ; ce que tu ecris a la main est garde tel quel (560 reste 560)."
           className={`w-28 rounded-xl border px-3 py-2 text-sm outline-none ${
             alerte ? "border-red-500 bg-red-50 font-semibold text-red-700" : "border-slate-200"
           }`}

@@ -4,8 +4,7 @@
 
 import type { LigneRow, ArticleOption, FabricationMachineOption, EtatLigne, RowState } from "./types-grille";
 import type { MachineCapacite } from "@/lib/machine-capacite";
-import { type QuantitesLigne, capaciteBatch, TOLERANCE_CARTON, verifierQuantiteFabrication, limitesBatch, vracSaisiPar50 } from "@/lib/programme-auto-quantites";
-import { PAS_VRAC } from "@/lib/vrac-par-50";
+import { type QuantitesLigne, capaciteBatch, TOLERANCE_CARTON, verifierQuantiteFabrication, limitesBatch } from "@/lib/programme-auto-quantites";
 import { useState } from "react";
 import { MachineConditionnementSelect, MachineFabricationAndPlateformeCells } from "./cellules-machines";
 import { LigneRowCells, MaxPossibleCell, ProgrameCell } from "./cellules-produit";
@@ -102,17 +101,10 @@ export function ProgrammeRow({
   }
 
   // Ecrire le vrac a la main le rend prioritaire (jamais remplace par le calcul) ; le vider rend la main
-  // au calcul automatique.
+  // au calcul automatique. Le vrac ecrit est GARDE TEL QUEL (560 reste 560, pas de multiple de 50 impose) :
+  // seul le calcul automatique travaille par 50 kg.
   function handleVracChange(next: string) {
     onEtat({ vracInput: next, vracManuel: next.trim() !== "" });
-  }
-
-  // En quittant la case, le vrac ecrit passe au multiple de 50 (sauf les tres petites cuves, Max sous 50 kg)
-  function handleVracBlur() {
-    if (!etat.vracManuel) return;
-    const petiteCuve = [articleChoisi?.maxVracAuto, articleChoisi?.vracMaxManuel].map(Number).find((max) => max > 0 && max < PAS_VRAC);
-    const arrondi = vracSaisiPar50(etat.vracInput, maxBatch ?? petiteCuve ?? null);
-    if (arrondi) onEtat({ vracInput: arrondi, vracManuel: true });
   }
 
   function handleUpdate(partial: Partial<RowState>) {
@@ -163,7 +155,6 @@ export function ProgrammeRow({
         alerte={alerteFabrication}
         onSelectArticle={handleSelectArticle}
         onVracChange={handleVracChange}
-        onVracBlur={handleVracBlur}
       />
       <MachineFabricationAndPlateformeCells
         fabricationMachines={fabricationMachines}
