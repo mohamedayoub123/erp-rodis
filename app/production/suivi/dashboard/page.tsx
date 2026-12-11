@@ -107,7 +107,8 @@ export default async function PlanningDashboardPage({
     aDesCartons: etats.aDesCartons,
     peutDemander,
     peutModifierCodeVrac: (dash.entrer || dash.entrerParLigne) && peutEcrireConditionnement,
-    peutChangerContenance: dash.entrer && peutEcrireConditionnement,
+    // "Changer la contenance" d'une ligne : reserve aux administrateurs (ayoub, mayoub), meme regle que la modification du code de lot
+    peutChangerContenance: isAdminUser(currentUser) && dash.entrer && peutEcrireConditionnement,
   });
 
   const colonnes = construireColonnes(dashboardData, filtres, etats.choixDeLaLigne, articleById);

@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
+import { canWritePageUser, getCurrentStockUser, isAdminUser } from "@/lib/stock-auth";
 import { logAudit } from "@/lib/audit-log";
 import { changerArticleLigne } from "@/lib/changer-article-ligne";
 
@@ -13,6 +13,10 @@ type Reponse = { ok: true; message: string } | { ok: false; message: string };
 export async function changerContenanceLigneAction(ligneId: number, nouvelArticleId: number, code?: string): Promise<Reponse> {
   try {
     const utilisateur = await getCurrentStockUser();
+    // Reserve aux administrateurs (ayoub, mayoub) : le bouton n'est montre qu'a eux et l'action le verifie aussi cote serveur
+    if (!isAdminUser(utilisateur)) {
+      return { ok: false, message: "Seul un administrateur peut changer la contenance." };
+    }
     if (!(await canWritePageUser(utilisateur, "productionSuiviProductionConditionnement"))) {
       return { ok: false, message: "Cet utilisateur ne peut pas changer la contenance." };
     }
