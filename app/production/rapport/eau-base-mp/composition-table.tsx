@@ -22,6 +22,7 @@ function formaterPrix(valeur: number): string {
 
 const COLONNES_EXPORT = [
   { label: "Type", key: "type" },
+  { label: "Nb produits", key: "nbProduits" },
   { label: "Vrac (kg)", key: "vrac" },
   { label: "% eau", key: "eauPct" },
   { label: "% base", key: "basePct" },
@@ -29,6 +30,14 @@ const COLONNES_EXPORT = [
   { label: "Eau (kg)", key: "eauKg" },
   { label: "Base (kg)", key: "baseKg" },
   { label: "MP (kg)", key: "mpKg" },
+];
+
+// 2e feuille de l'Excel : les produits qui se cachent derriere "N produits" de chaque type (la colonne Cartons n'existe qu'en mode Livraison)
+const COLONNES_PRODUITS = [
+  { label: "Type", key: "type" },
+  { label: "Produit", key: "produit" },
+  { label: "Cartons", key: "cartons" },
+  { label: "Vrac (kg)", key: "vrac" },
 ];
 
 const arrondi = (valeur: number) => Math.round(valeur * 10) / 10;
@@ -103,6 +112,7 @@ export function CompositionTable({
   const exportRows = [
     ...calculees.map(({ ligne, saisie, repartition, prixKgMp, coutMp }) => ({
       type: ligne.libelle,
+      nbProduits: ligne.produits.length,
       vrac: arrondi(ligne.kg),
       eauPct: repartition?.eauPct ?? "",
       basePct: repartition?.basePct ?? "",
@@ -116,6 +126,7 @@ export function CompositionTable({
     })),
     {
       type: "TOTAL",
+      nbProduits: calculees.reduce((somme, { ligne }) => somme + ligne.produits.length, 0),
       vrac: arrondi(total.vrac),
       eauPct: "",
       basePct: "",
@@ -126,6 +137,23 @@ export function CompositionTable({
       prix100: "",
       prixKgMp: "",
       coutMp: voirPrix ? Math.round(total.coutMp) : "",
+    },
+  ];
+
+  const avecCartons = calculees.some(({ ligne }) => ligne.produits.some((produit) => produit.cartons !== undefined));
+  const feuillesExport = [
+    { name: "Eau Base MP", rows: exportRows, columns: colonnesExport },
+    {
+      name: "Produits par type",
+      columns: avecCartons ? COLONNES_PRODUITS : COLONNES_PRODUITS.filter((colonne) => colonne.key !== "cartons"),
+      rows: calculees.flatMap(({ ligne }) =>
+        ligne.produits.map((produit) => ({
+          type: ligne.libelle,
+          produit: produit.nom,
+          cartons: produit.cartons === undefined ? "" : arrondi(produit.cartons),
+          vrac: arrondi(produit.kg),
+        }))
+      ),
     },
   ];
 
@@ -201,7 +229,7 @@ export function CompositionTable({
                 {message.message}
               </span>
             ) : null}
-            <ExportExcelButton rows={exportRows} columns={colonnesExport} filename={nomFichier} />
+            <ExportExcelButton rows={exportRows} columns={colonnesExport} sheets={feuillesExport} filename={nomFichier} />
             {peutModifier ? (
               <button type="submit" disabled={enCours} className="rounded-2xl bg-slate-950 px-5 py-3 text-sm font-semibold text-white disabled:opacity-60">
                 {enCours ? "Enregistrement..." : voirPrix ? "Enregistrer les pourcentages et les prix" : "Enregistrer les pourcentages"}
