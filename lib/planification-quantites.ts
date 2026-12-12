@@ -23,11 +23,12 @@ function avecNote(cartons: number, vrac: number, kgCarton: number): QuantitesCho
 
 const cartonsRemplis = (vrac: number, kgCarton: number) => Math.ceil(vrac / kgCarton - EPS);
 
-// Cartons ecrits : le vrac suit, par 50 kg. Le Min d'une preparation ne joue que si cette ligne est la seule de son vrac.
-export function depuisCartons(cartons: number, fiche: FicheLigne, seule: boolean): QuantitesChoisies {
+// Cartons ecrits a la main : le vrac suit, par 50 kg. Le Min d'une preparation ne le remonte pas (la quantite ecrite
+// est voulue, l'ecran signale seulement qu'elle est sous le Min) ; le Max reste applique.
+export function depuisCartons(cartons: number, fiche: FicheLigne): QuantitesChoisies {
   const voulus = Math.max(1, Math.round(cartons));
   const kg = voulus * fiche.kgCarton;
-  const vrac = vracPar50(kg, { min: seule ? fiche.vracMin : null, max: fiche.vracMax }) ?? arrondi2(kg);
+  const vrac = vracPar50(kg, { max: fiche.vracMax }) ?? arrondi2(kg);
   return avecNote(Math.min(voulus, cartonsRemplis(vrac, fiche.kgCarton)), vrac, fiche.kgCarton);
 }
 

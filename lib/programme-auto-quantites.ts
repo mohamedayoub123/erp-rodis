@@ -135,21 +135,27 @@ export function capaciteBatch(
 // - moins que le Min d'un batch (ex : 345,6 kg avec un minimum de 1 000 kg) ;
 // - plus que le Max, mais aucun nombre de batchs entre Min et Max ne donne cette quantite (ex : min 2 500,
 //   max 3 000, vrac 3 100 : 1 batch est trop grand, 2 batchs trop petits).
+// Vrac ecrit a la main (manuel) : la quantite est acceptee, le message le dit au lieu de parler d'impossibilite.
 export function verifierQuantiteFabrication(
   vrac: number | null,
-  limites: { min: number | null; max: number | null } | null
+  limites: { min: number | null; max: number | null } | null,
+  manuel = false
 ): string | null {
   if (!limites || !vrac || !(vrac > 0)) return null;
   const { min, max } = limites;
   const kg = (valeur: number) => `${valeur.toLocaleString("fr-FR", { maximumFractionDigits: 2 })} kg`;
 
   if (min !== null && vrac < min - TOLERANCE_CARTON) {
-    return `Cette machine ne peut pas fabriquer ${kg(vrac)} : minimum ${kg(min)} par batch.`;
+    return manuel
+      ? `Sous le Min de la machine (${kg(min)} par batch) : accepte, ta quantite est gardee.`
+      : `Cette machine ne peut pas fabriquer ${kg(vrac)} : minimum ${kg(min)} par batch.`;
   }
   if (min !== null && max !== null) {
     const batchs = Math.max(1, Math.ceil(vrac / max - TOLERANCE_CARTON));
     if (batchs * min > vrac + TOLERANCE_CARTON) {
-      return `Cette machine ne peut pas fabriquer ${kg(vrac)} : ${batchs} batch${batchs > 1 ? "s" : ""} de ${kg(min)} a ${kg(max)} ne donnent pas cette quantite.`;
+      return manuel
+        ? `Ne tombe pas juste en batchs de ${kg(min)} a ${kg(max)} : accepte, ta quantite est gardee.`
+        : `Cette machine ne peut pas fabriquer ${kg(vrac)} : ${batchs} batch${batchs > 1 ? "s" : ""} de ${kg(min)} a ${kg(max)} ne donnent pas cette quantite.`;
     }
   }
   return null;

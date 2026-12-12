@@ -303,9 +303,9 @@ export function buildDispatcherDraftRows(
     // Ex (max 3000, min 1500) : 2000 + 2000 -> aucun reliquat (chaque chaine
     // tient deja sous le max), donc 2 lots independants directement, deja
     // au dessus du min ; 1000 + 2500 -> memes raisons, chacune garde son
-    // propre lot, mais le 1000 est alors en dessous du min - la passe
-    // suivante lui emprunte 500 au lot voisin (2500) pour former un 1er lot
-    // de 1500 partage, le reliquat de 2000 restant un 2eme lot independant ;
+    // propre lot, et le 1000 RESTE 1000 : une ligne ecrite sous le Min est
+    // voulue ainsi. Le Min ne remonte que le reste d'une grande quantite
+    // coupee (une ligne de 3500 -> 3000 + 500 -> 2000 + 1500) ;
     // 4500 + 4500 -> chaque chaine prend d'abord 1 lot plein de 3000
     // (independant), puis leurs reliquats de 1500 chacun se combinent en 1
     // seul lot partage de 3000 (pas 2 lots independants de 1500). Ex (max
@@ -346,12 +346,18 @@ export function buildDispatcherDraftRows(
     // Un lot peut rester en dessous du minimum viable - lui emprunter le
     // manque au lot voisin (suivant, sinon precedent) plutot que de le
     // laisser trop petit pour etre une vraie ligne de fabrication.
+    // Sauf quand le lot n'est fait que de lignes dont TOUTE la quantite est
+    // sous le Min : elles ont ete mises ainsi dans la grille, le lot garde sa
+    // taille (jamais remonte, et on ne lui prend rien).
+    const gardeTelQuel = (lot: Lot) =>
+      lot.contributions.every(({ entry }) => (entry.row.vrac_a_fabriquer ?? 0) < minVal - EPSILON);
+
     for (let i = 0; i < lots.length; i++) {
       const lot = lots[i];
-      if (lot.total >= minVal - EPSILON) continue;
+      if (lot.total >= minVal - EPSILON || gardeTelQuel(lot)) continue;
 
-      const neighborIndex = i + 1 < lots.length ? i + 1 : i - 1;
-      if (neighborIndex < 0) continue;
+      const neighborIndex = [i + 1, i - 1].find((index) => index >= 0 && index < lots.length && !gardeTelQuel(lots[index]));
+      if (neighborIndex === undefined) continue;
       const neighbor = lots[neighborIndex];
 
       const shortfall = Math.round((minVal - lot.total) * 100) / 100;

@@ -61,13 +61,16 @@ function MachineFabricationSelect({
   typeArticle,
   value,
   alerte,
+  alerteDouce,
   onChange,
 }: {
   fabricationMachines: FabricationMachineOption[];
   typeArticle: string;
   value: number | null;
   // Message quand cette machine ne peut pas fabriquer la quantite : le selecteur passe en rouge
+  // (orange quand le vrac est ecrit a la main : accepte)
   alerte: string | null;
+  alerteDouce: boolean;
   onChange: (machineId: number | null, categorie: string | null) => void;
 }) {
   // Sans article choisi : toutes les machines. Avec un type choisi : SEULES
@@ -87,7 +90,11 @@ function MachineFabricationSelect({
       }}
       title={alerte ?? undefined}
       className={`w-40 rounded-xl border px-3 py-2 text-sm outline-none ${
-        alerte ? "border-red-500 bg-red-50 font-semibold text-red-700" : "border-slate-200"
+        !alerte
+          ? "border-slate-200"
+          : alerteDouce
+            ? "border-amber-400 bg-amber-50 font-semibold text-amber-800"
+            : "border-red-500 bg-red-50 font-semibold text-red-700"
       }`}
     >
       <option value="">Choisir...</option>
@@ -110,6 +117,7 @@ export function MachineFabricationAndPlateformeCells({
   initialMachineFabricationId,
   initialPlateforme,
   alerte,
+  alerteDouce,
   onUpdate,
 }: {
   fabricationMachines: FabricationMachineOption[];
@@ -117,6 +125,7 @@ export function MachineFabricationAndPlateformeCells({
   initialMachineFabricationId?: number | null;
   initialPlateforme?: string | null;
   alerte: string | null;
+  alerteDouce: boolean;
   onUpdate: (partial: { machineFabricationId?: number | null; plateforme?: string }) => void;
 }) {
   const [machineFabricationId, setMachineFabricationId] = useState<number | null>(
@@ -132,6 +141,7 @@ export function MachineFabricationAndPlateformeCells({
           typeArticle={typeArticle}
           value={machineFabricationId}
           alerte={alerte}
+          alerteDouce={alerteDouce}
           onChange={(nextId, nextCategorie) => {
             setMachineFabricationId(nextId);
             setCategorie(nextCategorie);

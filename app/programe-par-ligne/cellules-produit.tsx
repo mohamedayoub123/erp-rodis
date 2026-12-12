@@ -194,6 +194,7 @@ export function LigneRowCells({
   quantites,
   batchs,
   alerte,
+  alerteDouce,
   onSelectArticle,
   onVracChange,
 }: {
@@ -211,6 +212,8 @@ export function LigneRowCells({
   batchs: { nombre: number; max: number } | null;
   // Message en rouge quand la machine Fabrication choisie ne peut pas fabriquer cette quantite (hors Min / Max)
   alerte: string | null;
+  // Vrac ecrit a la main : le message est une information (orange), pas un refus (rouge)
+  alerteDouce: boolean;
   onSelectArticle: (article: ArticleOption | null, texte: string) => void;
   onVracChange: (next: string) => void;
 }) {
@@ -243,12 +246,18 @@ export function LigneRowCells({
           value={vracInput}
           onChange={(event) => onVracChange(event.target.value)}
           placeholder="Ex: 3000"
-          title="Rempli automatiquement avec ce que la chaine peut produire en 8 h (les articles d'une meme chaine se partagent les 8 h). Tu peux le changer : la Qt carton suit et les autres articles de la chaine se recalculent. Le calcul automatique est par 50 kg ; ce que tu ecris a la main est garde tel quel (560 reste 560)."
+          title="Rempli automatiquement avec ce que la chaine peut produire en 8 h (les articles d'une meme chaine se partagent les 8 h). Tu peux le changer : la Qt carton suit et les autres articles de la chaine se recalculent. Le calcul automatique est par 50 kg ; ce que tu ecris a la main est garde tel quel (560 reste 560), meme sous le Min."
           className={`w-28 rounded-xl border px-3 py-2 text-sm outline-none ${
-            alerte ? "border-red-500 bg-red-50 font-semibold text-red-700" : "border-slate-200"
+            !alerte
+              ? "border-slate-200"
+              : alerteDouce
+                ? "border-amber-400 bg-amber-50 font-semibold text-amber-800"
+                : "border-red-500 bg-red-50 font-semibold text-red-700"
           }`}
         />
-        {alerte ? <p className="mt-1 max-w-[14rem] text-[11px] font-semibold text-red-600">{alerte}</p> : null}
+        {alerte ? (
+          <p className={`mt-1 max-w-[14rem] text-[11px] font-semibold ${alerteDouce ? "text-amber-700" : "text-red-600"}`}>{alerte}</p>
+        ) : null}
         {minutes != null ? <p className="mt-1 text-[11px] text-slate-500">{formatHeures(minutes)} de chaine</p> : null}
         {batchs ? (
           <p className="text-[11px] text-slate-500">

@@ -83,10 +83,12 @@ export function ProgrammeRow({
       ? { nombre: Math.ceil(quantites.vrac / maxBatch - TOLERANCE_CARTON), max: maxBatch }
       : null;
   // La machine Fabrication choisie ne peut pas fabriquer cette quantite (hors Min / Max d'un batch) : le vrac et
-  // la machine passent en rouge avec le message
+  // la machine passent en rouge avec le message. Quand le vrac est ecrit a la main, c'est seulement une
+  // information (orange) : la quantite est acceptee telle quelle.
   const alerteFabrication = verifierQuantiteFabrication(
     quantites.vrac,
-    limitesBatch(articleChoisi, etat.machineFabricationId, machineCapacites)
+    limitesBatch(articleChoisi, etat.machineFabricationId, machineCapacites),
+    etat.vracManuel
   );
 
   function handleSelectArticle(article: ArticleOption | null, texte: string) {
@@ -153,6 +155,7 @@ export function ProgrammeRow({
         quantites={quantites}
         batchs={batchs}
         alerte={alerteFabrication}
+        alerteDouce={etat.vracManuel}
         onSelectArticle={handleSelectArticle}
         onVracChange={handleVracChange}
       />
@@ -162,6 +165,7 @@ export function ProgrammeRow({
         initialMachineFabricationId={prefillMachineFabricationId}
         initialPlateforme={prefillPlateforme}
         alerte={alerteFabrication}
+        alerteDouce={etat.vracManuel}
         onUpdate={handleUpdate}
       />
       <MaxPossibleCell

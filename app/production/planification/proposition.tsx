@@ -69,7 +69,7 @@ export function Proposition({
   const dates = [...new Set(lignes.map((ligne) => ligne.date))];
   const choisies = (date: string) => lignes.filter((ligne) => ligne.date === date && !decochees.has(ligne.cle));
   const restantes = dates.filter((date) => !crees[date]?.ok && choisies(date).length > 0);
-  // Une preparation = un vrac : toutes ses contenances partagent le Min
+  // Une preparation = un vrac : toutes ses contenances comptent ensemble pour le Min
   const lignesDuVrac = (ligne: LignePlanifiee) => lignes.filter((l) => l.cleVrac === ligne.cleVrac);
 
   // Les quantites qui partiront dans le PL : celles ecrites, sinon celles proposees
@@ -77,9 +77,7 @@ export function Proposition({
     const saisie = saisies[ligne.cle];
     const valeur = saisie ? lireQuantite(saisie.texte) : 0;
     if (!saisie || !(valeur > 0)) return { cartons: ligne.cartons, vrac: ligne.vrac, note: ligne.note };
-    return saisie.champ === "cartons"
-      ? depuisCartons(valeur, ligne, lignesDuVrac(ligne).length === 1)
-      : depuisVrac(valeur, ligne);
+    return saisie.champ === "cartons" ? depuisCartons(valeur, ligne) : depuisVrac(valeur, ligne);
   }
 
   function ecrire(cle: string, champ: Champ, texte: string) {
@@ -169,7 +167,7 @@ export function Proposition({
       .filter((l) => !decochees.has(l.cle))
       .reduce((somme, l) => somme + quantites(l).vrac, 0);
     if (ligne.vracMin && preparation < ligne.vracMin) {
-      messages.push(`Ce vrac fait ${format(preparation)} kg en tout : sous le Min d'une preparation (${format(ligne.vracMin)} kg)`);
+      messages.push(`Ce vrac fait ${format(preparation)} kg en tout : sous le Min d'une preparation (${format(ligne.vracMin)} kg). Accepte : tu peux creer le PL`);
     }
     return messages;
   }
