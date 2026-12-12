@@ -10,10 +10,12 @@ import {
   groupesDuResume,
   lignesDuResume,
   manquesDuResume,
+  prixMpDuType,
   totalDuResume,
   type DonneesResume,
   type GroupeResume,
   type LigneResume,
+  type Prix100Kg,
 } from "@/lib/resume-couts";
 
 const nombre = (valeur: number, decimales = 0) => valeur.toLocaleString("fr-FR", { maximumFractionDigits: decimales });
@@ -88,6 +90,8 @@ const STYLE = `
 .rapport-pdf table.rp-detail td { padding-top: 1.2mm; padding-bottom: 1.2mm; }
 .rapport-pdf table.rp-detail tr.rp-groupe td { padding-top: 2.2mm; }
 .rapport-pdf tfoot td { background: #0b3b5c; color: #fff; font-weight: 800; border: none; padding: 2.4mm 2.2mm; }
+.rapport-pdf table.rp-vrac-prix th, .rapport-pdf table.rp-vrac-prix td { padding-left: 1.3mm; padding-right: 1.3mm; font-size: 9.5px; }
+.rapport-pdf .rp-note { margin-top: 2.5mm; color: #64748b; font-size: 9.5px; }
 .rapport-pdf thead tr { background: #e8f1fa; }
 .rapport-pdf tfoot tr { background: #0b3b5c; }
 .rapport-pdf .rp-pied { display: flex; justify-content: space-between; margin-top: auto; padding-top: 3mm; color: #94a3b8; font-size: 9px; }
@@ -100,6 +104,7 @@ export function RapportPdf({
   types,
   conditionnement,
   poidsPrix,
+  prix100,
   sourceVrac,
   livraison = false,
 }: {
@@ -112,6 +117,8 @@ export function RapportPdf({
   types: LigneTypeVrac[];
   conditionnement: ConditionnementUtilise | null;
   poidsPrix: PoidsPrix;
+  // Prix 100 kg enregistre de chaque type (vide sans le droit "voir les prix")
+  prix100: Prix100Kg;
   sourceVrac: string;
 }) {
   const { voirPrix, vrac } = donnees;
@@ -384,40 +391,60 @@ export function RapportPdf({
       <div className="rp-page">
         {entete("Vrac par type de produit")}
         <div className="rp-section">
-          <table>
+          <table className={voirPrix ? "rp-vrac-prix" : undefined}>
             <thead>
               <tr>
                 <th>Type de produit</th>
                 <th>Vrac (kg)</th>
-                <th style={{ textAlign: "left", width: "28mm" }}>Poids dans le vrac</th>
+                {/* Avec les prix, la barre laisse sa place aux 3 colonnes de prix (la page est verticale) */}
+                {voirPrix ? null : <th style={{ textAlign: "left", width: "28mm" }}>Poids dans le vrac</th>}
                 <th>% eau</th>
                 <th>% base</th>
                 <th>% MP</th>
                 <th>Eau (kg)</th>
                 <th>Base (kg)</th>
                 <th>MP (kg)</th>
+                {voirPrix ? (
+                  <>
+                    <th>Prix 100 kg (FCFA)</th>
+                    <th>Prix 1 kg de MP (FCFA)</th>
+                    <th>Coût MP (FCFA)</th>
+                  </>
+                ) : null}
               </tr>
             </thead>
             <tbody>
               {typesProduits.map((type) => {
                 const r = repartir(type.kg, type.pourcentages);
+                const mp = prixMpDuType(r, prix100[type.cle]);
                 return (
                   <tr key={type.cle}>
                     <td>{type.libelle}</td>
                     <td>
                       <b>{nombre(type.kg)}</b>
                     </td>
-                    <td style={{ textAlign: "left" }}>
-                      <span
-                        style={{ display: "inline-block", height: "2.6mm", width: `${(type.kg / plusGrosType) * 24}mm`, minWidth: "1px", background: "#257de0", borderRadius: "0 1mm 1mm 0" }}
-                      />
-                    </td>
+                    {voirPrix ? null : (
+                      <td style={{ textAlign: "left" }}>
+                        <span
+                          style={{ display: "inline-block", height: "2.6mm", width: `${(type.kg / plusGrosType) * 24}mm`, minWidth: "1px", background: "#257de0", borderRadius: "0 1mm 1mm 0" }}
+                        />
+                      </td>
+                    )}
                     <td>{ouTiret(r?.eauPct, 2)}</td>
                     <td>{ouTiret(r?.basePct, 2)}</td>
                     <td>{ouTiret(r?.mpPct, 2)}</td>
                     <td>{ouTiret(r?.eauKg)}</td>
                     <td>{ouTiret(r?.baseKg)}</td>
                     <td>{ouTiret(r?.mpKg)}</td>
+                    {voirPrix ? (
+                      <>
+                        <td>{ouTiret(prix100[type.cle], 2)}</td>
+                        <td>{ouTiret(mp.prixKg, 2)}</td>
+                        <td>
+                          <b>{r && r.mpKg > 1e-9 ? ouTiret(mp.cout) : "—"}</b>
+                        </td>
+                      </>
+                    ) : null}
                   </tr>
                 );
               })}
@@ -426,16 +453,33 @@ export function RapportPdf({
               <tr>
                 <td>TOTAL</td>
                 <td>{nombre(vracTotal)}</td>
-                <td />
+                {voirPrix ? null : <td />}
                 <td>{pourcent(vrac.eauKg, vracReparti)}</td>
                 <td>{pourcent(vrac.baseKg, vracReparti)}</td>
                 <td>{pourcent(vrac.mpKg, vracReparti)}</td>
                 <td>{nombre(vrac.eauKg)}</td>
                 <td>{nombre(vrac.baseKg)}</td>
                 <td>{nombre(vrac.mpKg)}</td>
+                {voirPrix ? (
+                  <>
+                    <td />
+                    <td />
+                    <td>{ouTiret(donnees.coutMp.cout)}</td>
+                  </>
+                ) : null}
               </tr>
             </tfoot>
           </table>
+          {voirPrix ? (
+            <>
+              <p className="rp-note">
+                Prix 100 kg : ce que coûte la MP pour faire 100 kg de vrac du type (sans l&apos;eau ni la base). Prix 1 kg de MP = Prix 100 kg ÷ % MP.
+              </p>
+              {donnees.coutMp.typesSansPrix.length > 0 ? (
+                <p className="rp-alerte">Coût MP incomplet : pas encore de Prix 100 kg pour {donnees.coutMp.typesSansPrix.join(", ")}.</p>
+              ) : null}
+            </>
+          ) : null}
         </div>
         {typesProduits.length === 0 ? <p className="rp-alerte">Aucun vrac sur cette période.</p> : null}
         {pied(3)}

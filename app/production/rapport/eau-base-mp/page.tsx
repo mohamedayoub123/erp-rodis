@@ -346,6 +346,7 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
       types={rapport.lignes}
       conditionnement={donneesConditionnement}
       poidsPrix={poidsPrix}
+      prix100={prix100}
       sourceVrac={sourceVrac}
       livraison={livraison}
     />
