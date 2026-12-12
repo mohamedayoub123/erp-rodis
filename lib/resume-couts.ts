@@ -267,7 +267,7 @@ export function detailDesCharges(charges: ChargesPeriode) {
         journaliers.total,
         `dont cosmétique ${entier(journaliers.cosmetique)} FCFA`
       ),
-      montant("cadres", "Salaires cadres", ["salaire_cadre"], charges.cadres),
+      montant("cadres", "Salaire C", ["salaire_cadre"], charges.cadres),
     ]),
   ];
 }

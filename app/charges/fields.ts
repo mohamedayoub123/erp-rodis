@@ -8,7 +8,7 @@ export const NUMERIC_FIELDS = [
   { key: "salaire_embauche", label: "Salaire Embauches", group: "Salaires" },
   { key: "salaire_journalier_cosmetique", label: "Salaire journaliers Cosmetique", group: "Salaires" },
   { key: "salaire_journalier_global", label: "Salaire journaliers Global", group: "Salaires" },
-  { key: "salaire_cadre", label: "Salaire Cadres", group: "Salaires" },
+  { key: "salaire_cadre", label: "Salaire C", group: "Salaires" },
   { key: "depense_usine", label: "Depenses usine (divers)", group: "Autres" },
 ] as const;
 
