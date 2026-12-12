@@ -186,7 +186,7 @@ export default async function RapportEauBaseMpPage({ searchParams }: { searchPar
                   rapport={{
                     periode: livraison ? `Livraisons - ${periode}` : periode,
                     donnees: donneesResume,
-                    types: rapport.lignes.map(({ libelle, kg, pourcentages }) => ({ libelle, kg, pourcentages })),
+                    types: rapport.lignes.map(({ cle, libelle, kg, pourcentages }) => ({ libelle, kg, pourcentages, prix100: prix100[cle] ?? null })),
                     conditionnement: donneesConditionnement?.lignes ?? null,
                     poidsPrix,
                   }}

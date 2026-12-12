@@ -5,12 +5,13 @@
 import ExcelJS from "exceljs";
 import { repartir, type Pourcentages } from "@/lib/composition-vrac";
 import { estPlastique, type PoidsPrix } from "@/lib/conditionnement-poids-prix";
-import { detailDesCharges, lignesDuResume, manquesDuResume, totalDuResume, type DonneesResume } from "@/lib/resume-couts";
+import { detailDesCharges, lignesDuResume, manquesDuResume, prixMpDuType, totalDuResume, type DonneesResume } from "@/lib/resume-couts";
 
 export type DonneesCoutProduction = {
   periode: string;
   donnees: DonneesResume;
-  types: { libelle: string; kg: number; pourcentages: Pourcentages }[];
+  // prix100 : Prix 100 kg enregistre du type (FCFA), absent sans le droit "voir les prix"
+  types: { libelle: string; kg: number; pourcentages: Pourcentages; prix100?: number | null }[];
   // null : les articles de conditionnement n'ont pas pu etre calcules
   conditionnement: { cle: string; libelle: string; quantite: number }[] | null;
   poidsPrix: PoidsPrix;
@@ -27,11 +28,11 @@ const BLEU = "FF0B3B5C";
 const BLEU_CLAIR = "FFE8F1FA";
 const TRAIT: Partial<ExcelJS.Border> = { style: "thin", color: { argb: "FFCBD5E1" } };
 
-type Valeur = string | number | null | { formula: string; result: number };
+type Valeur = string | number | null | { formula: string; result: number | string };
 // Une case : sa valeur et, pour un nombre, son format
 type Case = [Valeur, string?];
 
-const formule = (formula: string, result: number) => ({ formula, result });
+const formule = (formula: string, result: number | string) => ({ formula, result });
 
 function ecrire(feuille: ExcelJS.Worksheet, numero: number, cases: Case[], style: "donnee" | "groupe" | "total" = "donnee") {
   const ligne = feuille.getRow(numero);
@@ -70,12 +71,24 @@ function preparer(feuille: ExcelJS.Worksheet, titre: string, periode: string, co
 const somme = (colonne: string, derniere: number, resultat: number) =>
   derniere >= PREMIERE ? formule(`SUM(${colonne}${PREMIERE}:${colonne}${derniere})`, resultat) : resultat;
 
-function remplirVrac(feuille: ExcelJS.Worksheet, { periode, types }: DonneesCoutProduction) {
+function remplirVrac(feuille: ExcelJS.Worksheet, { periode, types, donnees }: DonneesCoutProduction) {
+  // Memes colonnes de prix que le tableau a l'ecran : I = Prix 100 kg, J = prix d'1 kg de MP, K = cout de la MP
+  const { voirPrix } = donnees;
   preparer(feuille, "Vrac par type de produit", periode, [
     { titre: "Type de produit", largeur: 28 },
     ...["Vrac (kg)", "% eau", "% base", "% MP", "Eau (kg)", "Base (kg)", "MP (kg)"].map((titre) => ({ titre, largeur: 14 })),
+    ...(voirPrix
+      ? [
+          { titre: "Prix 100 kg (FCFA)", largeur: 16 },
+          { titre: "Prix 1 kg de MP (FCFA)", largeur: 16 },
+          { titre: "Coût MP (FCFA)", largeur: 18 },
+        ]
+      : []),
   ]);
-  const total = { kg: 0, eau: 0, base: 0, mp: 0 };
+  if (voirPrix) feuille.pageSetup.orientation = "landscape";
+  const total = { kg: 0, eau: 0, base: 0, mp: 0, cout: 0, avecPrix: false };
+  // Types qui ont de la MP a payer mais pas de Prix 100 kg : le cout de la MP est incomplet
+  const sansPrix: string[] = [];
   let numero = PREMIERE - 1;
   for (const type of types.filter((t) => t.kg > 0).sort((a, b) => b.kg - a.kg)) {
     numero += 1;
@@ -84,6 +97,10 @@ function remplirVrac(feuille: ExcelJS.Worksheet, { periode, types }: DonneesCout
     total.eau += r?.eauKg ?? 0;
     total.base += r?.baseKg ?? 0;
     total.mp += r?.mpKg ?? 0;
+    const mp = prixMpDuType(r, type.prix100);
+    total.cout += mp.cout ?? 0;
+    total.avecPrix ||= typeof type.prix100 === "number";
+    if (r && r.mpKg > 1e-9 && mp.cout === null) sansPrix.push(type.libelle);
     const l = numero;
     ecrire(feuille, l, [
       [type.libelle],
@@ -94,6 +111,13 @@ function remplirVrac(feuille: ExcelJS.Worksheet, { periode, types }: DonneesCout
       [r ? formule(`B${l}*C${l}`, r.eauKg) : null, ENTIER],
       [r ? formule(`B${l}*D${l}`, r.baseKg) : null, ENTIER],
       [r ? formule(`B${l}-F${l}-G${l}`, r.mpKg) : null, ENTIER],
+      ...(voirPrix
+        ? ([
+            [type.prix100 ?? null, ENTIER],
+            [r ? formule(`IF(AND(ISNUMBER(I${l}),ROUND(E${l},6)>0),I${l}/(E${l}*100),"")`, mp.prixKg ?? "") : null, DECIMAL],
+            [r ? formule(`IF(ROUND(E${l},6)<=0,0,IF(ISNUMBER(I${l}),H${l}*J${l},""))`, mp.cout ?? "") : null, ENTIER],
+          ] as Case[])
+        : []),
     ]);
   }
   const ligne = numero + 1;
@@ -112,9 +136,26 @@ function remplirVrac(feuille: ExcelJS.Worksheet, { periode, types }: DonneesCout
       [somme("F", numero, total.eau), ENTIER],
       [somme("G", numero, total.base), ENTIER],
       [somme("H", numero, total.mp), ENTIER],
+      ...(voirPrix
+        ? ([
+            [null],
+            [null],
+            [
+              numero >= PREMIERE
+                ? formule(`IF(COUNT(I${PREMIERE}:I${numero})=0,"",SUM(K${PREMIERE}:K${numero}))`, total.avecPrix ? total.cout : "")
+                : null,
+              ENTIER,
+            ],
+          ] as Case[])
+        : []),
     ],
     "total"
   );
+  if (voirPrix && sansPrix.length > 0) {
+    const note = feuille.getCell(`A${ligne + 2}`);
+    note.value = `Coût MP incomplet : pas encore de Prix 100 kg pour ${sansPrix.join(", ")}.`;
+    note.font = { name: "Arial", size: 10, italic: true, color: { argb: "FFC2410C" } };
+  }
   return ligne;
 }
 
@@ -305,7 +346,16 @@ export function construireClasseurCoutProduction(rapport: DonneesCoutProduction)
     const l = PREMIERE + index;
     const quantite = ligne.quantite === null ? null : formule(consommation[ligne.cle], ligne.quantite);
     let cout: Valeur = ligne.cout;
-    if (ligne.cout !== null) {
+    let prix: Valeur = ligne.prix;
+    // La MP se chiffre type par type dans l'onglet du vrac : son cout en est repris, et le prix affiche est la moyenne des kg
+    // qui ont un Prix 100 kg (changer un Prix 100 kg dans Excel change donc le resume)
+    if (ligne.cle === "mp" && ligne.cout !== null && ligneVrac > PREMIERE) {
+      cout = formule(`'Vrac par type'!K${ligneVrac}`, ligne.cout);
+      if (ligne.prix !== null) {
+        const kgChiffres = `SUMIF('Vrac par type'!I${PREMIERE}:I${ligneVrac - 1},">=0",'Vrac par type'!H${PREMIERE}:H${ligneVrac - 1})`;
+        prix = formule(`IF(${kgChiffres}=0,"",E${l}/${kgChiffres})`, ligne.prix);
+      }
+    } else if (ligne.cout !== null) {
       if (ligne.cle === "eau" || ligne.cle === "base" || ligne.cle === "mp") cout = formule(`B${l}*D${l}`, ligne.cout);
       // Aucune piece sur la periode : pas de total dans l'onglet, le 0 reste ecrit tel quel
       else if (coutRepris[ligne.cle] && !(ligne.cout === 0 && ligne.quantite === 0)) cout = formule(coutRepris[ligne.cle], ligne.cout);
@@ -316,7 +366,7 @@ export function construireClasseurCoutProduction(rapport: DonneesCoutProduction)
       [ligne.unite],
       ...(voirPrix
         ? ([
-            [ligne.prix, ligne.cle === "eau" ? DECIMAL : ENTIER],
+            [prix, ligne.cle === "eau" ? DECIMAL : ENTIER],
             [cout, ENTIER],
             [ligne.cout === null || !total ? null : formule(`E${l}/E${ligneTotal}`, ligne.cout / total), POURCENT],
           ] as Case[])
