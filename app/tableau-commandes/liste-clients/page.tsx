@@ -83,6 +83,8 @@ export default async function ListeClientsPage({ searchParams }: { searchParams:
   const modeLivres = boutonActif && String(params.livres ?? "") === "1";
   const lignesAffichees = modeLivres ? livres : visibles;
   const titre = modeLivres ? "Lignes livrées" : "Liste des clients";
+  // Le PDF part chez d'autres personnes : il porte son propre nom
+  const titrePdf = modeLivres ? "Point des commandes livrées" : "Point des commandes clients";
   const jour = aujourdhuiTogo().split("-").reverse();
 
   return (
@@ -111,7 +113,7 @@ export default async function ListeClientsPage({ searchParams }: { searchParams:
               )}
               <RefreshButton />
               {erreur ? null : (
-                <BoutonExportPdf nomFichier={`${titre} - ${jour.join("-")}`} label="Télécharger en PDF" miseEnPage={{ bloc: ".liste-pdf", page: ".lp-page" }} />
+                <BoutonExportPdf nomFichier={`${titrePdf} - ${jour.join("-")}`} label="Télécharger en PDF" miseEnPage={{ bloc: ".liste-pdf", page: ".lp-page" }} />
               )}
             </div>
           </div>
@@ -144,7 +146,7 @@ export default async function ListeClientsPage({ searchParams }: { searchParams:
       </div>
     </main>
 
-    <ListePdf titre={titre} editeLe={jour.join("/")} lignes={lignesAffichees} />
+    <ListePdf titre={titrePdf} editeLe={jour.join("/")} lignes={lignesAffichees} />
     </>
   );
 }
