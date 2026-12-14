@@ -3,6 +3,8 @@
 // (vert), puis En cours (jaune), puis Stand (orange), avec la date ecrite dans la ligne "Note" en haut de la colonne du client dans le Tableau.
 // Fichier sans acces a la base (la page lit les commandes et passe les lignes ici).
 
+import { extractNumeroBl, extractStatusDateValue, extractTransitionDate } from "@/lib/commandes";
+
 export type StatutListe = "BL_TRANSFORME" | "EN_COURS" | "STAND";
 
 export type CommandeLue = {
@@ -15,6 +17,8 @@ export type CommandeLue = {
   // Nombre de camions / TC du proforma ("4")
   type_tc: string | null;
   note_tableau_commande: string | null;
+  // Porte le numero de BL et la date de passage en BL transforme
+  commentaire: string | null;
 };
 
 export type LigneListeClients = {
@@ -31,6 +35,9 @@ export type LigneListeClients = {
   // Ce qui s'affiche : la date en jj/mm/aaaa, sinon le texte de la Note tel quel, sinon vide
   dateAffichee: string;
   note: string;
+  numeroBl: string;
+  // Jour du passage en BL transforme (jj/mm/aaaa) : vide tant que le camion n'est pas dans cet etat
+  dateBl: string;
 };
 
 // Meme regle que le Tableau de commande : tout ce qui n'est ni STAND ni BL_TRANSFORME est "En cours"
@@ -72,6 +79,13 @@ function decouperProforma(numero: string) {
   return { base: Number.isFinite(chiffres) ? chiffres : Number.MAX_SAFE_INTEGER, rang: suffixe ? Number(suffixe[1]) : 1 };
 }
 
+// Meme date que "BL:" dans la liste des commandes
+function dateDePassageEnBl(commentaire: string | null) {
+  const iso = extractTransitionDate(commentaire, "ENCOURS_BLTRANSFORME") || extractStatusDateValue(commentaire, "BL_TRANSFORME");
+  const morceaux = iso.split("-");
+  return morceaux.length === 3 ? `${morceaux[2]}/${morceaux[1]}/${morceaux[0]}` : "";
+}
+
 export function cleDeLigne(commandeId: number) {
   return `commande::${commandeId}`;
 }
@@ -105,6 +119,8 @@ export function preparerListeClients(commandes: CommandeLue[]): LigneListeClient
       dateIso: date.iso,
       dateAffichee: date.affichee,
       note,
+      numeroBl: extractNumeroBl(commande.commentaire),
+      dateBl: statutDeListe(commande.statut) === "BL_TRANSFORME" ? dateDePassageEnBl(commande.commentaire) : "",
     });
   }
 

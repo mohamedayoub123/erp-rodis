@@ -87,6 +87,10 @@ export function ListeClients({
                 </th>
                 <th className="hidden px-3 py-3 text-sm font-bold sm:table-cell">État</th>
                 <th className="hidden px-3 py-3 text-sm font-bold sm:table-cell">
+                  N° BL
+                  <span className="block text-[11px] font-medium text-slate-300">date du passage en BL</span>
+                </th>
+                <th className="hidden px-3 py-3 text-sm font-bold sm:table-cell">
                   {LIBELLE_DATE}
                   <span className="block text-[11px] font-medium text-slate-300">production terminée, prêt</span>
                 </th>
@@ -115,6 +119,12 @@ export function ListeClients({
                         {style.libelle}
                         {ligne.dateAffichee ? ` · ${ligne.dateAffichee}` : " · pas de date"}
                       </span>
+                      {ligne.numeroBl || ligne.dateBl ? (
+                        <span className="block text-xs font-semibold text-slate-700 sm:hidden">
+                          BL {ligne.numeroBl || "sans numéro"}
+                          {ligne.dateBl ? ` · ${ligne.dateBl}` : ""}
+                        </span>
+                      ) : null}
                     </td>
                     <td className="px-3 py-2.5 text-base font-bold tabular-nums text-slate-900 sm:table-cell">
                       <div className="flex items-center gap-2.5">
@@ -133,6 +143,10 @@ export function ListeClients({
                     </td>
                     <td className="hidden px-3 py-2.5 sm:table-cell">
                       <span className={`inline-block rounded-full px-3 py-1 text-xs font-black uppercase tracking-wide ${style.pastille}`}>{style.libelle}</span>
+                    </td>
+                    <td className="hidden px-3 py-2.5 tabular-nums sm:table-cell">
+                      <span className="block text-base font-bold text-slate-950">{ligne.numeroBl || "-"}</span>
+                      {ligne.dateBl ? <span className="block text-xs font-semibold text-slate-700">{ligne.dateBl}</span> : null}
                     </td>
                     <td className="hidden px-3 py-2.5 text-base tabular-nums sm:table-cell" title={ligne.note || undefined}>
                       {ligne.dateIso ? (

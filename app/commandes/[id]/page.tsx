@@ -6,7 +6,7 @@ import { DeleteIconButton } from "@/app/_components/delete-icon-button";
 import { SubmitButton } from "@/app/_components/submit-button";
 import { canDeleteCommandesUser, canVoirPrixUser, canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
 import { formatDate } from "@/lib/format-date";
-import { formatStatus, getBaseProforma, sortLignesByFamily } from "@/lib/commandes";
+import { extractNumeroBl, formatStatus, getBaseProforma, sortLignesByFamily } from "@/lib/commandes";
 import { fetchCoutsParCartonProduitsFinis } from "@/lib/prix-revient";
 import { fetchDimensionsProduitsFinis, volumeCartonM3 } from "@/lib/dimensions-produit";
 import { updateManualCommandeAction } from "../actions";
@@ -274,6 +274,8 @@ export default async function CommandeDetailPage({
                     <input
                       type="text"
                       name="numero_bl"
+                      key={`bl-${selectedCommande.id}`}
+                      defaultValue={extractNumeroBl(selectedCommande.commentaire)}
                       placeholder="Numero BL (optionnel)"
                       className="w-40 rounded-full border border-slate-200 px-4 py-2 text-sm outline-none"
                     />

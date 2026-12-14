@@ -13,7 +13,7 @@ import {
   getCurrentStockUser,
 } from "@/lib/stock-auth";
 import { formatDate } from "@/lib/format-date";
-import { extractTransitionDate, formatStatus } from "@/lib/commandes";
+import { extractNumeroBl, extractTransitionDate, formatStatus } from "@/lib/commandes";
 import { lireValeursDistinctes } from "@/lib/lire-valeurs-distinctes";
 import { fetchDimensionsProduitsFinis } from "@/lib/dimensions-produit";
 import { cancelFifoBatchAction } from "./actions-dispatch";
@@ -23,6 +23,7 @@ import { guerirEcrituresVente } from "./guerir-ecritures-vente";
 import { fetchAllCommandeLignes, fetchDispatchedCommandeIds, lireCommandes, lirePrixVente } from "./lectures";
 import { PretStockToggle } from "./pret-stock-toggle";
 import { MoisPlanifieCell } from "./mois-planifie-cell";
+import { NumeroBlCell } from "./numero-bl-cell";
 import { moisPlanifieDisponible } from "@/lib/mois-planifie-commande";
 import { listeDesMois, moisDeLaDate } from "@/lib/pdp-calcul";
 
@@ -205,6 +206,7 @@ export default async function CommandesPage({
                   <col style={{ width: "90px" }} />
                   <col style={{ width: "200px" }} />
                   <col style={{ width: "360px" }} />
+                  <col style={{ width: "160px" }} />
                   {montrerMois ? <col style={{ width: "190px" }} /> : null}
                   <col style={{ width: "340px" }} />
                   <col style={{ width: "90px" }} />
@@ -222,6 +224,7 @@ export default async function CommandesPage({
                     <th className="px-4 py-3 font-semibold">Proforma</th>
                     <th className="px-4 py-3 font-semibold">Client</th>
                     <th className="px-4 py-3 font-semibold">Statut</th>
+                    <th className="px-4 py-3 font-semibold">N° BL</th>
                     {montrerMois ? <th className="px-4 py-3 font-semibold">Mois planifie</th> : null}
                     <th className="px-4 py-3 font-semibold">Dates</th>
                     <th className="px-4 py-3 font-semibold">Nb camion</th>
@@ -324,6 +327,18 @@ export default async function CommandesPage({
                                 </form>
                               ) : null}
                             </div>
+                          ))}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-col gap-2">
+                          {group.rows.map((row) => (
+                            <NumeroBlCell
+                              key={row.id}
+                              commandeId={row.id}
+                              valeur={extractNumeroBl(row.commentaire)}
+                              modifiable={canChangeStatusCommandes && (row.statut || "").toUpperCase() !== "LIVREE"}
+                            />
                           ))}
                         </div>
                       </td>

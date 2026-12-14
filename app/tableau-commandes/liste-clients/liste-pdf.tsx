@@ -258,17 +258,19 @@ export function ListePdf({ titre, editeLe, lignes }: { titre: string; editeLe: s
             <colgroup>
               <col style={{ width: "10mm" }} />
               <col />
-              <col style={{ width: "36mm" }} />
+              <col style={{ width: "32mm" }} />
               <col style={{ width: "30mm" }} />
-              <col style={{ width: "42mm" }} />
+              <col style={{ width: "25mm" }} />
+              <col style={{ width: "33mm" }} />
             </colgroup>
             <thead>
               <tr>
                 <th className="lp-centre">N°</th>
                 <th>Client</th>
                 <th>N° proforma</th>
-                <th>État</th>
-                <th>Date de mise à disposition</th>
+                <th>N° BL</th>
+                <th>Date BL</th>
+                <th>Mise à disposition</th>
               </tr>
             </thead>
             <tbody>
@@ -277,7 +279,7 @@ export function ListePdf({ titre, editeLe, lignes }: { titre: string; editeLe: s
                   const couleur = STATUTS[rangee.titre];
                   return (
                     <tr key={`titre-${rangee.titre}`} className="lp-titre-couleur">
-                      <td colSpan={5} style={{ background: couleur.fort }}>
+                      <td colSpan={6} style={{ background: couleur.fort }}>
                         {couleur.libelle} · {totaux[rangee.titre]} {camions(totaux[rangee.titre])}
                         {rangee.suite ? " (suite)" : ""}
                       </td>
@@ -303,7 +305,10 @@ export function ListePdf({ titre, editeLe, lignes }: { titre: string; editeLe: s
                         </span>
                       ) : null}
                     </td>
-                    <td style={fond}>{STATUTS[ligne.statut].libelle}</td>
+                    <td className="lp-nom" style={fond}>
+                      {ligne.numeroBl || "-"}
+                    </td>
+                    <td style={fond}>{ligne.dateBl || "-"}</td>
                     <td style={fond}>
                       {ligne.dateIso ? <span className="lp-nom">{ligne.dateAffichee}</span> : <span className="lp-note">{ligne.dateAffichee || "Pas de date"}</span>}
                     </td>

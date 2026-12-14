@@ -9,6 +9,7 @@ import { logAudit } from "@/lib/audit-log";
 import { getCurrentStockUser } from "@/lib/stock-auth";
 import { redirect } from "next/navigation";
 import { upsertPretStockComment, applyTransitionDateComment, applyStatusDateComment } from "./marqueurs-statut";
+import { ecrireNumeroBl } from "./ecrire-numero-bl";
 import { statutBucket } from "@/lib/commandes";
 import { verifierSortiesSansStockNegatif } from "@/lib/controle-stock-negatif";
 import { creerEcritureVente } from "@/lib/ecriture-vente";
@@ -199,6 +200,9 @@ export async function deliverCommandeAction(formData: FormData) {
   if (error) {
     throw new Error(error.message);
   }
+
+  // La livraison est faite : un echec ici (simple affichage du numero dans la liste) ne doit pas la faire paraitre ratee
+  if (numeroBl) await ecrireNumeroBl(commandeId, numeroBl).catch((cause) => console.error("Numero BL non note :", cause));
 
   // Reessaie 3 fois (echec constate transitoire : la 1ere tentative echoue
   // parfois seule, sans raison deterministe, alors qu'une commande quasi

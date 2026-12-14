@@ -47,6 +47,15 @@ export function extractStatusDateValue(commentaire: string | null | undefined, s
   return token ? token.replace(`STATUT_DATE_${statusKey}:`, "").trim() : "";
 }
 
+// NUMERO_BL : le numero du bon de livraison d'un camion, saisi dans la liste des commandes.
+export function extractNumeroBl(commentaire: string | null | undefined) {
+  const token = (commentaire || "")
+    .split("|")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith("NUMERO_BL:"));
+  return token ? token.replace("NUMERO_BL:", "").trim() : "";
+}
+
 // PRET_STOCK_DATE : la case "Pret en stock" de la liste des commandes.
 export function extractPretStockDate(commentaire: string | null | undefined) {
   if (!commentaire) return "";

@@ -116,6 +116,19 @@ function statusDateKeyFor(statutValue: string | null | undefined): "EN_COURS" | 
   return "EN_COURS";
 }
 
+// Numero de BL : remplace l'ancien ; vide = retire. "|" et les retours a la ligne separeraient les marqueurs, ils sont enleves.
+export function upsertNumeroBlComment(commentaire: string | null | undefined, numeroBl: string) {
+  const parts = (commentaire || "")
+    .split("|")
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .filter((part) => !part.startsWith("NUMERO_BL:"));
+
+  const valeur = numeroBl.replace(/[|\r\n]+/g, " ").trim().slice(0, 40);
+  if (valeur) parts.push(`NUMERO_BL:${valeur}`);
+  return parts.join(" | ");
+}
+
 // "Pret dans le stock" (case a cocher a cote de chaque proforma dans la
 // liste des commandes) - encode dans commentaire comme les autres marqueurs
 // de cette fonction (STATUT_DATE_/DATE_TRANSITION_) plutot que d'ajouter une

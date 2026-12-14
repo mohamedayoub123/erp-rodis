@@ -35,6 +35,7 @@ type LigneBrute = {
   type_tc: string | null;
   numero_proforma: string | null;
   note_tableau_commande: string | null;
+  commentaire: string | null;
 };
 
 // Lecture paginee et ordonnee comme le Tableau (les plus anciennes d'abord : la 1ere commande d'un proforma donne client, etat et Note)
@@ -43,7 +44,7 @@ async function lireCommandes(): Promise<{ commandes: CommandeLue[]; erreur: stri
   for (let debut = 0; ; debut += PAGE) {
     const { data, error } = await supabaseServer
       .from("commandes")
-      .select("id, client, statut, mode_chargement, type_tc, numero_proforma, note_tableau_commande")
+      .select("id, client, statut, mode_chargement, type_tc, numero_proforma, note_tableau_commande, commentaire")
       .neq("statut", "LIVREE")
       .order("created_at", { ascending: true })
       .order("id", { ascending: true })
@@ -60,6 +61,7 @@ async function lireCommandes(): Promise<{ commandes: CommandeLue[]; erreur: stri
         numero_proforma: ligne.numero_proforma,
         type_tc: ligne.type_tc,
         note_tableau_commande: ligne.note_tableau_commande,
+        commentaire: ligne.commentaire,
       });
     }
     if (lot.length < PAGE) break;
