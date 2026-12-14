@@ -403,13 +403,13 @@ export const PAGE_REGISTRY: PageDefinition[] = [
     pathPrefixes: ["/tableau-commandes/stock-restant"],
     hasWrite: false,
   },
-  // Nouvelle page : fermee par defaut (voir lib/pages-existantes.ts), a accorder depuis Admin
+  // Nouvelle page : fermee par defaut (voir lib/pages-existantes.ts), a accorder depuis Admin.
+  // "Modifier" donne seulement le droit d'ecrire la date "Disponibilite camion" (rien d'autre sur la page).
   {
     key: "tableauCommandesListeClients",
     module: "TableauCommandes",
-    label: "Liste des clients (etat et date de mise a disposition)",
+    label: "Liste des clients (Modifier = ecrire la disponibilite camion)",
     pathPrefixes: ["/tableau-commandes/liste-clients"],
-    hasWrite: false,
   },
 
   // Dormant

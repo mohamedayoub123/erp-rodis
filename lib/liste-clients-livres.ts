@@ -1,5 +1,5 @@
 import { supabaseServer } from "@/lib/supabase-server";
-import { isAdminUser } from "@/lib/stock-auth";
+import { canWritePageUser, isAdminUser } from "@/lib/stock-auth";
 
 // Boutons de la page Liste des clients (/tableau-commandes/liste-clients) : "Livrer" et la case "Chargement aujourd'hui". Une ligne (un camion) livree, ou
 // dont le chargement date d'un jour passe, part de la liste, mais sa commande reste dans le Tableau de commande (on ne touche jamais a la table commandes).
@@ -14,6 +14,11 @@ const COMPTES_QUI_LIVRENT = new Set(["david"]);
 export function peutLivrerDansLaListe(username: string | null | undefined) {
   const nom = String(username ?? "").trim().toLowerCase();
   return !!nom && (isAdminUser(nom) || COMPTES_QUI_LIVRENT.has(nom));
+}
+
+// La date "Disponibilite camion" : les memes, plus les comptes qui ont "Modifier" sur la page Liste des clients (a cocher dans Admin)
+export async function peutEcrireDispoCamion(username: string | null | undefined) {
+  return peutLivrerDansLaListe(username) || (await canWritePageUser(username, "tableauCommandesListeClients"));
 }
 
 // Une cle valide = celle d'une ligne de la liste (un camion = une commande) : "commande::" + numero de la commande

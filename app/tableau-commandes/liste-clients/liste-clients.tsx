@@ -1,3 +1,4 @@
+import type { ChampDateListe } from "@/lib/commandes";
 import { compterParStatut, type LigneAffichee, type StatutListe } from "@/lib/liste-clients-commandes";
 import { BoutonLivrer } from "./bouton-livrer";
 import { CaseChargement } from "./case-chargement";
@@ -43,20 +44,20 @@ function jourAffiche(iso: string | null) {
 }
 
 // peutLivrer : David et les admins voient une colonne "Livraison" avec le bouton Livrer. peutCocher : ils voient aussi la case "Chargement aujourd'hui" a
-// cote du proforma. modeLivres : on affiche les lignes deja livrees (gris), avec "Remettre dans la liste". peutModifierDates : ils ecrivent aussi les
-// dates "Planification chargement" et "Disponibilite camion" (les autres les lisent seulement).
+// cote du proforma. modeLivres : on affiche les lignes deja livrees (gris), avec "Remettre dans la liste". datesModifiables : quelles dates ce compte
+// peut ecrire, "Planification chargement" et "Disponibilite camion" (sinon il les lit seulement).
 export function ListeClients({
   lignes,
   peutLivrer = false,
   peutCocher = false,
   modeLivres = false,
-  peutModifierDates = false,
+  datesModifiables = { planification: false, camion: false },
 }: {
   lignes: LigneAffichee[];
   peutLivrer?: boolean;
   peutCocher?: boolean;
   modeLivres?: boolean;
-  peutModifierDates?: boolean;
+  datesModifiables?: Record<ChampDateListe, boolean>;
 }) {
   const totaux = compterParStatut(lignes);
   const chargementsAujourdhui = lignes.filter((ligne) => ligne.chargeAujourdhui).length;
@@ -175,7 +176,7 @@ export function ListeClients({
                         <td key={champ} className="flex w-full flex-col items-start gap-1 px-3 pb-2 sm:table-cell sm:w-auto sm:px-2 sm:py-2.5">
                           {/* Sur telephone : pas d'en-tete de colonne, le nom est au-dessus de la date */}
                           <span className="text-xs font-bold text-slate-700 sm:hidden">{titre}</span>
-                          {peutModifierDates && !modeLivres ? (
+                          {datesModifiables[champ] && !modeLivres ? (
                             <DateListe cle={ligne.cle} champ={champ} valeur={valeur} libelle={`${titre} : ${ligne.client} ${ligne.numeroProforma}`.trim()} />
                           ) : (
                             <span className="text-base font-black tabular-nums text-slate-950">{jourAffiche(valeur) || "-"}</span>

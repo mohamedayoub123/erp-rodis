@@ -11,6 +11,7 @@ import {
   cleValide,
   marquerChargement,
   marquerLivre,
+  peutEcrireDispoCamion,
   peutLivrerDansLaListe,
   remettreDansLaListe,
   retirerChargement,
@@ -19,13 +20,17 @@ import {
 } from "@/lib/liste-clients-livres";
 
 // Boutons de la page Liste des clients : "Livrer" / "Remettre dans la liste" et la case "Chargement aujourd'hui". Reserves a David et aux admins (ayoub,
-// mayoub), verifies ici cote serveur (le bouton cache ne suffit pas). Renvoient {ok, message} : Next.js efface le message d'une Error en production.
+// mayoub), verifies ici cote serveur (le bouton cache ne suffit pas). Seule la date "Disponibilite camion" peut etre donnee a d'autres comptes (Admin). Renvoient {ok, message} : Next.js efface le message d'une Error en production.
 type Resultat = { ok: boolean; message: string };
 
-async function verifier(cle: string): Promise<{ erreur: Resultat } | { utilisateur: string }> {
+async function verifier(
+  cle: string,
+  autorise: (utilisateur: string) => boolean | Promise<boolean> = peutLivrerDansLaListe,
+  refus = "Seuls David et les admins peuvent modifier cette liste.",
+): Promise<{ erreur: Resultat } | { utilisateur: string }> {
   const utilisateur = await getCurrentStockUser();
   if (!utilisateur) return { erreur: { ok: false, message: "Session fermee : recharge la page." } };
-  if (!peutLivrerDansLaListe(utilisateur)) return { erreur: { ok: false, message: "Seuls David et les admins peuvent modifier cette liste." } };
+  if (!(await autorise(utilisateur))) return { erreur: { ok: false, message: refus } };
   if (!cleValide(cle)) return { erreur: { ok: false, message: "Ligne invalide : recharge la page." } };
   return { utilisateur };
 }
@@ -52,9 +57,10 @@ export async function livrerClientListeAction(cle: string, livre: boolean): Prom
 // Colonnes "Planification chargement" et "Disponibilite camion" : la date est rangee dans le commentaire de la commande (un camion), comme le numero de
 // BL, donc sans script SQL. Date vide = effacee.
 export async function dateListeAction(cle: string, champ: ChampDateListe, jour: string): Promise<Resultat> {
-  const controle = await verifier(cle);
-  if ("erreur" in controle) return controle.erreur;
   if (champ !== "planification" && champ !== "camion") return { ok: false, message: "Ligne invalide : recharge la page." };
+  const controle =
+    champ === "camion" ? await verifier(cle, peutEcrireDispoCamion, "Tu n'as pas le droit d'ecrire cette date.") : await verifier(cle);
+  if ("erreur" in controle) return controle.erreur;
   const date = String(jour ?? "");
   if (date && !estJourValide(date)) return { ok: false, message: "Date invalide : verifie l'annee." };
 

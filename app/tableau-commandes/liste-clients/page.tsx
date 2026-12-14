@@ -8,6 +8,7 @@ import {
   aujourdhuiTogo,
   lireChargements,
   lireClesLivrees,
+  peutEcrireDispoCamion,
   peutLivrerDansLaListe,
   SQL_LISTE_CLIENTS_CHARGEMENTS,
   SQL_LISTE_CLIENTS_LIVRES,
@@ -74,6 +75,7 @@ export default async function ListeClientsPage({ searchParams }: { searchParams:
   const params = await searchParams;
   const utilisateur = await getCurrentStockUser();
   const peutLivrer = peutLivrerDansLaListe(utilisateur);
+  const peutEcrireDispo = await peutEcrireDispoCamion(utilisateur);
   const [{ commandes, erreur }, livrees, chargements] = await Promise.all([lireCommandes(), lireClesLivrees(), lireChargements()]);
   // Livrees a la main ou chargees un jour passe : elles partent de la liste (la commande reste dans le Tableau). Chargees aujourd'hui : message sur la ligne.
   // Les lignes parties ne se voient que sur la vue "livrees" (David et admins) ; pour tous les autres elles sont simplement absentes de la liste
@@ -133,7 +135,7 @@ export default async function ListeClientsPage({ searchParams }: { searchParams:
               Le bouton « Livrer » sera disponible quand le script {SQL_LISTE_CLIENTS_LIVRES} aura été lancé dans Supabase.
             </p>
           ) : null}
-          <ListeClients lignes={lignesAffichees} peutLivrer={boutonActif} peutCocher={caseActive} modeLivres={modeLivres} peutModifierDates={peutLivrer} />
+          <ListeClients lignes={lignesAffichees} peutLivrer={boutonActif} peutCocher={caseActive} modeLivres={modeLivres} datesModifiables={{ planification: peutLivrer, camion: peutEcrireDispo }} />
           {boutonActif && !modeLivres ? (
             <p className="text-sm text-slate-600">
               <Link href="/tableau-commandes/liste-clients?livres=1" className="font-bold text-slate-900 underline">
