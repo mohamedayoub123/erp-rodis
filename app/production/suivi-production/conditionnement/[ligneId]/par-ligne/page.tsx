@@ -16,6 +16,7 @@ import { fetchInfosArticleLigne, fetchModesSaisieConditionnement, ligneADesRelev
 import { LigneZoneChaineEditor } from "../zone-chaine-editor";
 import { ModeSaisieSwitch } from "../../mode-switch";
 import { DatesFabricationPeremption } from "../../dates-fabrication-peremption";
+import { TitreLot } from "../../titre-lot";
 import { ParLigneProduction } from "./par-ligne-production";
 import { ArretsParCause } from "./arrets-par-cause";
 import { SubmitButton } from "@/app/_components/submit-button";
@@ -203,10 +204,7 @@ export default async function ConditionnementParLignePage({
                     {ligne.zone} / {ligne.chaine}
                   </span>
                 )}
-                <span>
-                  - {ligne.produit || "-"}
-                  {code ? ` - Lot ${code}` : ligne.numero_lot ? ` - Lot ${ligne.numero_lot}` : ""}
-                </span>
+                <TitreLot ligneId={ligne.id} code={code} numeroLot={ligne.numero_lot} produit={ligne.produit} />
               </div>
               {canWrite ? (
                 <div className="mt-3">

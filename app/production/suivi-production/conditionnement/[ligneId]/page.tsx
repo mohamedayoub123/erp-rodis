@@ -17,6 +17,7 @@ import { fetchInfosArticleLigne, fetchModesSaisieConditionnement } from "@/lib/c
 import { AlerteSurplusVrac } from "../alerte-surplus-vrac";
 import { ModeSaisieSwitch } from "../mode-switch";
 import { DatesFabricationPeremption } from "../dates-fabrication-peremption";
+import { TitreLot } from "../titre-lot";
 import { LigneZoneChaineEditor } from "./zone-chaine-editor";
 import { formatDateTime } from "@/lib/format-date";
 import { SubmitButton } from "@/app/_components/submit-button";
@@ -251,10 +252,7 @@ export default async function RapportConditionnementPage({
                     {ligne.zone} / {ligne.chaine}
                   </span>
                 )}
-                <span>
-                  - {ligne.produit || "-"}
-                  {code ? ` - Lot ${code}` : ligne.numero_lot ? ` - Lot ${ligne.numero_lot}` : ""}
-                </span>
+                <TitreLot ligneId={ligne.id} code={code} numeroLot={ligne.numero_lot} produit={ligne.produit} />
               </div>
               {derniereFournee?.utilisateur_conditionnement ? (
                 <p className="mt-1 text-xs text-slate-500">
