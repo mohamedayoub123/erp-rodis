@@ -3,7 +3,7 @@
 // (vert), puis En cours (jaune), puis Stand (orange), avec la date ecrite dans la ligne "Note" en haut de la colonne du client dans le Tableau.
 // Fichier sans acces a la base (la page lit les commandes et passe les lignes ici).
 
-import { extractNumeroBl, extractStatusDateValue, extractTransitionDate } from "@/lib/commandes";
+import { extractDateListe, extractNumeroBl, extractStatusDateValue, extractTransitionDate } from "@/lib/commandes";
 
 export type StatutListe = "BL_TRANSFORME" | "EN_COURS" | "STAND";
 
@@ -38,6 +38,9 @@ export type LigneListeClients = {
   numeroBl: string;
   // Jour du passage en BL transforme (jj/mm/aaaa) : vide tant que le camion n'est pas dans cet etat
   dateBl: string;
+  // Dates saisies sur la page, "AAAA-MM-JJ" (vide tant que rien n'est ecrit)
+  planifChargement: string;
+  dispoCamion: string;
 };
 
 // Meme regle que le Tableau de commande : tout ce qui n'est ni STAND ni BL_TRANSFORME est "En cours"
@@ -121,6 +124,8 @@ export function preparerListeClients(commandes: CommandeLue[]): LigneListeClient
       note,
       numeroBl: extractNumeroBl(commande.commentaire),
       dateBl: statutDeListe(commande.statut) === "BL_TRANSFORME" ? dateDePassageEnBl(commande.commentaire) : "",
+      planifChargement: extractDateListe(commande.commentaire, "planification"),
+      dispoCamion: extractDateListe(commande.commentaire, "camion"),
     });
   }
 

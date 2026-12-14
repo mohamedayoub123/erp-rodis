@@ -56,6 +56,27 @@ export function extractNumeroBl(commentaire: string | null | undefined) {
   return token ? token.replace("NUMERO_BL:", "").trim() : "";
 }
 
+// Dates saisies dans la Liste des clients, une par camion : planification du chargement et disponibilite du camion.
+export const MARQUEURS_DATE_LISTE = { planification: "PLANIF_CHARGEMENT", camion: "DISPO_CAMION" } as const;
+export type ChampDateListe = keyof typeof MARQUEURS_DATE_LISTE;
+
+// "AAAA-MM-JJ" d'un jour qui existe (annee 2020 a 2099) : en tapant l'annee chiffre par chiffre, le champ date passe par 0002, 0020...
+export function estJourValide(jour: string) {
+  if (!/^20[2-9]\d-\d{2}-\d{2}$/.test(jour)) return false;
+  const date = new Date(`${jour}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === jour;
+}
+
+export function extractDateListe(commentaire: string | null | undefined, champ: ChampDateListe) {
+  const prefixe = `${MARQUEURS_DATE_LISTE[champ]}:`;
+  const token = (commentaire || "")
+    .split("|")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(prefixe));
+  const jour = token ? token.slice(prefixe.length).trim() : "";
+  return estJourValide(jour) ? jour : "";
+}
+
 // PRET_STOCK_DATE : la case "Pret en stock" de la liste des commandes.
 export function extractPretStockDate(commentaire: string | null | undefined) {
   if (!commentaire) return "";

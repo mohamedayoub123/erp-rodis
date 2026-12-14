@@ -91,7 +91,7 @@ export default async function ListeClientsPage({ searchParams }: { searchParams:
     <>
     {/* A l'impression, l'ecran est cache : seule la liste mise en page sort (ListePdf, plus bas) */}
     <main className="no-print min-h-screen bg-[#f4f6f8] px-4 py-6 text-slate-900 lg:px-6">
-      <div className="mx-auto w-full max-w-5xl space-y-5">
+      <div className="mx-auto w-full max-w-[90rem] space-y-5">
         <section className="rounded-[1.75rem] border border-slate-200 bg-white px-6 py-5 shadow-[0_12px_30px_rgba(15,23,42,0.06)]">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div>
@@ -100,7 +100,7 @@ export default async function ListeClientsPage({ searchParams }: { searchParams:
               <p className="mt-2 text-sm text-slate-600">
                 {modeLivres
                   ? "Les lignes que tu as marquées « livrées » : elles ne sont plus dans la liste, mais leur commande reste dans le Tableau de commande."
-                  : "Une ligne par camion : un proforma de 5 camions s'écrit 5 fois. BL transformé (vert), puis en cours (jaune), puis stand (orange). Une ligne cochée « chargement aujourd'hui » part de la liste le lendemain. La date est celle écrite dans la ligne « Note » en haut de chaque client du Tableau de commande."}
+                  : "Une ligne par camion : un proforma de 5 camions s'écrit 5 fois. BL transformé (vert), puis en cours (jaune), puis stand (orange). Une ligne cochée « chargement aujourd'hui » part de la liste le lendemain. La date de mise à disposition est celle écrite dans la ligne « Note » en haut de chaque client du Tableau de commande. Les dates « Planification chargement » et « Disponibilité camion » s’écrivent ici et s’enregistrent toutes seules."}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -133,7 +133,7 @@ export default async function ListeClientsPage({ searchParams }: { searchParams:
               Le bouton « Livrer » sera disponible quand le script {SQL_LISTE_CLIENTS_LIVRES} aura été lancé dans Supabase.
             </p>
           ) : null}
-          <ListeClients lignes={lignesAffichees} peutLivrer={boutonActif} peutCocher={caseActive} modeLivres={modeLivres} />
+          <ListeClients lignes={lignesAffichees} peutLivrer={boutonActif} peutCocher={caseActive} modeLivres={modeLivres} peutModifierDates={peutLivrer} />
           {boutonActif && !modeLivres ? (
             <p className="text-sm text-slate-600">
               <Link href="/tableau-commandes/liste-clients?livres=1" className="font-bold text-slate-900 underline">

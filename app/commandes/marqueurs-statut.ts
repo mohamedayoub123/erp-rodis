@@ -3,6 +3,7 @@
 
 import { statutBucket } from "@/lib/commandes";
 import { extractStatusDateValue } from "@/lib/commandes";
+import { estJourValide, MARQUEURS_DATE_LISTE, type ChampDateListe } from "@/lib/commandes";
 
 function upsertStatusDateComment(
   commentaire: string | null | undefined,
@@ -126,6 +127,19 @@ export function upsertNumeroBlComment(commentaire: string | null | undefined, nu
 
   const valeur = numeroBl.replace(/[|\r\n]+/g, " ").trim().slice(0, 40);
   if (valeur) parts.push(`NUMERO_BL:${valeur}`);
+  return parts.join(" | ");
+}
+
+// Date de la Liste des clients (planification du chargement, disponibilite du camion) : remplace l'ancienne ; vide = retire.
+export function upsertDateListeComment(commentaire: string | null | undefined, champ: ChampDateListe, jour: string) {
+  const prefixe = `${MARQUEURS_DATE_LISTE[champ]}:`;
+  const parts = (commentaire || "")
+    .split("|")
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .filter((part) => !part.startsWith(prefixe));
+
+  if (estJourValide(jour)) parts.push(`${prefixe}${jour}`);
   return parts.join(" | ");
 }
 

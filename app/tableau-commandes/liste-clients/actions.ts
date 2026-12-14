@@ -1,7 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { upsertDateListeComment } from "@/app/commandes/marqueurs-statut";
+import { logAudit } from "@/lib/audit-log";
+import { estJourValide, extractDateListe, type ChampDateListe } from "@/lib/commandes";
 import { getCurrentStockUser } from "@/lib/stock-auth";
+import { supabaseServer } from "@/lib/supabase-server";
 import {
   aujourdhuiTogo,
   cleValide,
@@ -43,6 +47,42 @@ export async function livrerClientListeAction(cle: string, livre: boolean): Prom
 
   revalidatePath("/tableau-commandes/liste-clients");
   return { ok: true, message: livre === true ? "Livre : cette ligne part de la liste." : "Ligne remise dans la liste." };
+}
+
+// Colonnes "Planification chargement" et "Disponibilite camion" : la date est rangee dans le commentaire de la commande (un camion), comme le numero de
+// BL, donc sans script SQL. Date vide = effacee.
+export async function dateListeAction(cle: string, champ: ChampDateListe, jour: string): Promise<Resultat> {
+  const controle = await verifier(cle);
+  if ("erreur" in controle) return controle.erreur;
+  if (champ !== "planification" && champ !== "camion") return { ok: false, message: "Ligne invalide : recharge la page." };
+  const date = String(jour ?? "");
+  if (date && !estJourValide(date)) return { ok: false, message: "Date invalide : verifie l'annee." };
+
+  const commandeId = Number(cle.slice("commande::".length));
+  const { data, error } = await supabaseServer.from("commandes").select("commentaire, numero_proforma").eq("id", commandeId).single();
+  if (error || !data) return { ok: false, message: "Commande introuvable : recharge la page." };
+
+  const avant = (data.commentaire as string | null) ?? "";
+  const { error: erreurEcriture } = await supabaseServer
+    .from("commandes")
+    .update({ commentaire: upsertDateListeComment(avant, champ, date) })
+    .eq("id", commandeId);
+  if (erreurEcriture) return { ok: false, message: "Impossible d'enregistrer, recommence." };
+
+  const numeroProforma = String(data.numero_proforma ?? `#${commandeId}`);
+  const libelle = champ === "planification" ? "planification chargement" : "disponibilite camion";
+  await logAudit({
+    utilisateur: controle.utilisateur,
+    module: "Commandes",
+    action: "modification",
+    cible: numeroProforma,
+    resume: `Commande ${numeroProforma} : ${libelle} ${date || "effacee"}`,
+    avant: { [libelle]: extractDateListe(avant, champ) || null },
+    apres: { [libelle]: date || null },
+  });
+
+  revalidatePath("/tableau-commandes/liste-clients");
+  return { ok: true, message: "" };
 }
 
 // Case "Chargement aujourd'hui" : cochee = le chargement est aujourd'hui (la ligne l'affiche, et part de la liste le lendemain) ; decochee = annule
