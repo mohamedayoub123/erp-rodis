@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { unstable_noStore as noStore } from "next/cache";
 import { BackButton } from "@/app/_components/back-button";
+import { BoutonExportPdf } from "@/app/_components/bouton-export-pdf";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { preparerListeClients, repartirLignes, type CommandeLue } from "@/lib/liste-clients-commandes";
 import {
@@ -15,6 +16,7 @@ import { getCurrentStockUser } from "@/lib/stock-auth";
 import { supabaseServer } from "@/lib/supabase-server";
 import { buildCommandeKey } from "../family-data";
 import { ListeClients } from "./liste-clients";
+import { ListePdf } from "./liste-pdf";
 
 // Liste de tous les clients du Tableau de commande (commandes non livrees) avec leur numero de proforma, colorees selon l'etat (BL transforme = vert,
 // En cours = jaune, Stand = orange, dans cet ordre) et la date ecrite dans la ligne "Note" en haut de chaque client. UNE LIGNE PAR CAMION : un proforma
@@ -77,15 +79,20 @@ export default async function ListeClientsPage({ searchParams }: { searchParams:
   const boutonActif = peutLivrer && livrees.disponible;
   const caseActive = peutLivrer && chargements.disponible;
   const modeLivres = boutonActif && String(params.livres ?? "") === "1";
+  const lignesAffichees = modeLivres ? livres : visibles;
+  const titre = modeLivres ? "Lignes livrées" : "Liste des clients";
+  const jour = aujourdhuiTogo().split("-").reverse();
 
   return (
-    <main className="min-h-screen bg-[#f4f6f8] px-4 py-6 text-slate-900 lg:px-6">
+    <>
+    {/* A l'impression, l'ecran est cache : seule la liste mise en page sort (ListePdf, plus bas) */}
+    <main className="no-print min-h-screen bg-[#f4f6f8] px-4 py-6 text-slate-900 lg:px-6">
       <div className="mx-auto w-full max-w-5xl space-y-5">
         <section className="rounded-[1.75rem] border border-slate-200 bg-white px-6 py-5 shadow-[0_12px_30px_rgba(15,23,42,0.06)]">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div>
               <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#b95b16]">ERP Rodis</p>
-              <h1 className="mt-1 text-3xl font-medium tracking-tight">{modeLivres ? "Lignes livrées" : "Liste des clients"}</h1>
+              <h1 className="mt-1 text-3xl font-medium tracking-tight">{titre}</h1>
               <p className="mt-2 text-sm text-slate-600">
                 {modeLivres
                   ? "Les lignes que tu as marquées « livrées » : elles ne sont plus dans la liste, mais leur commande reste dans le Tableau de commande."
@@ -101,6 +108,9 @@ export default async function ListeClientsPage({ searchParams }: { searchParams:
                 <BackButton href="/tableau-commandes" label="Retour au tableau" />
               )}
               <RefreshButton />
+              {erreur ? null : (
+                <BoutonExportPdf nomFichier={`${titre} - ${jour.join("-")}`} label="Télécharger en PDF" miseEnPage={{ bloc: ".liste-pdf", page: ".lp-page" }} />
+              )}
             </div>
           </div>
         </section>
@@ -119,7 +129,7 @@ export default async function ListeClientsPage({ searchParams }: { searchParams:
               Le bouton « Livrer » sera disponible quand le script {SQL_LISTE_CLIENTS_LIVRES} aura été lancé dans Supabase.
             </p>
           ) : null}
-          <ListeClients lignes={modeLivres ? livres : visibles} peutLivrer={boutonActif} peutCocher={caseActive} modeLivres={modeLivres} />
+          <ListeClients lignes={lignesAffichees} peutLivrer={boutonActif} peutCocher={caseActive} modeLivres={modeLivres} />
           {boutonActif && !modeLivres ? (
             <p className="text-sm text-slate-600">
               <Link href="/tableau-commandes/liste-clients?livres=1" className="font-bold text-slate-900 underline">
@@ -131,5 +141,8 @@ export default async function ListeClientsPage({ searchParams }: { searchParams:
         </section>
       </div>
     </main>
+
+    <ListePdf titre={titre} editeLe={jour.join("/")} lignes={lignesAffichees} />
+    </>
   );
 }
