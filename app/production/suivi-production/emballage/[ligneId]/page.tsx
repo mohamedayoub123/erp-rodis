@@ -17,6 +17,7 @@ import { peutDemanderAutorisation } from "@/lib/autorisations-regles";
 import { TimeTextInput } from "@/app/_components/time-text-input";
 import { MachineSelectField } from "../../machine-select-field";
 import { fetchMachinesByType } from "@/lib/machines-by-type";
+import { lotDuTitre } from "@/lib/conditionnement-codes-vrac";
 import { EMBALLAGE_ARRET_CAUSES as ARRET_CAUSES } from "@/app/production/suivi-production/arrets-liste";
 
 type LigneInfo = {
@@ -150,6 +151,9 @@ export default async function RapportEmballagePage({
     notFound();
   }
 
+  // Titre : le code vrac choisi au Conditionnement (celui de la colonne N Lot du Dashboard) remplace le code programme
+  const lotTitre = await lotDuTitre(ligne.id, code, ligne.numero_lot);
+
   // Fiche en direct : plusieurs personnes sur la MEME fiche (meme ligne, meme code, meme fournee a corriger - ou toutes sur le formulaire vide
   // "nouvelle fournee") se voient remplir. null tant que la cle publique Supabase n'est pas renseignee : la fiche marche alors comme avant.
   const direct = configFicheDirect(
@@ -178,7 +182,7 @@ export default async function RapportEmballagePage({
               </h1>
               <p className="mt-2 text-sm text-slate-600">
                 {formatDate(ligne.date_jour)} - {ligne.produit || "-"}
-                {code ? ` - Lot ${code}` : ligne.numero_lot ? ` - Lot ${ligne.numero_lot}` : ""}
+                {lotTitre ? ` - Lot ${lotTitre}` : ""}
               </p>
               {derniereFournee?.utilisateur_emballage ? (
                 <p className="mt-1 text-xs text-slate-500">

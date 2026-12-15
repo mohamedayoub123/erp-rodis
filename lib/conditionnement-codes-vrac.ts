@@ -126,6 +126,16 @@ export async function lireChoixLigneCode(ligneId: number, code: string): Promise
   return { ok: true, parLigneCode: regrouper(((data ?? []) as ChoixBrut[]).map(versChoix)) };
 }
 
+// Lot affiche dans le titre des fiches Conditionnement et Emballage : le ou les codes vrac choisis (colonne N Lot du Dashboard), sinon le code
+// programme (ou, pour un lien sans code, les codes de la ligne). Un code choisi REMPLACE le code programme.
+export async function lotDuTitre(ligneId: number, code: string, numeroLot: string | null): Promise<string> {
+  const resultat = await lireChoixLigneCode(ligneId, code);
+  const choisis = resultat.ok
+    ? [...new Set([...resultat.parLigneCode.values()].flat().map((choix) => choix.codeVrac))].join(", ")
+    : "";
+  return choisis || code || numeroLot || "";
+}
+
 // Lecture groupee : les paquets de valeurs sont lus EN PARALLELE (pages de 1000 lignes comprises)
 async function lireParPaquetsEnParallele<T>(table: string, colonnes: string, colonneFiltre: string, valeurs: (number | string)[], taille = 100): Promise<T[]> {
   const parPaquet = await Promise.all(
