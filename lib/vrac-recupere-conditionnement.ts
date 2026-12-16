@@ -113,8 +113,8 @@ export type RepartitionRecupere = {
 export type CartonsRecents = { ligneId: number; code: string; kg: number; jour: string };
 
 // Code vrac -> jour a partir duquel son reste FABRIQUE est perdu (Conditionnement termine, lib/vrac-perte.ts)
-export function joursDePerte(lignes: LigneNumeroLot[], termines: MarqueTermine[]): Map<string, string> {
-  return new Map([...calculerClotures(lignes, termines)].map(([code, jour]) => [code, datePerteDe(jour)]));
+export function joursDePerte(lignes: LigneNumeroLot[], termines: MarqueTermine[], choix: ChoixPourConsommation[]): Map<string, string> {
+  return new Map([...calculerClotures(lignes, termines, choix)].map(([code, jour]) => [code, datePerteDe(jour)]));
 }
 
 type Consommation = {

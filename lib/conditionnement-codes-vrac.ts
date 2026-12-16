@@ -422,7 +422,7 @@ export async function lireCodesVracPretsPourArticle(articleId: number): Promise<
     demandes: [...demandes.values()],
     recents: cartonsRecents,
     fabriqueParCodeVrac,
-    pertes: joursDePerte(lignesDuVrac, termines),
+    pertes: joursDePerte(lignesDuVrac, termines, choixMoteur),
     stock: stockRecupere,
     articleVracDeLigne: () => vracArticleId,
   });
@@ -435,24 +435,12 @@ export async function lireCodesVracPretsPourArticle(articleId: number): Promise<
     s.bloque = rapports.some((r) => (r.code ?? "").trim() === recupere.code && BLOCAGES_QUALITE.has(r.disposition_qualite ?? ""));
   }
 
-  // Code dont le Conditionnement est TERMINE ("Fin programme") sur toutes les lignes ou il est le code du programme
-  const lignesParCode = new Map<string, number[]>();
-  for (const l of lignesDuVrac) {
-    for (const code of (l.numero_lot ?? "").split(",").map((c) => c.trim()).filter(Boolean)) {
-      lignesParCode.set(code, [...(lignesParCode.get(code) ?? []), l.id]);
-    }
-  }
-  const cartonTermine = new Set(termines.filter((t) => t.stage === "carton").map((t) => cleChoix(t.programme_ligne_id, (t.code ?? "").trim())));
-  const codeClos = (code: string) => {
-    const lignesDuCode = lignesParCode.get(code) ?? [];
-    return lignesDuCode.length > 0 && lignesDuCode.every((id) => cartonTermine.has(cleChoix(id, code)));
-  };
-
   // Un code est propose tant qu'il reste de quoi faire au moins un carton de cette ligne ET au moins 5 % de ce qui a ete fabrique : en dessous,
   // ce sont les pertes habituelles d'un lot deja conditionne (sinon des centaines de vieux codes avec quelques kg seraient proposes). Un code
   // termine (Fin programme) reste propose tant qu'il a du vrac : voir plus haut. Le vrac "a recuperer" n'a pas cette regle des 5 %.
   // Un code termine depuis 5 jours ou plus n'a plus de vrac FABRIQUE a conditionner : son reste est PERDU (lib/vrac-perte.ts)
-  const clotures = calculerClotures(lignesDuVrac, termines);
+  // Code termine = Conditionnement fini ("Fin programme") sur les lignes qui ont pris son vrac
+  const clotures = calculerClotures(lignesDuVrac, termines, choixMoteur);
   const aujourdhui = aujourdhuiIso();
   const seuilCarton = Math.max(kgParCarton(article), 1);
   // Le vrac fabrique d'un code SANS Test labo ne passe que s'il est au Depot B (lu seulement s'il y en a ; lecture en erreur = pas propose)
@@ -481,7 +469,7 @@ export async function lireCodesVracPretsPourArticle(articleId: number): Promise<
       recupereKg,
       fabrique: arrondi3(s.fabrique),
       derniereDate: s.derniereDate,
-      clos: codeClos(code),
+      clos: clotures.has(code),
       perteLe: dateCloture && !perdu ? datePerteDe(dateCloture) : null,
       testLaboFait: s.testLabo || s.fabrique <= 0,
     });
@@ -537,7 +525,6 @@ export async function lireSituationVrac(ligneId: number, code: string): Promise<
       }
       if (choixConnus.size === avant) break;
     }
-    const tousLesChoix = [...choixConnus.values()];
 
     // Lignes de l'ancien fonctionnement (sans choix) qui consomment leur propre code : celles dont le numero de lot contient un de ces codes
     const lignesAncien = new Map<number, { id: number; article_id: number | null; numero_lot: string | null }>();
@@ -548,6 +535,16 @@ export async function lireSituationVrac(ligneId: number, code: string): Promise<
       })
     );
     for (const l of lignesParCodeVrac.flat()) lignesAncien.set(l.id, l);
+    // Ces lignes ont peut-etre choisi un AUTRE code vrac : sans leurs choix, leurs cartons seraient retires du vrac de leur code de programme,
+    // qu'elles n'ont pas pris
+    const choixDesAutresLignes = await lireParPaquetsEnParallele<ChoixBrut>(
+      "conditionnement_codes_vrac",
+      "id, programme_ligne_id, code, code_vrac, quantite_vrac",
+      "programme_ligne_id",
+      [...lignesAncien.keys()]
+    );
+    for (const brut of choixDesAutresLignes) choixConnus.set(brut.id, versChoix(brut));
+    const tousLesChoix = [...choixConnus.values()];
     const ligneIds = [...new Set([ligneId, ...tousLesChoix.map((c) => c.ligneId), ...lignesAncien.keys()])];
 
     const [lignes, entreesCarton, entreesVrac, termines] = await Promise.all([
@@ -601,7 +598,7 @@ export async function lireSituationVrac(ligneId: number, code: string): Promise<
     const articleVracDeLigne = (id: number) => articleParId.get(ligneParId.get(id)?.article_id ?? -1)?.vrac_article_id ?? null;
     const articleVrac = articleVracDeLigne(ligneId);
     const stock = articleVrac ? await lireStockRecupere([articleVrac]) : new Map<string, StockRecupere>();
-    const pertes = joursDePerte(lignes, termines);
+    const pertes = joursDePerte(lignes, termines, choixMoteur);
     const repartition = repartirVracRecupere({ choix: choixMoteur, demandes: [...demandes.values()], recents: cartonsRecents, fabriqueParCodeVrac, pertes, stock, articleVracDeLigne });
     const calculer = (liste: DemandeLigneCode[]) => calculerConsommationVrac({ choix: choixMoteur, demandes: demandesSansRecupere(liste, repartition), fabriqueParCodeVrac });
 

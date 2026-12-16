@@ -139,7 +139,7 @@ function lireConsommationCartons(donnees: DonneesVrac, fabriqueParCode: Map<stri
     demandes: [...demandes.values()],
     recents,
     fabriqueParCodeVrac: fabriqueParCode,
-    pertes: joursDePerte(donnees.lignes, donnees.termines),
+    pertes: joursDePerte(donnees.lignes, donnees.termines, choix),
     stock: donnees.stockRecupere,
     articleVracDeLigne: (ligneId) => articleParId.get(ligneParId.get(ligneId)?.article_id ?? -1)?.vrac_article_id ?? null,
   });
@@ -191,7 +191,7 @@ export function calculerCiblesVrac(donnees: DonneesVrac): { cibles: CibleVrac[];
     noterDate(cle.slice(cle.indexOf("::") + 2), cle);
   }
 
-  const clotures = calculerClotures(donnees.lignes, donnees.termines);
+  const clotures = calculerClotures(donnees.lignes, donnees.termines, choix);
 
   const cibles: CibleVrac[] = [];
   const sansArticle: string[] = [];
