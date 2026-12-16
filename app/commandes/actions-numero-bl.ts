@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { logAudit } from "@/lib/audit-log";
 import { extractNumeroBl } from "@/lib/commandes";
 import { getCurrentStockUser } from "@/lib/stock-auth";
-import { requireCommandesChangeStatusAccess, revalidateCommandeDependentPages } from "./commun";
+import { requireNumeroBlAccess, revalidateCommandeDependentPages } from "./commun";
 import { ecrireNumeroBl } from "./ecrire-numero-bl";
 
 export async function enregistrerNumeroBlAction(
@@ -14,7 +14,7 @@ export async function enregistrerNumeroBlAction(
   numeroBl: string
 ): Promise<{ ok: true; numeroBl: string } | { ok: false; message: string }> {
   try {
-    await requireCommandesChangeStatusAccess();
+    await requireNumeroBlAccess();
     if (!Number.isInteger(commandeId) || commandeId <= 0) throw new Error("Commande invalide.");
 
     const { avant, apres, numeroProforma } = await ecrireNumeroBl(commandeId, String(numeroBl ?? ""));

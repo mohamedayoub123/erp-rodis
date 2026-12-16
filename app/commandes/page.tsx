@@ -19,6 +19,7 @@ import { fetchDimensionsProduitsFinis } from "@/lib/dimensions-produit";
 import { cancelFifoBatchAction } from "./actions-dispatch";
 import { changeCommandeStatusAction, deleteProformaGroupAction, togglePretStockAction } from "./actions-statut";
 import { calculerLignesListe, regrouperParProforma } from "./calcul";
+import { peutEcrireNumeroBl } from "./commun";
 import { guerirEcrituresVente } from "./guerir-ecritures-vente";
 import { fetchAllCommandeLignes, fetchDispatchedCommandeIds, lireCommandes, lirePrixVente } from "./lectures";
 import { PretStockToggle } from "./pret-stock-toggle";
@@ -65,6 +66,7 @@ export default async function CommandesPage({
   const canDeleteCommandes = await canDeleteCommandesUser(currentStockUser);
   const canChangeStatusCommandes = await canChangeStatusCommandesUser(currentStockUser);
   const canVoirPrix = await canVoirPrixUser(currentStockUser);
+  const peutEcrireBl = await peutEcrireNumeroBl(currentStockUser);
   // Colonne "Mois planifie" du PDP : seulement pour ceux qui ont le PDP, et une fois le SQL execute
   const montrerMois = (await canViewPageUser(currentStockUser, "productionPdp")) && (await moisPlanifieDisponible());
   const peutChoisirMois = montrerMois && (await canWritePageUser(currentStockUser, "productionPdp"));
@@ -337,7 +339,7 @@ export default async function CommandesPage({
                               key={row.id}
                               commandeId={row.id}
                               valeur={extractNumeroBl(row.commentaire)}
-                              modifiable={canChangeStatusCommandes && (row.statut || "").toUpperCase() !== "LIVREE"}
+                              modifiable={peutEcrireBl && (row.statut || "").toUpperCase() !== "LIVREE"}
                             />
                           ))}
                         </div>

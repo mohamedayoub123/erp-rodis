@@ -56,6 +56,20 @@ export async function requireCommandesChangeStatusAccess() {
   }
 }
 
+// Comptes qui ecrivent le N° BL de la liste des commandes SANS avoir le droit de changer le statut
+const COMPTES_QUI_ECRIVENT_LE_BL = new Set(["david"]);
+
+export async function peutEcrireNumeroBl(username: string | null | undefined) {
+  const nom = String(username ?? "").trim().toLowerCase();
+  return !!nom && (COMPTES_QUI_ECRIVENT_LE_BL.has(nom) || (await canChangeStatusCommandesUser(nom)));
+}
+
+export async function requireNumeroBlAccess() {
+  if (!(await peutEcrireNumeroBl(await getCurrentStockUser()))) {
+    throw new Error("Cet utilisateur ne peut pas ecrire le numero de BL.");
+  }
+}
+
 // Pour les actions encore appelees via <form action={...}> classique (pas
 // de JS client autour pour attraper l'erreur) : au lieu de laisser
 // l'exception remonter jusqu'a app/error.tsx (page de crash complete,
