@@ -4,6 +4,8 @@ import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { peutDemanderAutorisation } from "@/lib/autorisations-regles";
 import { lireTousLesChoix, type ChoixCodeVrac } from "@/lib/conditionnement-codes-vrac";
+import type { RepartitionEmballage } from "@/lib/emballage-par-code-vrac";
+import { lireRepartitionsEmballage } from "@/lib/emballage-par-code-vrac-lecture";
 import { canDeletePageUser, canWritePageUser, getCurrentStockUser, getDashboardProductionUser, isAdminUser } from "@/lib/stock-auth";
 import { planifierSynchroVrac } from "@/lib/vrac-stock-depot-b";
 import {
@@ -111,7 +113,16 @@ export default async function PlanningDashboardPage({
     peutChangerContenance: isAdminUser(currentUser) && dash.entrer && peutEcrireConditionnement,
   });
 
-  const colonnes = construireColonnes(dashboardData, filtres, etats.choixDeLaLigne, articleById);
+  // Emballage : les lignes qui ont plusieurs codes vrac choisis sont montrees code par code. Lecture en erreur : une seule ligne, comme avant.
+  const plusieursCodesVrac = [...choixParLigneCode.values()].filter((liste) => liste.length > 1).map(([choix]) => ({ ligneId: choix.ligneId, code: choix.code }));
+  const repartitionsEmballage = dash.emballage
+    ? await lireRepartitionsEmballage(plusieursCodesVrac).catch((erreur) => {
+        console.error("Emballage par code vrac illisible :", erreur);
+        return new Map<string, RepartitionEmballage>();
+      })
+    : new Map<string, RepartitionEmballage>();
+
+  const colonnes = construireColonnes(dashboardData, filtres, etats.choixDeLaLigne, articleById, repartitionsEmballage);
   const {
     hrefVoirTout,
     vracRowsAffichees,

@@ -14,6 +14,7 @@ import {
 } from "@/lib/comptabilite";
 import { cascadeRenameProductionCode } from "@/app/production/suivi/renommer-code-partout";
 import { cleChoix, lireChoixLigneCode } from "@/lib/conditionnement-codes-vrac";
+import { lireRepartitionsEmballage } from "@/lib/emballage-par-code-vrac-lecture";
 
 // Note d'un lot d'Entree Production dont le numero de lot est un code vrac choisi au Conditionnement : garde le code du programme et la ligne,
 // pour retrouver le Besoin (cout reel) de la ligne.
@@ -325,7 +326,15 @@ export async function createEntreeProductionBatchAction(formData: FormData) {
     const ligneEntree = entree ? ligneById.get(entree.programme_ligne_id) : undefined;
     const codeEntree = entree?.code || ((ligneEntree?.numero_lot || "").split(",").filter((c) => c.trim()).length <= 1 ? ligneEntree?.numero_lot || "" : "");
     const choixEntree = entree && codeEntree ? await lireChoixLigneCode(entree.programme_ligne_id, codeEntree) : null;
-    const attendu = choixEntree?.ok ? choixEntree.parLigneCode.get(cleChoix(entree!.programme_ligne_id, codeEntree))?.length ?? 0 : 0;
+    const nbChoix = choixEntree?.ok ? choixEntree.parLigneCode.get(cleChoix(entree!.programme_ligne_id, codeEntree))?.length ?? 0 : 0;
+    // Le nombre de lignes affichees pour cette saisie : les codes vrac qu'elle couvre (sinon tous les codes choisis, voir page.tsx)
+    const morceaux =
+      nbChoix >= 2
+        ? (await lireRepartitionsEmballage([{ ligneId: entree!.programme_ligne_id, code: codeEntree }]))
+            .get(cleChoix(entree!.programme_ligne_id, codeEntree))
+            ?.parSaisie.get(entryId)
+        : undefined;
+    const attendu = morceaux?.length ?? nbChoix;
     if (attendu < 2 || nbLignes !== attendu) {
       throw new Error("La repartition de cette entree sur les codes vrac a change : recharge la page.");
     }

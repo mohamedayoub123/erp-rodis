@@ -41,16 +41,19 @@ export function FinProgrammeButton({
   ligneId,
   code,
   action,
+  confirmation,
 }: {
   ligneId: number;
   code: string;
   action: (formData: FormData) => void | Promise<void>;
+  confirmation?: string;
 }) {
   return (
     <form action={action}>
       <input type="hidden" name="ligne_id" value={ligneId} />
       <input type="hidden" name="code" value={code} />
       <SubmitButton
+        confirmation={confirmation}
         pendingLabel="Finalisation..."
         className="rounded-full border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
       >

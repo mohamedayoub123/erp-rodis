@@ -6,6 +6,7 @@ import { fetchWebMouvementSourceRows } from "../../shared";
 import { EntreeProductionBoard, type EntreeDateGroup, type EntreeDateGroupLigne } from "./entree-production-board";
 import { cleChoix, lireTousLesChoix } from "@/lib/conditionnement-codes-vrac";
 import { repartirQuantite } from "@/lib/repartition-codes-vrac";
+import { lireRepartitionsEmballage } from "@/lib/emballage-par-code-vrac-lecture";
 import {
   cleCodePays,
   codesPaysDistincts,
@@ -167,6 +168,13 @@ export default async function EntreeProductionPage() {
 
   const groupsByDate = new Map<string, DateGroup>();
 
+  // Lignes a plusieurs codes vrac : chaque saisie d'emballage va au code vrac que montre le Dashboard (lib/emballage-par-code-vrac.ts)
+  const repartitionsEmballage = await lireRepartitionsEmballage(
+    [...choixParLigneCode.values()]
+      .filter((liste) => liste.length > 1 && ligneById.has(liste[0].ligneId))
+      .map(([choix]) => ({ ligneId: choix.ligneId, code: choix.code })),
+  );
+
   for (const entry of pendingEntries) {
     const ligne = ligneById.get(entry.programme_ligne_id);
     const rapport = rapportById.get(entry.programme_ligne_id);
@@ -215,10 +223,16 @@ export default async function EntreeProductionPage() {
         : []),
     ];
 
-    // Plusieurs codes vrac choisis : UNE ligne de stock par code, les cartons repartis selon les kg choisis (jamais fusionnee avec d'autres
-    // entrees : toutes les lignes soeurs se valident ensemble, voir partageDe)
-    if (choixLigne.length >= 2) {
-      repartirQuantite(Number(entry.quantite), choixLigne).forEach((part, rang) => {
+    // Plusieurs codes vrac choisis : les codes vrac de CETTE saisie (sans la colonne en base : les cartons repartis selon les kg choisis).
+    // Plusieurs codes = UNE ligne de stock par code, jamais fusionnee avec d'autres entrees (toutes les lignes soeurs se valident ensemble,
+    // voir partageDe) ; un seul code = comme une ligne a un seul code vrac, plus bas.
+    const morceaux =
+      choixLigne.length >= 2
+        ? repartitionsEmballage.get(cleChoix(entry.programme_ligne_id, codeProgramme))?.parSaisie.get(entry.id) ??
+          repartirQuantite(Number(entry.quantite), choixLigne)
+        : [];
+    if (morceaux.length >= 2) {
+      morceaux.forEach((part, rang) => {
         const ligneRepartie: DateGroupLigne = {
           cle: `${entry.id}~${rang}`,
           partageDe: entry.id,
@@ -237,7 +251,7 @@ export default async function EntreeProductionPage() {
       continue;
     }
     // Un seul code vrac choisi : c'est le lot du produit fini
-    const resolvedCode = choixLigne.length === 1 ? choixLigne[0].codeVrac : codeProgramme;
+    const resolvedCode = morceaux[0]?.codeVrac ?? (choixLigne.length === 1 ? choixLigne[0].codeVrac : codeProgramme);
 
     // Plusieurs entrees emballage (des saisies "Entrer" separees) peuvent
     // porter le meme article + code dans la meme date de saisie - fusionne

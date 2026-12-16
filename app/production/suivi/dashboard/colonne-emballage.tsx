@@ -5,9 +5,28 @@ import type { DashboardProductionPermissions } from "@/lib/stock-auth";
 import { deleteCodeProgressAction } from "../../suivi-production/actions-suppression";
 import { markEmballageTermineAction } from "../actions-fin-programme";
 import { formatDate } from "../calcul";
-import type { Colonnes } from "./calcul-dashboard";
+import type { Colonnes, LigneEmballage } from "./calcul-dashboard";
 import type { Cellules } from "./cellules-dashboard";
 import { FinProgrammeButton, RestantBadge, TronquePar } from "./composants";
+
+// Ligne separee par code vrac : la Fin programme et la poubelle portent sur le code programme, donc sur TOUS ses codes vrac
+const codesVracDe = (vrac: NonNullable<LigneEmballage["vrac"]>) => [vrac.codeVrac, ...vrac.autres.map((autre) => autre.codeVrac)].join(" et ");
+
+function avertissementFin(row: LigneEmballage) {
+  const autres = row.vrac?.autres.filter((autre) => autre.restant >= 1) ?? [];
+  if (!row.vrac || autres.length === 0) return undefined;
+  const liste = autres.map((autre) => `${autre.codeVrac} (reste ${Math.round(autre.restant)} cartons)`).join(", ");
+  return `Attention : Fin programme ferme TOUT le code ${row.code}, donc aussi ${liste}. Continuer ?`;
+}
+
+function messageRetour(row: LigneEmballage) {
+  const restant = Math.round(row.vrac ? row.vrac.totalRestant : row.emballageRestant);
+  const emballe = Math.round(row.vrac ? row.vrac.totalEmballe : row.emballageProduit);
+  const nom = row.vrac ? `${row.code} (codes vrac ${codesVracDe(row.vrac)} ensemble)` : row.code;
+  return emballe > 0
+    ? `Renvoyer au Conditionnement les ${restant} cartons de ${nom} pas encore emballes ? Les ${emballe} cartons deja emballes restent. La Fabrication et le Test labo ne sont pas touches.`
+    : `Renvoyer au Conditionnement les ${restant} cartons de ${nom} ? Leur saisie de Conditionnement est effacee. La Fabrication et le Test labo ne sont pas touches.`;
+}
 
 export function ColonneEmballage({
   colonnes: { emballageRows, totalEmballagePrevu, totalEmballageProduit, totalEmballageRestant },
@@ -80,11 +99,15 @@ export function ColonneEmballage({
               </tr>
             ) : (
               emballageRowsAffichees.map((row) => (
-                <tr key={`${row.ligne.id}-${row.code}`} className="border-t border-slate-100">
+                <tr key={`${row.ligne.id}-${row.code}-${row.vrac?.choixId ?? ""}`} className="border-t border-slate-100">
                   <td className="px-4 py-3 text-slate-600">{formatDate(row.ligne.date_jour)}</td>
                   <td className="px-4 py-3 text-slate-600">{row.ligne.produit || "-"}</td>
                   <td className="px-4 py-3 text-slate-700">
-                    {renderCodeEmballage(row.ligne, row.code)}
+                    {row.vrac ? (
+                      <span className="w-fit rounded-full bg-sky-50 px-2 py-0.5 text-xs font-semibold text-sky-800">{row.vrac.codeVrac}</span>
+                    ) : (
+                      renderCodeEmballage(row.ligne, row.code)
+                    )}
                   </td>
                   <td className="px-4 py-3">
                     <RestantBadge restant={row.emballageRestant} />
@@ -92,7 +115,7 @@ export function ColonneEmballage({
                   <td className="px-4 py-3">
                     {dash.entrer ? (
                     <Link
-                      href={`/production/suivi-production/emballage/${row.ligne.id}?code=${encodeURIComponent(row.code)}`}
+                      href={`/production/suivi-production/emballage/${row.ligne.id}?code=${encodeURIComponent(row.code)}${row.vrac ? `&choix=${row.vrac.choixId}` : ""}`}
                       className="rounded-full bg-sky-700 px-3 py-1.5 text-xs font-semibold text-white"
                     >
                       Entrer
@@ -101,7 +124,7 @@ export function ColonneEmballage({
                   </td>
                   <td className="px-4 py-3">
                     {dash.finProgramme ? (
-                    <FinProgrammeButton ligneId={row.ligne.id} code={row.code} action={markEmballageTermineAction} />
+                    <FinProgrammeButton ligneId={row.ligne.id} code={row.code} action={markEmballageTermineAction} confirmation={avertissementFin(row)} />
                     ) : null}
                   </td>
                   {/* La SEULE poubelle de la colonne Emballage : le code revient au Conditionnement (les cartons deja emballes, la Fabrication
@@ -113,11 +136,7 @@ export function ColonneEmballage({
                         <input type="hidden" name="code" value={row.code} />
                         <DeleteIconButton
                           label={`Renvoyer ${row.code} au Conditionnement`}
-                          confirmMessage={
-                            Math.round(row.emballageProduit) > 0
-                              ? `Renvoyer au Conditionnement les ${Math.round(row.emballageRestant)} cartons de ${row.code} pas encore emballes ? Les ${Math.round(row.emballageProduit)} cartons deja emballes restent. La Fabrication et le Test labo ne sont pas touches.`
-                              : `Renvoyer au Conditionnement les ${Math.round(row.emballageRestant)} cartons de ${row.code} ? Leur saisie de Conditionnement est effacee. La Fabrication et le Test labo ne sont pas touches.`
-                          }
+                          confirmMessage={messageRetour(row)}
                         />
                       </form>
                     </td>

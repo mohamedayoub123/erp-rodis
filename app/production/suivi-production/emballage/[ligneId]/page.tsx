@@ -17,7 +17,8 @@ import { peutDemanderAutorisation } from "@/lib/autorisations-regles";
 import { TimeTextInput } from "@/app/_components/time-text-input";
 import { MachineSelectField } from "../../machine-select-field";
 import { fetchMachinesByType } from "@/lib/machines-by-type";
-import { lotDuTitre } from "@/lib/conditionnement-codes-vrac";
+import { cleChoix, lotDuTitre } from "@/lib/conditionnement-codes-vrac";
+import { emballageParCodeVracDisponible, lireRepartitionsEmballage } from "@/lib/emballage-par-code-vrac-lecture";
 import { EMBALLAGE_ARRET_CAUSES as ARRET_CAUSES } from "@/app/production/suivi-production/arrets-liste";
 
 type LigneInfo = {
@@ -70,7 +71,8 @@ type DerniereFourneeInfo = {
   date_saisie_emballage: string | null;
 };
 
-type SearchParams = Promise<{ code?: string; erreur?: string; nouvelle?: string }>;
+// choix : le code vrac de la ligne du Dashboard sur laquelle on a clique (id du choix), quand le code programme en a plusieurs
+type SearchParams = Promise<{ code?: string; erreur?: string; nouvelle?: string; choix?: string }>;
 
 export default async function RapportEmballagePage({
   params,
@@ -82,8 +84,15 @@ export default async function RapportEmballagePage({
   noStore();
   const { ligneId } = await params;
   const ligneIdNumber = Number(ligneId);
-  const { code: codeParam, erreur, nouvelle } = await searchParams;
+  const { code: codeParam, erreur, nouvelle, choix: choixParam } = await searchParams;
   const code = (codeParam || "").trim();
+  const part =
+    ligneIdNumber && Number(choixParam) > 0 && (await emballageParCodeVracDisponible())
+      ? (await lireRepartitionsEmballage([{ ligneId: ligneIdNumber, code }]))
+          .get(cleChoix(ligneIdNumber, code))
+          ?.parts.find((p) => p.choixId === Number(choixParam))
+      : undefined;
+  const suffixeChoix = part ? `&choix=${part.choixId}` : "";
   // Meme convention que Conditionnement : formulaire vide, aucun fournee_id
   // envoye au Save - une vraie nouvelle ligne est creee, meme si la
   // quantite tapee est identique a la derniere fournee (2e lot reel de la
@@ -114,9 +123,11 @@ export default async function RapportEmballagePage({
         .eq("programme_ligne_id", ligneIdNumber)
         .eq("code", code)
         .maybeSingle(),
-      supabaseServer
-        .from("production_emballage_entries")
-        .select(FOURNEE_FIELDS)
+      // Fiche d'un code vrac : on ne reprend que sa derniere fournee a lui
+      (part
+        ? supabaseServer.from("production_emballage_entries").select(FOURNEE_FIELDS).eq("choix_vrac_id", part.choixId)
+        : supabaseServer.from("production_emballage_entries").select(FOURNEE_FIELDS)
+      )
         .eq("programme_ligne_id", ligneIdNumber)
         .eq("code", code)
         .order("id", { ascending: false })
@@ -132,7 +143,7 @@ export default async function RapportEmballagePage({
   // Meme repli que Conditionnement : seulement pour une ligne jamais
   // decoupee en plusieurs lots, l'ancienne fournee partagee (code "") reste
   // sans ambiguite le bon prefill.
-  if (!derniereFournee && code && !modeNouvelle) {
+  if (!derniereFournee && code && !modeNouvelle && !part) {
     const numeroLotCodes = (ligne?.numero_lot || "").split(",").map((c) => c.trim()).filter(Boolean);
     if (numeroLotCodes.length <= 1) {
       const { data: legacyFournee } = await supabaseServer
@@ -152,20 +163,20 @@ export default async function RapportEmballagePage({
   }
 
   // Titre : le code vrac choisi au Conditionnement (celui de la colonne N Lot du Dashboard) remplace le code programme
-  const lotTitre = await lotDuTitre(ligne.id, code, ligne.numero_lot);
+  const lotTitre = part ? part.codeVrac : await lotDuTitre(ligne.id, code, ligne.numero_lot);
 
   // Fiche en direct : plusieurs personnes sur la MEME fiche (meme ligne, meme code, meme fournee a corriger - ou toutes sur le formulaire vide
   // "nouvelle fournee") se voient remplir. null tant que la cle publique Supabase n'est pas renseignee : la fiche marche alors comme avant.
   const direct = configFicheDirect(
     "emballage",
     ligne.id,
-    `${code}|${modeNouvelle || !derniereFournee ? "nouvelle" : `fournee:${derniereFournee.id}`}`,
+    `${code}${part ? `|choix:${part.choixId}` : ""}|${modeNouvelle || !derniereFournee ? "nouvelle" : `fournee:${derniereFournee.id}`}`,
     currentStockUser
   );
 
   // Brouillon seulement pour qui peut demander une autorisation
   const cleBrouillon = peutDemanderAutorisation(currentStockUser)
-    ? `emballage:${ligne.id}:${code}:${derniereFournee?.id ?? "nouvelle"}`
+    ? `emballage:${ligne.id}:${code}${part ? `:${part.choixId}` : ""}:${derniereFournee?.id ?? "nouvelle"}`
     : undefined;
 
   return (
@@ -184,6 +195,12 @@ export default async function RapportEmballagePage({
                 {formatDate(ligne.date_jour)} - {ligne.produit || "-"}
                 {lotTitre ? ` - Lot ${lotTitre}` : ""}
               </p>
+              {part ? (
+                <p className="mt-1 text-sm font-semibold text-slate-700">
+                  Code vrac {part.codeVrac} : {Math.round(part.cartons)} cartons conditionnes, {Math.round(part.emballe)} deja emballes, reste{" "}
+                  {Math.max(0, Math.round(part.cartons - part.emballe))}.
+                </p>
+              ) : null}
               {derniereFournee?.utilisateur_emballage ? (
                 <p className="mt-1 text-xs text-slate-500">
                   Derniere saisie par {derniereFournee.utilisateur_emballage}
@@ -197,7 +214,7 @@ export default async function RapportEmballagePage({
                   Modifie cette fournee (Save corrige la ligne ci-dessous) - pour ajouter une VRAIE nouvelle
                   fournee plutot que corriger celle-ci,{" "}
                   <a
-                    href={`/production/suivi-production/emballage/${ligneId}?code=${encodeURIComponent(code)}&nouvelle=1`}
+                    href={`/production/suivi-production/emballage/${ligneId}?code=${encodeURIComponent(code)}&nouvelle=1${suffixeChoix}`}
                     className="font-semibold text-sky-700 underline"
                   >
                     clique ici pour un formulaire vide
@@ -234,6 +251,7 @@ export default async function RapportEmballagePage({
               <input type="hidden" name="ligne_id" value={ligne.id} />
               <input type="hidden" name="code" value={code} />
               <input type="hidden" name="fournee_id" value={derniereFournee?.id ?? ""} />
+              <input type="hidden" name="choix_vrac_id" value={part?.choixId ?? ""} />
 
               <div>
                 <h2 className="mb-1 text-lg font-bold text-slate-900">Date</h2>

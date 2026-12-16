@@ -6,7 +6,9 @@ import { getCurrentStockUser, canWritePageUser } from "@/lib/stock-auth";
 import { parseOptionalNumber, parseOptionalText } from "@/lib/lire-formulaire";
 import { supabaseServer } from "@/lib/supabase-server";
 import { controleSaisie } from "@/lib/autorisations";
-import { messageSiEmballageDepasseConditionnement } from "@/lib/emballage-vs-conditionnement";
+import { messageSiEmballageDepasse, messageSiEmballageDepasseConditionnement } from "@/lib/emballage-vs-conditionnement";
+import { cleChoix } from "@/lib/conditionnement-codes-vrac";
+import { lireRepartitionsEmballage } from "@/lib/emballage-par-code-vrac-lecture";
 import { upsertRapport, revalidateRapportPages } from "./commun";
 import { redirect } from "next/navigation";
 
@@ -17,6 +19,9 @@ import { redirect } from "next/navigation";
 export async function saveEmballageRapportAction(formData: FormData) {
   const ligneId = Number(String(formData.get("ligne_id") || "0"));
   const code = String(formData.get("code") || "").trim();
+  // Fiche ouverte depuis la ligne d'UN code vrac (le code programme en a plusieurs) : la saisie garde ce code
+  const choixVracId = Number(String(formData.get("choix_vrac_id") || "0")) || null;
+  const lienFiche = `/production/suivi-production/emballage/${ligneId}?code=${encodeURIComponent(code)}${choixVracId ? `&choix=${choixVracId}` : ""}`;
 
   try {
     const currentUser = await getCurrentStockUser();
@@ -62,7 +67,7 @@ export async function saveEmballageRapportAction(formData: FormData) {
         ligneId,
         titre: "Emballage",
         unite: "cartons",
-        url: `/production/suivi-production/emballage/${ligneId}?code=${encodeURIComponent(code)}`,
+        url: lienFiche,
       },
       (message) => {
         throw new Error(message);
@@ -71,6 +76,22 @@ export async function saveEmballageRapportAction(formData: FormData) {
     if (!modeCorrection && quantite && quantite > 0) {
       const refusEmballage = await messageSiEmballageDepasseConditionnement({ ligneId, code, articleId: null, cartonsAjoutes: quantite });
       if (refusEmballage) controle.bloquer("emballage", refusEmballage);
+    }
+
+    // Meme regle pour le code vrac de la fiche : pas plus d'emballes que ses cartons a lui (a quelques cartons pres)
+    let choixAEnregistrer: number | null = null;
+    if (choixVracId) {
+      const part = (await lireRepartitionsEmballage([{ ligneId, code }]))
+        .get(cleChoix(ligneId, code))
+        ?.parts.find((p) => p.choixId === choixVracId);
+      if (!part) {
+        throw new Error("Le code vrac de cette fiche n'existe plus : reviens au Dashboard et reclique sur Entrer.");
+      }
+      choixAEnregistrer = part.choixId;
+      if (!modeCorrection && quantite && quantite > 0) {
+        const refusCodeVrac = messageSiEmballageDepasse(part.codeVrac, { conditionne: part.cartons, emballe: part.emballe }, quantite);
+        if (refusCodeVrac) controle.bloquer("emballage", refusCodeVrac);
+      }
     }
     await controle.verifier(quantite);
 
@@ -161,6 +182,7 @@ export async function saveEmballageRapportAction(formData: FormData) {
           programme_ligne_id: ligneId,
           code,
           quantite,
+          ...(choixAEnregistrer ? { choix_vrac_id: choixAEnregistrer } : {}),
           ...(dateEmballage ? { date_jour: dateEmballage } : {}),
           emballage_chef_zone: parseOptionalText(formData, "emballage_chef_zone"),
           emballage_machine: parseOptionalText(formData, "emballage_machine"),
@@ -192,8 +214,6 @@ export async function saveEmballageRapportAction(formData: FormData) {
       throw error;
     }
     const message = error instanceof Error ? error.message : "Erreur inconnue pendant l'enregistrement.";
-    redirect(
-      `/production/suivi-production/emballage/${ligneId}?code=${encodeURIComponent(code)}&erreur=${encodeURIComponent(message)}`
-    );
+    redirect(`${lienFiche}&erreur=${encodeURIComponent(message)}`);
   }
 }

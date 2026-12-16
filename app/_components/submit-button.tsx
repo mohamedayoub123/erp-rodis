@@ -14,6 +14,7 @@ export function SubmitButton({
   disabled = false,
   name,
   value,
+  confirmation,
 }: {
   children: ReactNode;
   pendingLabel?: string;
@@ -29,11 +30,26 @@ export function SubmitButton({
   // seule ligne parmi plusieurs dans le meme <form>).
   name?: string;
   value?: string | number;
+  // question "oui / non" posee avant l'envoi (rien n'est envoye si la personne annule)
+  confirmation?: string;
 }) {
   const { pending } = useFormStatus();
 
   return (
-    <button type="submit" name={name} value={value} disabled={pending || disabled} className={className}>
+    <button
+      type="submit"
+      name={name}
+      value={value}
+      disabled={pending || disabled}
+      className={className}
+      onClick={
+        confirmation
+          ? (event) => {
+              if (!window.confirm(confirmation)) event.preventDefault();
+            }
+          : undefined
+      }
+    >
       {pending ? pendingLabel : children}
     </button>
   );

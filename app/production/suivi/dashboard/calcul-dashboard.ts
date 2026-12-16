@@ -1,7 +1,8 @@
 // Tableau de bord : les lignes de chaque colonne et leurs totaux (calculs seuls, aucune lecture).
 import { vracLabelFromName } from "@/lib/gamme-families";
 import { matchesArticleSearch } from "@/lib/article-search";
-import type { ChoixCodeVrac } from "@/lib/conditionnement-codes-vrac";
+import { cleChoix, type ChoixCodeVrac } from "@/lib/conditionnement-codes-vrac";
+import type { RepartitionEmballage } from "@/lib/emballage-par-code-vrac";
 import { computeProduitParCode, pdLabelsForNumeroLot } from "../calcul";
 import type { ProgrammeLigneRow } from "../data";
 import type { ArticleOption, CodeTermineStage, DashboardData } from "./dashboard-data";
@@ -26,6 +27,35 @@ export type CodeRow = {
   // directement en colonne Emballage et n'a rien a faire en Fabrication / Conditionnement / salles de pesage et de conditionnement.
   ficheDirecteEmballage: boolean;
 };
+
+// Colonne Emballage : une ligne avec plusieurs codes vrac choisis est montree code par code (lib/emballage-par-code-vrac.ts)
+export type VracDeLigne = {
+  choixId: number;
+  codeVrac: string;
+  // les autres codes vrac de la meme ligne, et leurs cartons pas encore emballes
+  autres: { codeVrac: string; restant: number }[];
+  // total du code programme, tous codes vrac reunis
+  totalEmballe: number;
+  totalRestant: number;
+};
+export type LigneEmballage = CodeRow & { vrac?: VracDeLigne };
+
+function separerParCodeVrac(row: CodeRow, repartition: RepartitionEmballage | undefined): LigneEmballage[] {
+  if (!repartition || repartition.parts.length < 2) return [row];
+  return repartition.parts.map((part) => ({
+    ...row,
+    emballagePrevu: part.cartons,
+    emballageProduit: part.emballe,
+    emballageRestant: part.cartons - part.emballe,
+    vrac: {
+      choixId: part.choixId,
+      codeVrac: part.codeVrac,
+      autres: repartition.parts.filter((p) => p !== part).map((p) => ({ codeVrac: p.codeVrac, restant: p.cartons - p.emballe })),
+      totalEmballe: row.emballageProduit,
+      totalRestant: row.emballageRestant,
+    },
+  }));
+}
 
 export type ParametresDashboard = {
   code?: string;
@@ -92,7 +122,8 @@ export function construireColonnes(
   data: DashboardData,
   filtres: Filtres,
   choixDeLaLigne: (ligneId: number, code: string) => ChoixCodeVrac[],
-  articleById: Map<number, ArticleOption>
+  articleById: Map<number, ArticleOption>,
+  repartitionsEmballage: Map<string, RepartitionEmballage> = new Map()
 ) {
   const {
     lignes: allLignes,
@@ -282,14 +313,17 @@ export function construireColonnes(
           lignesAvecReserveEnAttente.has(`${row.ligne.id}::${row.code}::carton`))
     )
     .filter((row) => !codeFilter || codeConditionnementCorrespond(row, codeFilter));
+  // Ligne separee par code vrac : le filtre Code vise le code vrac (le code programme seulement si aucun autre code vrac ne correspond)
+  const codeEmballageCorrespond = (row: LigneEmballage, filtre: string) =>
+    row.vrac
+      ? row.vrac.codeVrac.toLowerCase().includes(filtre) ||
+        (row.code.toLowerCase().includes(filtre) && !row.vrac.autres.some((autre) => autre.codeVrac.toLowerCase().includes(filtre)))
+      : codeConditionnementCorrespond(row, filtre);
   const emballageRows = codeRows
-    .filter(
-      (row) =>
-        !isCodeTerminated(row.ligne.id, row.code, "emballage", row.codeCount, row.ligne.emballage_termine) &&
-        row.emballagePrevu > 0 &&
-        row.emballageRestant >= 1
-    )
-    .filter((row) => !codeFilter || codeConditionnementCorrespond(row, codeFilter));
+    .filter((row) => !isCodeTerminated(row.ligne.id, row.code, "emballage", row.codeCount, row.ligne.emballage_termine))
+    .flatMap((row) => separerParCodeVrac(row, repartitionsEmballage.get(cleChoix(row.ligne.id, row.code))))
+    .filter((row) => row.emballagePrevu > 0 && row.emballageRestant >= 1)
+    .filter((row) => !codeFilter || codeEmballageCorrespond(row, codeFilter));
 
   const totalVracPrevu = vracRows.reduce((sum, row) => sum + row.vracPrevu, 0);
   const totalVracProduit = vracRows.reduce((sum, row) => sum + row.vracProduit, 0);
