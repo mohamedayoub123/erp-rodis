@@ -14,7 +14,7 @@ import {
   isAdminUser,
   wasSessionClosedElsewhere,
 } from "@/lib/stock-auth";
-import { peutRecevoirAutorisations } from "@/lib/autorisations-regles";
+import { peutRecevoirReponses } from "@/lib/autorisations";
 import { GlobalNav } from "./_components/global-nav";
 import { PanneauAutorisations } from "./_components/panneau-autorisations";
 import { NotificationsTelephone } from "./_components/notifications-telephone";
@@ -154,7 +154,7 @@ export default async function RootLayout({
   }
 
   // Panneau "Demander l'autorisation" : les admins repondent, les comptes concernes demandent (lib/autorisations-regles.ts)
-  const roleAutorisation = isAdminUser(currentUser) ? "decideur" : peutRecevoirAutorisations(currentUser) ? "demandeur" : null;
+  const roleAutorisation = isAdminUser(currentUser) ? "decideur" : (await peutRecevoirReponses(currentUser)) ? "demandeur" : null;
 
   return (
     <html

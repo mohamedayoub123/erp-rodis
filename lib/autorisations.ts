@@ -1,5 +1,6 @@
 import { supabaseServer } from "@/lib/supabase-server";
 import { logAudit } from "@/lib/audit-log";
+import { peutEcrireDispoCamion } from "@/lib/liste-clients-livres";
 import {
   AIDE_AUTORISATION,
   couvre,
@@ -7,6 +8,7 @@ import {
   perimetreDeSaisie,
   peutDemanderAutorisation,
   peutDemanderPour,
+  peutRecevoirAutorisations,
   typesEnTexte,
   type Blocage,
   type Demande,
@@ -31,6 +33,8 @@ export type ContexteSaisie = {
   unite?: string;
   // Page ou refaire la saisie
   url: string;
+  // L'appelant a deja verifie que ce compte peut demander (droit donne dans Admin, ex. date du camion)
+  demandeurAdmis?: boolean;
 };
 
 type Reponse = { autorise: true; id: number; decidePar: string | null } | { autorise: false; enregistre: boolean };
@@ -52,7 +56,8 @@ export async function chercherAutorisation(
 ): Promise<Reponse> {
   const refus: Reponse = { autorise: false, enregistre: false };
   const demandeur = String(contexte.utilisateur ?? "").trim().toLowerCase();
-  if (!peutDemanderPour(contexte.etape, demandeur) || blocages.length === 0) return refus;
+  const peutDemander = !!demandeur && (contexte.demandeurAdmis === true || peutDemanderPour(contexte.etape, demandeur));
+  if (!peutDemander || blocages.length === 0) return refus;
 
   const quantite = quantiteSaisie !== null && Number.isFinite(quantiteSaisie) && quantiteSaisie > 0 ? quantiteSaisie : null;
   const types = blocages.map((blocage) => blocage.type);
@@ -178,6 +183,11 @@ export function controleSaisie(contexte: ContexteSaisie, refuser: (message: stri
 export type ControleSaisie = ReturnType<typeof controleSaisie>;
 
 // ---- Le panneau (app/_components/panneau-autorisations.tsx) ----
+
+// Qui voit le panneau en tant que demandeur : les comptes de lib/autorisations-regles.ts, plus ceux qui ecrivent la date du camion
+export async function peutRecevoirReponses(utilisateur: string) {
+  return peutRecevoirAutorisations(utilisateur) || (await peutEcrireDispoCamion(utilisateur));
+}
 
 export async function lireDemandesAdmin(): Promise<Demande[]> {
   const { data, error } = await supabaseServer

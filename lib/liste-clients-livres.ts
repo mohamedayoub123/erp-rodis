@@ -16,9 +16,15 @@ export function peutLivrerDansLaListe(username: string | null | undefined) {
   return !!nom && (isAdminUser(nom) || COMPTES_QUI_LIVRENT.has(nom));
 }
 
-// La date "Disponibilite camion" : les memes, plus les comptes qui ont "Modifier" sur la page Liste des clients (a cocher dans Admin)
+// La date "Planification chargement" : un seul compte
+export function peutEcrirePlanification(username: string | null | undefined) {
+  return String(username ?? "").trim().toLowerCase() === "mayoub";
+}
+
+// La date "Disponibilite camion" : seulement les comptes a qui "Modifier" est coche dans Admin sur la page Liste des clients. Les admins ne
+// l'ecrivent pas : ils autorisent seulement a changer une date deja ecrite.
 export async function peutEcrireDispoCamion(username: string | null | undefined) {
-  return peutLivrerDansLaListe(username) || (await canWritePageUser(username, "tableauCommandesListeClients"));
+  return !isAdminUser(username) && (await canWritePageUser(username, "tableauCommandesListeClients"));
 }
 
 // Une cle valide = celle d'une ligne de la liste (un camion = une commande) : "commande::" + numero de la commande

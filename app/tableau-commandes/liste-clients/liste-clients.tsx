@@ -177,7 +177,13 @@ export function ListeClients({
                           {/* Sur telephone : pas d'en-tete de colonne, le nom est au-dessus de la date */}
                           <span className="text-xs font-bold text-slate-700 sm:hidden">{titre}</span>
                           {datesModifiables[champ] && !modeLivres ? (
-                            <DateListe cle={ligne.cle} champ={champ} valeur={valeur} libelle={`${titre} : ${ligne.client} ${ligne.numeroProforma}`.trim()} />
+                            <DateListe
+                              cle={ligne.cle}
+                              champ={champ}
+                              valeur={valeur}
+                              libelle={`${titre} : ${ligne.client} ${ligne.numeroProforma}`.trim()}
+                              confirmer={champ === "camion"}
+                            />
                           ) : (
                             <span className="text-base font-black tabular-nums text-slate-950">{jourAffiche(valeur) || "-"}</span>
                           )}

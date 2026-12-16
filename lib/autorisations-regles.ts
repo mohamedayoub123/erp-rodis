@@ -11,6 +11,9 @@ export function peutDemanderAutorisation(username: string | null | undefined) {
 // changer la chaine d'une ligne deja saisie en Entree par ligne (etape ETAPE_CHANGER_CHAINE), pas pour les autres blocages.
 export const ETAPE_CHANGER_CHAINE = "changer_chaine";
 
+// Liste des clients : la date "Disponibilite camion" deja ecrite ne se change qu'avec l'autorisation d'un admin
+export const ETAPE_DATE_CAMION = "date_camion";
+
 export function estChefDeLigne(username: string | null | undefined) {
   return !!username && /^chef de (ling|ligne)( |$)/.test(username.trim().toLowerCase());
 }
@@ -99,6 +102,7 @@ const ATTENTIONS: Record<string, string> = {
   emballage: "Plus de cartons emballes que conditionnes.",
   stock_vrac_recupere: "Le stock de ce lot passera en negatif.",
   stock_mp: "Le stock de cette matiere passera en negatif.",
+  date_camion: "La date du camion deja ecrite sera remplacee.",
 };
 
 export function attentionsDe(types: string) {

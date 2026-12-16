@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { upsertDateListeComment } from "@/app/commandes/marqueurs-statut";
 import { logAudit } from "@/lib/audit-log";
+import { chercherAutorisation, consommerAutorisations } from "@/lib/autorisations";
+import { ETAPE_DATE_CAMION } from "@/lib/autorisations-regles";
 import { estJourValide, extractDateListe, type ChampDateListe } from "@/lib/commandes";
 import { getCurrentStockUser } from "@/lib/stock-auth";
 import { supabaseServer } from "@/lib/supabase-server";
@@ -12,6 +14,7 @@ import {
   marquerChargement,
   marquerLivre,
   peutEcrireDispoCamion,
+  peutEcrirePlanification,
   peutLivrerDansLaListe,
   remettreDansLaListe,
   retirerChargement,
@@ -20,8 +23,10 @@ import {
 } from "@/lib/liste-clients-livres";
 
 // Boutons de la page Liste des clients : "Livrer" / "Remettre dans la liste" et la case "Chargement aujourd'hui". Reserves a David et aux admins (ayoub,
-// mayoub), verifies ici cote serveur (le bouton cache ne suffit pas). Seule la date "Disponibilite camion" peut etre donnee a d'autres comptes (Admin). Renvoient {ok, message} : Next.js efface le message d'une Error en production.
-type Resultat = { ok: boolean; message: string };
+// mayoub), verifies ici cote serveur (le bouton cache ne suffit pas). Les 2 dates ont leurs propres regles (lib/liste-clients-livres.ts).
+// Renvoient {ok, message} : Next.js efface le message d'une Error en production.
+// demande = true : la saisie est bloquee, le bouton "Demander l'autorisation" vient d'apparaitre.
+type Resultat = { ok: boolean; message: string; demande?: boolean };
 
 async function verifier(
   cle: string,
@@ -58,8 +63,7 @@ export async function livrerClientListeAction(cle: string, livre: boolean): Prom
 // BL, donc sans script SQL. Date vide = effacee.
 export async function dateListeAction(cle: string, champ: ChampDateListe, jour: string): Promise<Resultat> {
   if (champ !== "planification" && champ !== "camion") return { ok: false, message: "Ligne invalide : recharge la page." };
-  const controle =
-    champ === "camion" ? await verifier(cle, peutEcrireDispoCamion, "Tu n'as pas le droit d'ecrire cette date.") : await verifier(cle);
+  const controle = await verifier(cle, champ === "camion" ? peutEcrireDispoCamion : peutEcrirePlanification, "Tu n'as pas le droit d'ecrire cette date.");
   if ("erreur" in controle) return controle.erreur;
   const date = String(jour ?? "");
   if (date && !estJourValide(date)) return { ok: false, message: "Date invalide : verifie l'annee." };
@@ -69,13 +73,52 @@ export async function dateListeAction(cle: string, champ: ChampDateListe, jour: 
   if (error || !data) return { ok: false, message: "Commande introuvable : recharge la page." };
 
   const avant = (data.commentaire as string | null) ?? "";
+  const numeroProforma = String(data.numero_proforma ?? `#${commandeId}`);
+  const dejaEcrite = extractDateListe(avant, champ);
+  if (dejaEcrite === date) return { ok: true, message: "" };
+
+  // Date du camion deja ecrite : la changer (ou l'effacer) demande l'autorisation d'un admin, valable une seule fois
+  let autorisation: number | null = null;
+  if (champ === "camion" && dejaEcrite) {
+    const enFrancais = (jourIso: string) => jourIso.split("-").reverse().join("/");
+    const reponse = await chercherAutorisation(
+      {
+        utilisateur: controle.utilisateur,
+        demandeurAdmis: true,
+        etape: ETAPE_DATE_CAMION,
+        code: numeroProforma,
+        ligneId: commandeId,
+        precision: String(commandeId),
+        titre: "Changer la date de disponibilite camion",
+        url: "/tableau-commandes/liste-clients",
+      },
+      [
+        {
+          type: ETAPE_DATE_CAMION,
+          message: `Date deja ecrite : ${enFrancais(dejaEcrite)}. Nouvelle date voulue : ${date ? enFrancais(date) : "aucune (effacer)"}.`,
+        },
+      ],
+      null,
+    );
+    if (!reponse.autorise) {
+      return {
+        ok: false,
+        message: reponse.enregistre
+          ? "Date déjà écrite : demande l'autorisation avec le bouton en bas de l'écran."
+          : "Date déjà écrite : elle ne peut pas être changée pour le moment.",
+        demande: reponse.enregistre,
+      };
+    }
+    autorisation = reponse.id;
+  }
+
   const { error: erreurEcriture } = await supabaseServer
     .from("commandes")
     .update({ commentaire: upsertDateListeComment(avant, champ, date) })
     .eq("id", commandeId);
   if (erreurEcriture) return { ok: false, message: "Impossible d'enregistrer, recommence." };
+  if (autorisation !== null) await consommerAutorisations([autorisation]);
 
-  const numeroProforma = String(data.numero_proforma ?? `#${commandeId}`);
   const libelle = champ === "planification" ? "planification chargement" : "disponibilite camion";
   await logAudit({
     utilisateur: controle.utilisateur,
@@ -83,7 +126,7 @@ export async function dateListeAction(cle: string, champ: ChampDateListe, jour: 
     action: "modification",
     cible: numeroProforma,
     resume: `Commande ${numeroProforma} : ${libelle} ${date || "effacee"}`,
-    avant: { [libelle]: extractDateListe(avant, champ) || null },
+    avant: { [libelle]: dejaEcrite || null },
     apres: { [libelle]: date || null },
   });
 

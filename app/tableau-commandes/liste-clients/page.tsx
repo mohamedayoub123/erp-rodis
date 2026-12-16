@@ -9,6 +9,7 @@ import {
   lireChargements,
   lireClesLivrees,
   peutEcrireDispoCamion,
+  peutEcrirePlanification,
   peutLivrerDansLaListe,
   SQL_LISTE_CLIENTS_CHARGEMENTS,
   SQL_LISTE_CLIENTS_LIVRES,
@@ -102,7 +103,7 @@ export default async function ListeClientsPage({ searchParams }: { searchParams:
               <p className="mt-2 text-sm text-slate-600">
                 {modeLivres
                   ? "Les lignes que tu as marquées « livrées » : elles ne sont plus dans la liste, mais leur commande reste dans le Tableau de commande."
-                  : "Une ligne par camion : un proforma de 5 camions s'écrit 5 fois. BL transformé (vert), puis en cours (jaune), puis stand (orange). Une ligne cochée « chargement aujourd'hui » part de la liste le lendemain. La date de mise à disposition est celle écrite dans la ligne « Note » en haut de chaque client du Tableau de commande. Les dates « Planification chargement » et « Disponibilité camion » s’écrivent ici et s’enregistrent toutes seules."}
+                  : "Une ligne par camion : un proforma de 5 camions s'écrit 5 fois. BL transformé (vert), puis en cours (jaune), puis stand (orange). Une ligne cochée « chargement aujourd'hui » part de la liste le lendemain. La date de mise à disposition est celle écrite dans la ligne « Note » en haut de chaque client du Tableau de commande. La date « Planification chargement » s’enregistre toute seule. La date « Disponibilité camion » se valide avec le bouton, puis ne se change plus sans autorisation."}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -135,7 +136,7 @@ export default async function ListeClientsPage({ searchParams }: { searchParams:
               Le bouton « Livrer » sera disponible quand le script {SQL_LISTE_CLIENTS_LIVRES} aura été lancé dans Supabase.
             </p>
           ) : null}
-          <ListeClients lignes={lignesAffichees} peutLivrer={boutonActif} peutCocher={caseActive} modeLivres={modeLivres} datesModifiables={{ planification: peutLivrer, camion: peutEcrireDispo }} />
+          <ListeClients lignes={lignesAffichees} peutLivrer={boutonActif} peutCocher={caseActive} modeLivres={modeLivres} datesModifiables={{ planification: peutEcrirePlanification(utilisateur), camion: peutEcrireDispo }} />
           {boutonActif && !modeLivres ? (
             <p className="text-sm text-slate-600">
               <Link href="/tableau-commandes/liste-clients?livres=1" className="font-bold text-slate-900 underline">
