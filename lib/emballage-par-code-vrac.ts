@@ -16,6 +16,8 @@ export type RepartitionEmballage = {
   parts: PartEmballage[];
   // id d'une saisie d'emballage -> les codes vrac qu'elle couvre
   parSaisie: Map<number, MorceauSaisie[]>;
+  // id d'une saisie de cartons -> son code vrac
+  parCarton: Map<number, { choixId: number; codeVrac: string }>;
 };
 
 const arrondi = (valeur: number) => Math.round(valeur * 100) / 100;
@@ -25,7 +27,8 @@ export function repartirEmballageParCodeVrac(choix: ChoixVracDate[], cartons: Ca
   const tries = [...choix].sort((a, b) => instant(a.creeLe) - instant(b.creeLe) || a.id - b.id);
   const parts: PartEmballage[] = tries.map((c) => ({ choixId: c.id, codeVrac: c.codeVrac, cartons: 0, emballe: 0 }));
   const parSaisie = new Map<number, MorceauSaisie[]>();
-  if (parts.length === 0) return { parts, parSaisie };
+  const parCarton = new Map<number, { choixId: number; codeVrac: string }>();
+  if (parts.length === 0) return { parts, parSaisie, parCarton };
 
   for (const saisie of cartons) {
     const avant = tries.filter((c) => instant(c.creeLe) <= instant(saisie.creeLe));
@@ -33,6 +36,7 @@ export function repartirEmballageParCodeVrac(choix: ChoixVracDate[], cartons: Ca
     const cible = siens[siens.length - 1] ?? avant[avant.length - 1] ?? tries[0];
     const part = parts.find((p) => p.choixId === cible.id) as PartEmballage;
     part.cartons = arrondi(part.cartons + saisie.quantite);
+    parCarton.set(saisie.id, { choixId: part.choixId, codeVrac: part.codeVrac });
   }
 
   const noter = (saisieId: number, part: PartEmballage, quantite: number) => {
@@ -65,5 +69,5 @@ export function repartirEmballageParCodeVrac(choix: ChoixVracDate[], cartons: Ca
     if (reste > 0) noter(saisie.id, [...parts].reverse().find((p) => p.cartons > 0) ?? parts[parts.length - 1], reste);
   }
 
-  return { parts, parSaisie };
+  return { parts, parSaisie, parCarton };
 }

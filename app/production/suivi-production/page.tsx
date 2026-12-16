@@ -7,10 +7,13 @@ import { canDeletePageUser, getCurrentStockUser } from "@/lib/stock-auth";
 import { matchesArticleSearch } from "@/lib/article-search";
 import { SuiviProductionTableBody } from "./suivi-production-table-body";
 import { cleChoix, lireTousLesChoix } from "@/lib/conditionnement-codes-vrac";
+import type { RepartitionEmballage } from "@/lib/emballage-par-code-vrac";
 import { computePlCodesByGroupeId } from "@/lib/programme-pl-code";
 import { fetchAllRows, RAPPORT_COLUMNS, CARTON_ENTRY_COLUMNS, EMBALLAGE_ENTRY_COLUMNS } from "./lectures-liste";
 import type { LigneRow, RapportRow, EntryRow, StageEntry } from "./types-liste";
-import { buildDisplayRows } from "./calcul-liste";
+import { buildDisplayRows, trierLignes } from "./calcul-liste";
+import { rangerParCodeVrac } from "./ranger-par-code-vrac";
+import { lireRepartitionsEmballage } from "@/lib/emballage-par-code-vrac-lecture";
 import { FABRICATION_ARRET_LABELS, ARRET_LABELS, EMBALLAGE_ARRET_LABELS } from "./arrets-liste";
 
 const PAGE_SIZE = 200;
@@ -56,7 +59,7 @@ export default async function SuiviProductionListPage({
   // objet simple juste avant de le passer a SuiviProductionTableBody.
   const plCodeByGroupeIdObject = Object.fromEntries(plCodeByGroupeId);
 
-  const allRows = buildDisplayRows(
+  const lignesParCodeProgramme = buildDisplayRows(
     lignesVisibles,
     rapportsResult.rows,
     vracResult.rows,
@@ -64,8 +67,8 @@ export default async function SuiviProductionListPage({
     emballageResult.rows
   );
 
-  // Codes VRAC choisis au Conditionnement (Dashboard) : le lot du produit fini. Le code du programme ne vaut que pour le vrac (Fabrication).
-  // Table absente (script SQL pas lance) : rien de plus affiche.
+  // Codes VRAC choisis au Conditionnement (Dashboard) : le Conditionnement et l'Emballage se lisent sous ce code, le code du programme ne vaut
+  // que pour le vrac (Fabrication). Table absente (script SQL pas lance) : rien ne change.
   const resultatChoix = await lireTousLesChoix();
   const codesVracParCle: Record<string, { codeVrac: string; quantite: number }[]> = {};
   if (resultatChoix.ok) {
@@ -73,12 +76,25 @@ export default async function SuiviProductionListPage({
       codesVracParCle[cle] = choix.map((c) => ({ codeVrac: c.codeVrac, quantite: c.quantite }));
     }
   }
-  const codesVracDeLaLigne = (ligneId: number, code: string) => codesVracParCle[cleChoix(ligneId, code)] ?? [];
+  // 2 codes vrac ou plus sur une meme saisie : chaque fournee va a son code. Lecture en erreur : elle reste sous le code du programme.
+  const repartitions = await lireRepartitionsEmballage(
+    resultatChoix.ok
+      ? [...resultatChoix.parLigneCode.values()].filter((liste) => liste.length > 1).map(([choix]) => ({ ligneId: choix.ligneId, code: choix.code }))
+      : [],
+  ).catch(() => new Map<string, RepartitionEmballage>());
+  const allRows = trierLignes(
+    rangerParCodeVrac(lignesParCodeProgramme, (ligneId, code) => {
+      const cle = cleChoix(ligneId, code);
+      const codes = (codesVracParCle[cle] ?? []).map((c) => c.codeVrac);
+      return codes.length === 0 ? null : { codes, ...repartitions.get(cle) };
+    }),
+  );
+  const produitDe = (row: (typeof allRows)[number]) => (row.cond?.ligne ?? row.ligne).produit;
 
-  const codeOptions = [...new Set([...allRows.map((row) => row.displayCode), ...Object.values(codesVracParCle).flat().map((c) => c.codeVrac)])]
+  const codeOptions = [...new Set(allRows.map((row) => row.displayCode))]
     .sort((a, b) => a.localeCompare(b, "fr", { sensitivity: "base" }))
     .map((label, id) => ({ id, label }));
-  const produitOptions = [...new Set(allRows.map((row) => row.ligne.produit).filter((p): p is string => Boolean(p)))]
+  const produitOptions = [...new Set(allRows.map(produitDe).filter((p): p is string => Boolean(p)))]
     .sort((a, b) => a.localeCompare(b, "fr", { sensitivity: "base" }))
     .map((label, id) => ({ id, label }));
 
@@ -92,14 +108,10 @@ export default async function SuiviProductionListPage({
   }
 
   const rows = allRows.filter((row) => {
-    if (
-      codeFilter &&
-      !row.displayCode.toLowerCase().includes(codeFilter) &&
-      !codesVracDeLaLigne(row.ligne.id, row.displayCode).some((c) => c.codeVrac.toLowerCase().includes(codeFilter))
-    ) {
+    if (codeFilter && !row.displayCode.toLowerCase().includes(codeFilter)) {
       return false;
     }
-    if (produitFilter && !matchesArticleSearch(row.ligne.produit, produitFilter)) {
+    if (produitFilter && !matchesArticleSearch(produitDe(row), produitFilter)) {
       return false;
     }
     // Une ligne a plusieurs dates possibles (date du programme, date de
@@ -225,8 +237,8 @@ export default async function SuiviProductionListPage({
                       Article
                     </th>
                     <th rowSpan={2} className="sticky top-0 z-20 border-b border-slate-200 bg-slate-50 px-6 py-3 font-semibold align-bottom">
-                      Code (vrac du programme)
-                      <span className="block text-xs font-normal text-slate-500">Lot du produit fini : code vrac choisi au Conditionnement</span>
+                      Code vrac
+                      <span className="block text-xs font-normal text-slate-500">Conditionnement et Emballage : sous le code vrac donne</span>
                     </th>
                     <th rowSpan={2} className="sticky top-0 z-20 border-b border-slate-200 bg-slate-50 px-6 py-3 font-semibold align-bottom">
                       Vrac demande

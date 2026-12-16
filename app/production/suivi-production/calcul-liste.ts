@@ -281,6 +281,11 @@ export function buildDisplayRows(
     });
   }
 
+  return trierLignes(rows);
+}
+
+// Du plus recent au plus ancien (utilise aussi apres le rangement par code vrac, ranger-par-code-vrac.ts)
+export function trierLignes(rows: DisplayRow[]): DisplayRow[] {
   // Considere aussi les extras (fournees repliees) - un groupe reste trie a
   // la date/id la plus recente meme quand c'est une fournee repliee qui la
   // porte, pas seulement sa ligne de base.

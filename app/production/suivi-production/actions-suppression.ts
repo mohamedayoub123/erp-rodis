@@ -38,6 +38,9 @@ export async function deleteSuiviProductionRowAction(targets: {
   rapportId?: number | null;
   ligneId: number;
   code: string;
+  // Fin programme / reserves MP (production_code_termine.stage) a effacer. Absent = toutes les etapes du code. Rempli quand une partie des
+  // saisies de ce code est affichee sur une autre ligne (code vrac donne different) et reste.
+  marqueurs?: string[];
 }) {
   const currentUser = await getCurrentStockUser();
 
@@ -45,7 +48,7 @@ export async function deleteSuiviProductionRowAction(targets: {
     throw new Error("Cet utilisateur ne peut pas supprimer cette ligne.");
   }
 
-  const { fabricationId, conditionnementId, emballageId, rapportId, ligneId, code } = targets;
+  const { fabricationId, conditionnementId, emballageId, rapportId, ligneId, code, marqueurs } = targets;
 
   // ligneId/code seuls (les 4 autres deja supprimes precedemment) restent
   // un cas valide - c'est justement ce qui manquait pour finir de nettoyer
@@ -98,7 +101,7 @@ export async function deleteSuiviProductionRowAction(targets: {
   }
 
   if (ligneId && code) {
-    deletions.push(deleteCodeTermineEtReserves(ligneId, code, currentUser));
+    deletions.push(deleteCodeTermineEtReserves(ligneId, code, currentUser, marqueurs));
   }
 
   const results = await Promise.all(deletions);

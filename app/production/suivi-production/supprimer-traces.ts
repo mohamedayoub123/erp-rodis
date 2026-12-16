@@ -22,7 +22,9 @@ import { supprimerEcriturePourSource } from "@/lib/comptabilite";
 export async function deleteCodeTermineEtReserves(
   ligneId: number,
   code: string,
-  currentUser: string | null
+  currentUser: string | null,
+  // seulement ces etapes (production_code_termine.stage) ; absent = toutes
+  etapes?: string[]
 ): Promise<{ error: { message: string } | null }> {
   // Toutes les stages (pesage, salle_conditionnement, vrac, carton,
   // emballage...), pas seulement pesage/salle_conditionnement - bug reel
@@ -41,7 +43,7 @@ export async function deleteCodeTermineEtReserves(
 
   if (fetchError) return { error: fetchError };
 
-  const codeTermineIds = (codeTermineRows ?? []).map((row) => row.id);
+  const codeTermineIds = (codeTermineRows ?? []).filter((row) => !etapes || etapes.includes(row.stage)).map((row) => row.id);
   if (codeTermineIds.length === 0) return { error: null };
 
   // Une reservation MP (production_mp_reserve) n'existe que pour les stages

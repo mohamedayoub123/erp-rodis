@@ -216,7 +216,13 @@ export type EntryRow = {
 export type StageEntry = Omit<EntryRow, "id" | "programme_ligne_id" | "code" | "date_jour"> & {
   entryId: number;
   date: string;
+  // saisie d'emballage affichee sur 2 codes (chacun sa part) : la supprimer l'efface en entier
+  partagee?: boolean;
 };
+
+// La saisie (ligne de programme + code) d'ou viennent le Conditionnement et l'Emballage d'une ligne affichee
+// marqueurs = les Fin programme et reserves MP (production_code_termine.stage) a effacer si on supprime ce Conditionnement
+export type SourceCond = { ligne: LigneRow; code: string; rapport: RapportRow | null; marqueurs: string[] };
 
 export type DisplayRow = {
   key: string;
@@ -238,4 +244,11 @@ export type DisplayRow = {
   // reutiliser exactement le meme template de rendu qu'une ligne de base.
   conditionnementExtras: DisplayRow[];
   emballageExtras: DisplayRow[];
+  // Rempli quand le Conditionnement vient d'une autre saisie que la ligne (code vrac donne different du code du programme, voir
+  // ranger-par-code-vrac.ts) ; absent = la meme saisie que la ligne
+  cond?: SourceCond;
+  // ligne qui ne doit pas proposer Supprimer
+  sansSuppression?: boolean;
+  // Marqueurs a effacer avec les saisies propres de la ligne quand une partie est affichee ailleurs ; absent = tous
+  marqueurs?: string[];
 };

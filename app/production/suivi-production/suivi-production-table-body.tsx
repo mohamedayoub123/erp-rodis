@@ -59,6 +59,10 @@ export function SuiviProductionTableBody({
 
   function renderRow(row: DisplayRow) {
     const r = row.rapport;
+    // La saisie d'ou viennent le Conditionnement et l'Emballage de cette ligne (la sienne, sauf code vrac donne different du code du programme)
+    const source = row.cond ?? { ligne: row.ligne, code: row.displayCode, rapport: row.rapport };
+    const rc = source.rapport;
+    const avertissement = row.emballage?.partagee ? "La saisie d'emballage couvre aussi un autre code : elle sera effacee en entier." : undefined;
     const showFab = row.fabrication !== null || row.isGeneral;
     const showCond = row.conditionnement !== null || row.isGeneral;
     const showEmb = row.emballage !== null || row.isGeneral;
@@ -66,25 +70,30 @@ export function SuiviProductionTableBody({
 
     return (
       <tr key={row.key} className="border-t border-slate-100 align-top">
-        <td className="px-6 py-4 text-slate-600">{row.ligne.produit || "-"}</td>
-        <td className="px-6 py-4 font-medium text-slate-900">
+        <td className="px-6 py-4 text-slate-600">{source.ligne.produit || "-"}</td>
+        <td
+          className="px-6 py-4 font-medium text-slate-900"
+          title={source.code !== row.displayCode ? `Conditionnement dispatche sous le code ${source.code}` : undefined}
+        >
           {row.displayCode}
-          {(codesVracParCle[`${row.ligne.id}::${row.displayCode}`] ?? []).map((choix) => (
-            <span
-              key={choix.codeVrac}
-              title="Code vrac choisi au Conditionnement : c'est le lot du produit fini (Conditionnement, Emballage, stock)"
-              className="mt-1 block w-fit rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-800"
-            >
-              Lot produit fini : {choix.codeVrac} · {choix.quantite.toLocaleString("fr-FR", { maximumFractionDigits: 3 })} kg
-            </span>
-          ))}
+          {(codesVracParCle[`${source.ligne.id}::${source.code}`] ?? [])
+            .filter((choix) => choix.codeVrac === row.displayCode)
+            .map((choix) => (
+              <span
+                key={choix.codeVrac}
+                title="Code vrac choisi au Conditionnement : c'est le lot du produit fini (Conditionnement, Emballage, stock)"
+                className="mt-1 block w-fit rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-800"
+              >
+                Lot produit fini : {choix.codeVrac} · {choix.quantite.toLocaleString("fr-FR", { maximumFractionDigits: 3 })} kg
+              </span>
+            ))}
         </td>
         <td className="px-6 py-4 text-slate-600">{row.displayVrac ?? "-"}</td>
         <td className="px-6 py-4 text-slate-600">
           {row.displayCarton !== null ? Math.round(row.displayCarton * 100) / 100 : "-"}
         </td>
         <td className="px-6 py-4 font-medium text-slate-900">
-          {row.ligne.groupe_id !== null ? plCodeByGroupeId[row.ligne.groupe_id] ?? "-" : "-"}
+          {source.ligne.groupe_id !== null ? plCodeByGroupeId[source.ligne.groupe_id] ?? "-" : "-"}
         </td>
 
         {/* Test labo */}
@@ -194,9 +203,9 @@ export function SuiviProductionTableBody({
             ) : null}
           </div>
         </td>
-        <td className="px-6 py-4 text-slate-600">{showCond ? row.conditionnement?.zone || row.ligne.zone : "-"}</td>
+        <td className="px-6 py-4 text-slate-600">{showCond ? row.conditionnement?.zone || source.ligne.zone : "-"}</td>
         <td className="px-6 py-4 text-slate-600">
-          {showCond ? row.conditionnement?.chaine || row.ligne.chaine : "-"}
+          {showCond ? row.conditionnement?.chaine || source.ligne.chaine : "-"}
         </td>
         <td className="px-6 py-4 text-slate-600">{showCond ? row.conditionnement?.chef_zone || "-" : "-"}</td>
         <td className="px-6 py-4 text-slate-600">{showCond ? row.conditionnement?.chef_ligne || "-" : "-"}</td>
@@ -228,13 +237,13 @@ export function SuiviProductionTableBody({
         <td className="px-6 py-4 text-slate-600">{showCond ? row.conditionnement?.temps_demarage_lot || "-" : "-"}</td>
         <td className="px-6 py-4 text-slate-600">{showCond ? row.conditionnement?.temps_arret_batch || "-" : "-"}</td>
         <td className="px-6 py-4 text-slate-600">
-          {showCond && r?.date_fabrication_conditionnement ? formatDate(r.date_fabrication_conditionnement) : "-"}
+          {showCond && rc?.date_fabrication_conditionnement ? formatDate(rc.date_fabrication_conditionnement) : "-"}
         </td>
         <td className="px-6 py-4 text-slate-600">
-          {showCond && r?.date_peremption ? formatDate(r.date_peremption) : "-"}
+          {showCond && rc?.date_peremption ? formatDate(rc.date_peremption) : "-"}
         </td>
         <td className="px-6 py-4 font-semibold text-slate-900">
-          {row.conditionnement ? row.conditionnement.quantite : showCond ? r?.qt_fabriquer ?? "-" : "-"}
+          {row.conditionnement ? row.conditionnement.quantite : showCond ? rc?.qt_fabriquer ?? "-" : "-"}
         </td>
         <td className="px-6 py-4 text-slate-600">
           {showCond ? row.conditionnement?.utilisateur_conditionnement || "-" : "-"}
@@ -294,7 +303,7 @@ export function SuiviProductionTableBody({
             ) : null}
             {showCond ? (
               <Link
-                href={`/production/suivi-production/conditionnement/${row.ligne.id}?code=${encodeURIComponent(row.displayCode)}&modifier=1`}
+                href={`/production/suivi-production/conditionnement/${source.ligne.id}?code=${encodeURIComponent(source.code)}&modifier=1`}
                 className="rounded-full border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:border-slate-400"
               >
                 Modifier cond.
@@ -302,13 +311,13 @@ export function SuiviProductionTableBody({
             ) : null}
             {showEmb ? (
               <Link
-                href={`/production/suivi-production/emballage/${row.ligne.id}?code=${encodeURIComponent(row.displayCode)}`}
+                href={`/production/suivi-production/emballage/${source.ligne.id}?code=${encodeURIComponent(source.code)}`}
                 className="rounded-full border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:border-slate-400"
               >
                 Modifier emb.
               </Link>
             ) : null}
-            {canDelete ? (
+            {canDelete && !row.sansSuppression && !row.cond ? (
               <DeleteRowButton
                 fabricationId={row.fabrication?.entryId}
                 conditionnementId={row.conditionnement?.entryId}
@@ -316,6 +325,29 @@ export function SuiviProductionTableBody({
                 rapportId={row.isGeneral ? row.generalRapportId : null}
                 ligneId={row.ligne.id}
                 code={row.displayCode}
+                marqueurs={row.marqueurs}
+                avertissement={avertissement}
+              />
+            ) : null}
+            {/* Conditionnement venu d'une autre saisie : chaque bouton n'efface que la sienne */}
+            {canDelete && row.cond && (row.conditionnement || row.emballage) ? (
+              <DeleteRowButton
+                libelle={row.fabrication ? "Suppr. cond./emb." : "Supprimer"}
+                conditionnementId={row.conditionnement?.entryId}
+                emballageId={row.emballage?.entryId}
+                ligneId={source.ligne.id}
+                code={source.code}
+                marqueurs={row.cond.marqueurs}
+                avertissement={avertissement}
+              />
+            ) : null}
+            {canDelete && row.cond && row.fabrication ? (
+              <DeleteRowButton
+                libelle="Suppr. fab."
+                fabricationId={row.fabrication.entryId}
+                ligneId={row.ligne.id}
+                code={row.displayCode}
+                marqueurs={row.marqueurs}
               />
             ) : null}
           </div>
