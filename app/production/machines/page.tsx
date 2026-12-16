@@ -8,6 +8,7 @@ import { DeleteIconButton } from "@/app/_components/delete-icon-button";
 import { SearchableFilterInput } from "@/app/_components/searchable-filter-input";
 import { deleteMachineAction } from "./actions";
 import { AddMachineForm } from "./add-machine-form";
+import { BoutonExcelMachines } from "./bouton-excel-machines";
 import { MachineTypeProduitSelect } from "./type-produit-select";
 import { MachineMinMaxForm } from "./min-max-form";
 import {
@@ -139,6 +140,7 @@ export default async function MachinesPage({ searchParams }: { searchParams: Sea
             <div className="flex flex-wrap items-center gap-3">
               <BackButton href="/production" label="Retour production" />
               <RefreshButton />
+              <BoutonExcelMachines />
             </div>
           </div>
         </section>
