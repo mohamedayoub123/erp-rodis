@@ -17,6 +17,7 @@ import {
 import { getCurrentStockUser } from "@/lib/stock-auth";
 import { supabaseServer } from "@/lib/supabase-server";
 import { buildCommandeKey } from "../family-data";
+import { BoutonExcelListe } from "./bouton-excel";
 import { ListeClients } from "./liste-clients";
 import { ListePdf } from "./liste-pdf";
 
@@ -106,7 +107,7 @@ export default async function ListeClientsPage({ searchParams }: { searchParams:
                   : "Une ligne par camion : un proforma de 5 camions s'écrit 5 fois. BL transformé (vert), puis en cours (jaune), puis stand (orange). Une ligne cochée « chargement aujourd'hui » part de la liste le lendemain. La date de mise à disposition est celle écrite dans la ligne « Note » en haut de chaque client du Tableau de commande. La date « Planification chargement » s’enregistre toute seule. La date « Disponibilité camion » se valide avec le bouton, puis ne se change plus sans autorisation."}
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
               {modeLivres ? (
                 <Link href="/tableau-commandes/liste-clients" className="rounded-full bg-slate-950 px-4 py-2 text-[16px] font-medium text-white">
                   Retour à la liste
@@ -116,7 +117,11 @@ export default async function ListeClientsPage({ searchParams }: { searchParams:
               )}
               <RefreshButton />
               {erreur ? null : (
-                <BoutonExportPdf nomFichier={`${titrePdf} - ${jour.join("-")}`} label="Télécharger en PDF" miseEnPage={{ bloc: ".liste-pdf", page: ".lp-page" }} />
+                // Les deux telechargements l'un sous l'autre : cote a cote ils ecrasent le texte de l'en-tete
+                <div className="flex flex-col gap-2">
+                  <BoutonExportPdf nomFichier={`${titrePdf} - ${jour.join("-")}`} label="Télécharger en PDF" miseEnPage={{ bloc: ".liste-pdf", page: ".lp-page" }} />
+                  <BoutonExcelListe nomFichier={`${titrePdf} - ${jour.join("-")}`} titre={titrePdf} editeLe={jour.join("/")} lignes={lignesAffichees} />
+                </div>
               )}
             </div>
           </div>
