@@ -161,6 +161,7 @@ export type EntryRow = {
   code: string;
   quantite: number;
   date_jour: string;
+  created_at?: string | null;
   // Conditionnement
   chaine?: string | null;
   zone?: string | null;

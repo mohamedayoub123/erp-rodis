@@ -1,6 +1,7 @@
 // Les lignes de la liste : une par code, avec les saisies des trois etapes (calculs seuls).
 
 import type { LigneRow, EntryRow, StageEntry, RapportRow, DisplayRow } from "./types-liste";
+import { completerDepuisLaFiche } from "./details-fiche";
 
 // Une ligne "Programme par ligne" decoupee en plusieurs lots (voir
 // buildDispatcherDraftRows) stocke ses codes joints dans numero_lot
@@ -220,6 +221,10 @@ export function buildDisplayRows(
       if (!hasAnyDataForCode) return;
 
       const keyPrefix = `ligne-${ligneId}-code${splitIndex}`;
+      const cartonSaisi = (entry: EntryRow | undefined) =>
+        completerDepuisLaFiche(toStageEntry(entry), rapport, "conditionnement", cartonForCode.length === 1);
+      const emballageSaisi = (entry: EntryRow | undefined) =>
+        completerDepuisLaFiche(toStageEntry(entry), rapport, "emballage", emballageForCode.length === 1);
 
       // Fabrication n'a jamais qu'UN SEUL evenement par (ligne, code) par
       // conception (voir upsertRapport/saveFabricationRapportAction) -
@@ -237,7 +242,7 @@ export function buildDisplayRows(
         ligne,
         rapport,
         fabrication: null,
-        conditionnement: toStageEntry(entry),
+        conditionnement: cartonSaisi(entry),
         emballage: null,
         isGeneral: false,
         generalRapportId: null,
@@ -253,7 +258,7 @@ export function buildDisplayRows(
         rapport,
         fabrication: null,
         conditionnement: null,
-        emballage: toStageEntry(entry),
+        emballage: emballageSaisi(entry),
         isGeneral: false,
         generalRapportId: null,
         displayCode: split.code,
@@ -268,8 +273,8 @@ export function buildDisplayRows(
         ligne,
         rapport,
         fabrication: toStageEntry(vracForCode[0]),
-        conditionnement: toStageEntry(cartonForCode[0]),
-        emballage: toStageEntry(emballageForCode[0]),
+        conditionnement: cartonSaisi(cartonForCode[0]),
+        emballage: emballageSaisi(emballageForCode[0]),
         isGeneral: false,
         generalRapportId: null,
         displayCode: split.code,
