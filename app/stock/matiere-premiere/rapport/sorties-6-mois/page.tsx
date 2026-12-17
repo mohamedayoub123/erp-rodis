@@ -15,7 +15,8 @@ import { lireArticlesMp } from "../../lectures";
 
 // Rapport MP "Sorties 6 mois" : TOUS les articles de matiere premiere avec leur sortie des 6 derniers mois, du DEPOT E SEULEMENT
 // (demande explicite). Le depot d'un mouvement est son depot_id, sinon le depot par defaut de l'article (meme regle que la page du depot).
-// Seule la colonne "Derniere sortie" reste tous depots (elle remonte plus loin que 6 mois).
+// Avec la consommation des 12 derniers mois et sa moyenne par mois : le meme chiffre que le rapport Rotation de Stock MP (demande explicite).
+// Seule la colonne "Derniere sortie" reste tous depots (elle remonte plus loin).
 // Filtres : famille (= categorie de l'article), sous famille, article.
 const CHEMIN = "/stock/matiere-premiere/rapport/sorties-6-mois";
 const DEPOT_SORTIES = "Depot E";
@@ -36,23 +37,26 @@ type SortieRow = {
   unite: string | null;
   sortie_6_mois: number;
   moyenne_par_mois: number;
+  consommation_12_mois: number;
+  moyenne_par_mois_12: number;
   derniere_sortie: string | null;
 };
 
 const fetchAllArticlesMp = () => lireArticlesMp<ArticleMpRow>("id, nom_article, categorie, sous_famille, unite", "id");
 
-// Sorties de chaque article depuis la date "debut", pour le seul Depot E. Le calcul est fait par la base : c'est la fonction de la Rotation
-// de Stock MP (scripts/sql/add_depot_rotation_stock_mp_agregats.sql), dont les dates sont des parametres - sa "consommation_12_mois" est la
-// somme des sorties depuis p_debut_12_mois. Une erreur est affichee : jamais de repli silencieux sur tous les depots.
-async function fetchSortiesDepotE(debut: string) {
-  const sorties = new Map<number, number>();
+// Sorties de chaque article depuis 6 mois et depuis 12 mois, pour le seul Depot E. Le calcul est fait par la base : c'est la fonction de la
+// Rotation de Stock MP (scripts/sql/add_depot_rotation_stock_mp_agregats.sql), dont les deux dates sont des parametres - une seule lecture donne
+// les deux sommes : "consommation_12_mois" = sorties depuis p_debut_12_mois (la meme que la Rotation), "consommation_1_mois" = sorties depuis
+// p_debut_1_mois, ici il y a 6 mois. Une erreur est affichee : jamais de repli silencieux sur tous les depots.
+async function fetchSortiesDepotE(debut6Mois: string, debut12Mois: string) {
+  const sorties = new Map<number, { six: number; douze: number }>();
   const { data: depot, error: erreurDepot } = await supabaseServer.from("depots").select("id").eq("nom", DEPOT_SORTIES).maybeSingle();
   if (erreurDepot) return { sorties, error: { message: erreurDepot.message } };
   const depotId = (depot as { id: number } | null)?.id;
   if (!depotId) return { sorties, error: { message: `Depot "${DEPOT_SORTIES}" introuvable.` } };
 
   const appel = () =>
-    supabaseServer.rpc("rotation_stock_mp_agregats", { p_debut_12_mois: debut, p_debut_1_mois: debut, p_depot_id: depotId });
+    supabaseServer.rpc("rotation_stock_mp_agregats", { p_debut_12_mois: debut12Mois, p_debut_1_mois: debut6Mois, p_depot_id: depotId });
   // 2e essai apres une courte pause si la base, tres sollicitee, depasse son delai maximum
   let { data, error } = await appel();
   if (error) {
@@ -61,8 +65,9 @@ async function fetchSortiesDepotE(debut: string) {
   }
   if (error) return { sorties, error: { message: error.message } };
 
-  for (const row of (data as { article_id: number; consommation_12_mois: number | string | null }[] | null) ?? []) {
-    sorties.set(row.article_id, Number(row.consommation_12_mois ?? 0));
+  type Sommes = { article_id: number; consommation_12_mois: number | string | null; consommation_1_mois: number | string | null };
+  for (const row of (data as Sommes[] | null) ?? []) {
+    sorties.set(row.article_id, { six: Number(row.consommation_1_mois ?? 0), douze: Number(row.consommation_12_mois ?? 0) });
   }
   return { sorties, error: null };
 }
@@ -88,15 +93,17 @@ export default async function SortiesSixMoisMpPage({ searchParams }: { searchPar
   const hasFilters = Boolean(articleFilter || categoriesChoisies.length || sousFamillesChoisies.length);
 
   const debut = isoMoisAvant(6);
+  // meme date de depart que la Rotation de Stock MP
+  const debut12Mois = isoMoisAvant(12);
   const [{ rows: articles, error: articlesError }, { sorties, error: sortiesError }, { rows: agregats, error: mouvementsError }] =
-    await Promise.all([fetchAllArticlesMp(), fetchSortiesDepotE(debut), fetchAgregatsMpParArticle()]);
+    await Promise.all([fetchAllArticlesMp(), fetchSortiesDepotE(debut, debut12Mois), fetchAgregatsMpParArticle()]);
   const error = articlesError || sortiesError || mouvementsError;
 
   const agregatParArticle = new Map(agregats.map((row) => [row.article_id, row]));
 
   const toutesLesLignes: SortieRow[] = articles.map((article) => {
     const agregat = agregatParArticle.get(article.id);
-    const sortie = sorties.get(article.id) ?? 0;
+    const { six: sortie, douze } = sorties.get(article.id) ?? { six: 0, douze: 0 };
     return {
       article_id: article.id,
       nom_article: article.nom_article,
@@ -105,6 +112,8 @@ export default async function SortiesSixMoisMpPage({ searchParams }: { searchPar
       unite: article.unite,
       sortie_6_mois: Math.round(sortie * 100) / 100,
       moyenne_par_mois: Math.round((sortie / 6) * 100) / 100,
+      consommation_12_mois: Math.round(douze * 100) / 100,
+      moyenne_par_mois_12: Math.round((douze / 12) * 100) / 100,
       // derniere sortie de l'article, meme plus ancienne que 6 mois : permet de voir quand il a bouge pour la derniere fois
       derniere_sortie: agregat?.derniere_sortie ?? null,
     };
@@ -136,7 +145,9 @@ export default async function SortiesSixMoisMpPage({ searchParams }: { searchPar
     { label: "Sous famille", key: "sousFamille" },
     { label: "Unite", key: "unite" },
     { label: "Sortie 6 derniers mois (Depot E)", key: "sortie" },
-    { label: "Moyenne par mois (Depot E)", key: "moyenne" },
+    { label: "Moyenne par mois sur 6 mois (Depot E)", key: "moyenne" },
+    { label: "Consommation 12 derniers mois (Depot E)", key: "consommation12" },
+    { label: "Consommation moyenne par mois sur 12 mois (Depot E)", key: "moyenne12" },
     { label: "Derniere sortie (tous depots)", key: "derniereSortie" },
   ];
 
@@ -147,6 +158,8 @@ export default async function SortiesSixMoisMpPage({ searchParams }: { searchPar
     unite: row.unite || "-",
     sortie: row.sortie_6_mois,
     moyenne: row.moyenne_par_mois,
+    consommation12: row.consommation_12_mois,
+    moyenne12: row.moyenne_par_mois_12,
     derniereSortie: formatDate(row.derniere_sortie),
   }));
 
@@ -159,8 +172,9 @@ export default async function SortiesSixMoisMpPage({ searchParams }: { searchPar
             <h1 className="mt-2 text-3xl font-black tracking-tight sm:text-4xl">Sorties 6 mois MP</h1>
             <p className="mt-2 text-sm leading-6 text-slate-600 sm:text-base">
               Tous les articles de matiere premiere avec leur sortie des 6 derniers mois (du {formatDate(debut)} au{" "}
-              {formatDate(aujourdhui)}, <span className="font-semibold text-slate-900">Depot E seulement</span>). Trie de la plus
-              grosse sortie a la plus petite ; les articles sans sortie sont en bas.
+              {formatDate(aujourdhui)}) et leur consommation des 12 derniers mois (depuis le {formatDate(debut12Mois)}, le meme chiffre
+              que la Rotation de Stock MP), <span className="font-semibold text-slate-900">Depot E seulement</span>. Trie de la plus
+              grosse sortie sur 6 mois a la plus petite ; les articles sans sortie sont en bas.
             </p>
           </div>
 
@@ -223,31 +237,37 @@ export default async function SortiesSixMoisMpPage({ searchParams }: { searchPar
               <table className="min-w-full border-separate border-spacing-0 text-left text-sm">
                 <thead className="bg-slate-50 text-slate-950">
                   <tr>
-                    <th className="sticky top-0 z-10 bg-slate-50 px-6 py-4 font-semibold">Article</th>
-                    <th className="sticky top-0 z-10 bg-slate-50 px-6 py-4 font-semibold">Famille (categorie)</th>
-                    <th className="sticky top-0 z-10 bg-slate-50 px-6 py-4 font-semibold">Sous famille</th>
-                    <th className="sticky top-0 z-10 bg-slate-50 px-6 py-4 font-semibold">Unite</th>
-                    <th className="sticky top-0 z-10 bg-sky-50 px-6 py-4 font-semibold text-sky-800">Sortie 6 derniers mois (Depot E)</th>
-                    <th className="sticky top-0 z-10 bg-slate-50 px-6 py-4 font-semibold">Moyenne par mois</th>
-                    <th className="sticky top-0 z-10 bg-slate-50 px-6 py-4 font-semibold">Derniere sortie (tous depots)</th>
+                    <th className="sticky top-0 z-10 bg-slate-50 px-3 py-4 font-semibold">Article</th>
+                    <th className="sticky top-0 z-10 bg-slate-50 px-3 py-4 font-semibold">Famille (categorie)</th>
+                    <th className="sticky top-0 z-10 bg-slate-50 px-3 py-4 font-semibold">Sous famille</th>
+                    <th className="sticky top-0 z-10 bg-slate-50 px-3 py-4 font-semibold">Unite</th>
+                    <th className="sticky top-0 z-10 bg-sky-50 px-3 py-4 font-semibold text-sky-800">Sortie 6 derniers mois (Depot E)</th>
+                    <th className="sticky top-0 z-10 bg-slate-50 px-3 py-4 font-semibold">Moyenne par mois (6 mois)</th>
+                    <th className="sticky top-0 z-10 bg-amber-50 px-3 py-4 font-semibold text-amber-900">Consommation 12 derniers mois (Depot E)</th>
+                    <th className="sticky top-0 z-10 bg-amber-50 px-3 py-4 font-semibold text-amber-900">Consommation moyenne par mois (12 mois)</th>
+                    <th className="sticky top-0 z-10 bg-slate-50 px-3 py-4 font-semibold">Derniere sortie (tous depots)</th>
                   </tr>
                 </thead>
                 <tbody>
                   {lignesAffichees.map((row) => (
                     <tr key={row.article_id} className="border-t border-slate-100">
-                      <td className="px-6 py-4 font-medium text-slate-900">{row.nom_article}</td>
-                      <td className="px-6 py-4 text-slate-600">{row.categorie || "-"}</td>
-                      <td className="px-6 py-4 text-slate-600">{row.sous_famille || "-"}</td>
-                      <td className="px-6 py-4 text-slate-600">{row.unite || "-"}</td>
+                      <td className="px-3 py-4 font-medium text-slate-900">{row.nom_article}</td>
+                      <td className="px-3 py-4 text-slate-600">{row.categorie || "-"}</td>
+                      <td className="px-3 py-4 text-slate-600">{row.sous_famille || "-"}</td>
+                      <td className="px-3 py-4 text-slate-600">{row.unite || "-"}</td>
                       <td
-                        className={`bg-sky-50/30 px-6 py-4 font-semibold ${
+                        className={`bg-sky-50/30 px-3 py-4 font-semibold ${
                           row.sortie_6_mois > 0 ? "text-sky-800" : "text-slate-400"
                         }`}
                       >
                         {formaterNombre(row.sortie_6_mois)}
                       </td>
-                      <td className="px-6 py-4 text-slate-600">{formaterNombre(row.moyenne_par_mois)}</td>
-                      <td className="px-6 py-4 text-slate-600">{formatDate(row.derniere_sortie)}</td>
+                      <td className="px-3 py-4 text-slate-600">{formaterNombre(row.moyenne_par_mois)}</td>
+                      <td className={`bg-amber-50/40 px-3 py-4 font-semibold ${row.consommation_12_mois > 0 ? "text-amber-900" : "text-slate-400"}`}>
+                        {formaterNombre(row.consommation_12_mois)}
+                      </td>
+                      <td className="bg-amber-50/40 px-3 py-4 text-slate-700">{formaterNombre(row.moyenne_par_mois_12)}</td>
+                      <td className="px-3 py-4 text-slate-600">{formatDate(row.derniere_sortie)}</td>
                     </tr>
                   ))}
                 </tbody>
