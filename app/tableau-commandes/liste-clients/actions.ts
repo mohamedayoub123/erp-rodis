@@ -1,11 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { upsertDateListeComment } from "@/app/commandes/marqueurs-statut";
+import { upsertCaseListeComment, upsertDateListeComment } from "@/app/commandes/marqueurs-statut";
 import { logAudit } from "@/lib/audit-log";
 import { chercherAutorisation, consommerAutorisations } from "@/lib/autorisations";
 import { ETAPE_DATE_CAMION } from "@/lib/autorisations-regles";
-import { estJourValide, extractDateListe, type ChampDateListe } from "@/lib/commandes";
+import { estJourValide, extractCaseListe, extractDateListe, type CaseListe, type ChampDateListe } from "@/lib/commandes";
 import { getCurrentStockUser } from "@/lib/stock-auth";
 import { supabaseServer } from "@/lib/supabase-server";
 import {
@@ -128,6 +128,42 @@ export async function dateListeAction(cle: string, champ: ChampDateListe, jour: 
     resume: `Commande ${numeroProforma} : ${libelle} ${date || "effacee"}`,
     avant: { [libelle]: dejaEcrite || null },
     apres: { [libelle]: date || null },
+  });
+
+  revalidatePath("/tableau-commandes/liste-clients");
+  return { ok: true, message: "" };
+}
+
+// Colonnes "Camion" (OK / NOK) et "Declaration" : memes droits que le bouton Livrer, rangees dans le commentaire de la commande (un camion), sans script SQL
+export async function caseListeAction(cle: string, champ: CaseListe, coche: boolean): Promise<Resultat> {
+  if (champ !== "camionOk" && champ !== "declaration") return { ok: false, message: "Ligne invalide : recharge la page." };
+  const controle = await verifier(cle);
+  if ("erreur" in controle) return controle.erreur;
+
+  const commandeId = Number(cle.slice("commande::".length));
+  const { data, error } = await supabaseServer.from("commandes").select("commentaire, numero_proforma").eq("id", commandeId).single();
+  if (error || !data) return { ok: false, message: "Commande introuvable : recharge la page." };
+
+  const avant = (data.commentaire as string | null) ?? "";
+  const voulu = coche === true;
+  if (extractCaseListe(avant, champ) === voulu) return { ok: true, message: "" };
+
+  const { error: erreurEcriture } = await supabaseServer
+    .from("commandes")
+    .update({ commentaire: upsertCaseListeComment(avant, champ, voulu) })
+    .eq("id", commandeId);
+  if (erreurEcriture) return { ok: false, message: "Impossible d'enregistrer, recommence." };
+
+  const numeroProforma = String(data.numero_proforma ?? `#${commandeId}`);
+  const libelle = champ === "camionOk" ? "camion" : "declaration";
+  await logAudit({
+    utilisateur: controle.utilisateur,
+    module: "Commandes",
+    action: "modification",
+    cible: numeroProforma,
+    resume: `Commande ${numeroProforma} : ${libelle} ${voulu ? "coche" : "decoche"}`,
+    avant: { [libelle]: !voulu },
+    apres: { [libelle]: voulu },
   });
 
   revalidatePath("/tableau-commandes/liste-clients");

@@ -77,6 +77,15 @@ export function extractDateListe(commentaire: string | null | undefined, champ: 
   return estJourValide(jour) ? jour : "";
 }
 
+// Cases a cocher de la Liste des clients, une par camion : "Camion" (OK / NOK) et "Declaration".
+export const MARQUEURS_CASE_LISTE = { camionOk: "CAMION_OK", declaration: "DECLARATION_OK" } as const;
+export type CaseListe = keyof typeof MARQUEURS_CASE_LISTE;
+
+export function extractCaseListe(commentaire: string | null | undefined, champ: CaseListe) {
+  const marque = `${MARQUEURS_CASE_LISTE[champ]}:oui`;
+  return (commentaire || "").split("|").some((part) => part.trim() === marque);
+}
+
 // PRET_STOCK_DATE : la case "Pret en stock" de la liste des commandes.
 export function extractPretStockDate(commentaire: string | null | undefined) {
   if (!commentaire) return "";

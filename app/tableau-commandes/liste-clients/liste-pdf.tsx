@@ -3,6 +3,7 @@
 // l'ecran. Les pages sont decoupees ici : une page trop longue serait reduite par le PDF.
 
 import { compterParStatut, type LigneAffichee, type StatutListe } from "@/lib/liste-clients-commandes";
+import { SigneCamion, SigneDeclaration } from "./signes";
 
 const STATUTS: Record<StatutListe, { libelle: string; fort: string; clair: string; texte: string }> = {
   BL_TRANSFORME: { libelle: "BL transformé", fort: "#16a34a", clair: "#dcfce7", texte: "#14532d" },
@@ -68,7 +69,7 @@ const STYLE = `
 }
 .liste-pdf { color: #0f172a; font-size: 11.5px; line-height: 1.35; }
 .liste-pdf, .liste-pdf * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-.liste-pdf .lp-page { display: flex; flex-direction: column; min-height: 99vh; padding: 10mm 8mm 7mm; break-after: page; box-sizing: border-box; }
+.liste-pdf .lp-page { display: flex; flex-direction: column; min-height: 99vh; padding: 10mm 5mm 7mm; break-after: page; box-sizing: border-box; }
 .liste-pdf .lp-page:last-child { break-after: auto; }
 .liste-pdf .lp-bandeau { display: flex; justify-content: space-between; align-items: flex-end; gap: 8mm; background: #0f172a; color: #fff; border-radius: 4mm; padding: 5mm 7mm; }
 .liste-pdf .lp-marque { font-size: 10px; font-weight: 700; letter-spacing: 0.2em; text-transform: uppercase; color: #fdba74; }
@@ -86,12 +87,14 @@ const STYLE = `
 .liste-pdf .lp-entete strong { font-size: 18px; font-weight: 900; }
 .liste-pdf .lp-entete span { color: #64748b; font-size: 10px; white-space: nowrap; }
 .liste-pdf table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 11px; }
-.liste-pdf th { background: #0f172a; color: #fff; font-size: 10px; font-weight: 700; text-align: left; padding: 2mm 2mm; vertical-align: bottom; }
-.liste-pdf td { padding: 1.4mm 2mm; border-bottom: 1px solid #fff; vertical-align: middle; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.liste-pdf th { background: #0f172a; color: #fff; font-size: 9px; font-weight: 700; text-align: left; padding: 2mm 1.2mm; vertical-align: bottom; }
+.liste-pdf td { padding: 1.4mm 1.5mm; border-bottom: 1px solid #fff; vertical-align: middle; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .liste-pdf .lp-centre { text-align: center; }
-.liste-pdf th.lp-centre, .liste-pdf td.lp-centre { padding-left: 1mm; padding-right: 1mm; }
+.liste-pdf th.lp-centre, .liste-pdf td.lp-centre { padding-left: 0.5mm; padding-right: 0.5mm; }
 .liste-pdf td.lp-entier { white-space: normal; overflow-wrap: anywhere; }
 .liste-pdf .lp-nom { font-weight: 800; }
+.liste-pdf td.lp-d { padding-left: 1mm; padding-right: 0; font-size: 10.5px; }
+.liste-pdf .lp-date-bl { font-size: 10px; white-space: nowrap; }
 .liste-pdf .lp-titre-couleur td { color: #fff; font-weight: 900; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; padding-top: 1.8mm; padding-bottom: 1.8mm; }
 .liste-pdf .lp-camion { font-size: 9.5px; font-weight: 600; color: #475569; margin-left: 1.5mm; }
 .liste-pdf .lp-aujourdhui { display: block; width: fit-content; margin-top: 0.6mm; border-radius: 3mm; background: #0f172a; color: #fff; font-size: 9px; font-weight: 800; padding: 0 2mm; }
@@ -162,14 +165,16 @@ export function ListePdf({ titre, editeLe, lignes }: { titre: string; editeLe: s
 
           <table>
             <colgroup>
-              <col style={{ width: "10mm" }} />
+              <col style={{ width: "8mm" }} />
               <col style={{ width: "27mm" }} />
               <col />
-              <col style={{ width: "23mm" }} />
-              <col style={{ width: "25mm" }} />
-              <col style={{ width: "23mm" }} />
-              <col style={{ width: "22mm" }} />
-              <col style={{ width: "22mm" }} />
+              <col style={{ width: "21mm" }} />
+              <col style={{ width: "19mm" }} />
+              <col style={{ width: "21mm" }} />
+              <col style={{ width: "21mm" }} />
+              <col style={{ width: "21mm" }} />
+              <col style={{ width: "11mm" }} />
+              <col style={{ width: "15mm" }} />
             </colgroup>
             <thead>
               <tr>
@@ -183,6 +188,8 @@ export function ListePdf({ titre, editeLe, lignes }: { titre: string; editeLe: s
                 <th>Mise à disposition</th>
                 <th>Planification chargement</th>
                 <th>Disponibilité camion</th>
+                <th className="lp-centre">Camion</th>
+                <th className="lp-centre">Déclaration</th>
               </tr>
             </thead>
             <tbody>
@@ -191,7 +198,7 @@ export function ListePdf({ titre, editeLe, lignes }: { titre: string; editeLe: s
                   const couleur = STATUTS[rangee.titre];
                   return (
                     <tr key={`titre-${rangee.titre}`} className="lp-titre-couleur">
-                      <td colSpan={8} style={{ background: couleur.fort }}>
+                      <td colSpan={10} style={{ background: couleur.fort }}>
                         {couleur.libelle} · {totaux[rangee.titre]} {camions(totaux[rangee.titre])}
                         {rangee.suite ? " (suite)" : ""}
                       </td>
@@ -222,16 +229,22 @@ export function ListePdf({ titre, editeLe, lignes }: { titre: string; editeLe: s
                     </td>
                     <td className="lp-entier" style={fond}>
                       {ligne.numeroBl ? <span className="lp-nom lp-bl">{ligne.numeroBl}</span> : null}
-                      {ligne.dateBl || (ligne.numeroBl ? "" : "-")}
+                      <span className="lp-date-bl">{ligne.dateBl || (ligne.numeroBl ? "" : "-")}</span>
                     </td>
-                    <td style={fond}>
+                    <td className="lp-d" style={fond}>
                       {ligne.dateIso ? <span className="lp-nom">{ligne.dateAffichee}</span> : <span className="lp-note">{ligne.dateAffichee || "Pas de date"}</span>}
                     </td>
-                    <td className="lp-nom" style={fond}>
+                    <td className="lp-nom lp-d" style={fond}>
                       {jourEcrit(ligne.planifChargement)}
                     </td>
-                    <td className="lp-nom" style={fond}>
+                    <td className="lp-nom lp-d" style={fond}>
                       {jourEcrit(ligne.dispoCamion)}
+                    </td>
+                    <td className="lp-centre" style={fond}>
+                      <SigneCamion ok={ligne.camionOk} />
+                    </td>
+                    <td className="lp-centre" style={fond}>
+                      <SigneDeclaration ok={ligne.declaration} taille={14} />
                     </td>
                   </tr>
                 );

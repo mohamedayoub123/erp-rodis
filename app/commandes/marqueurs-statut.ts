@@ -3,7 +3,7 @@
 
 import { statutBucket } from "@/lib/commandes";
 import { extractStatusDateValue } from "@/lib/commandes";
-import { estJourValide, MARQUEURS_DATE_LISTE, type ChampDateListe } from "@/lib/commandes";
+import { estJourValide, MARQUEURS_CASE_LISTE, MARQUEURS_DATE_LISTE, type CaseListe, type ChampDateListe } from "@/lib/commandes";
 
 function upsertStatusDateComment(
   commentaire: string | null | undefined,
@@ -140,6 +140,19 @@ export function upsertDateListeComment(commentaire: string | null | undefined, c
     .filter((part) => !part.startsWith(prefixe));
 
   if (estJourValide(jour)) parts.push(`${prefixe}${jour}`);
+  return parts.join(" | ");
+}
+
+// Case de la Liste des clients (camion OK, declaration) : cochee = marqueur "oui" ; decochee = retire.
+export function upsertCaseListeComment(commentaire: string | null | undefined, champ: CaseListe, coche: boolean) {
+  const prefixe = `${MARQUEURS_CASE_LISTE[champ]}:`;
+  const parts = (commentaire || "")
+    .split("|")
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .filter((part) => !part.startsWith(prefixe));
+
+  if (coche) parts.push(`${prefixe}oui`);
   return parts.join(" | ");
 }
 

@@ -19,6 +19,8 @@ const COLONNES = [
   { titre: "Date de mise à disposition", largeur: 19, centre: true },
   { titre: "Planification chargement", largeur: 17, centre: true },
   { titre: "Disponibilité camion", largeur: 16, centre: true },
+  { titre: "Camion", largeur: 10, centre: true },
+  { titre: "Déclaration", largeur: 13, centre: true },
   { titre: "Chargement aujourd'hui", largeur: 16, centre: true },
 ] as const;
 
@@ -96,6 +98,8 @@ export function construireClasseurListeClients(lignes: LigneAffichee[], titre: s
       dateExcel(ligne.dateIso) ?? (ligne.dateAffichee || "Pas de date"),
       dateExcel(ligne.planifChargement) ?? "-",
       dateExcel(ligne.dispoCamion) ?? "-",
+      ligne.camionOk ? "OK" : "NOK",
+      ligne.declaration ? "✓" : "✗",
       ligne.chargeAujourdhui ? "Oui" : "",
     ]);
     COLONNES.forEach((colonne, index) => {
@@ -107,6 +111,10 @@ export function construireClasseurListeClients(lignes: LigneAffichee[], titre: s
       // \/ = une vraie barre (sans le \, Excel met le separateur du poste, parfois un tiret)
       if (cellule.value instanceof Date) cellule.numFmt = "dd\\/mm\\/yyyy";
     });
+    // Camion (OK / NOK) et declaration (signe juste / croix) : en vert si c'est fait, en rouge sinon
+    for (const [colonne, fait, taille] of [[9, ligne.camionOk, 11], [10, ligne.declaration, 16]] as const) {
+      rangee.getCell(colonne).font = { bold: true, size: taille, color: { argb: fait ? "FF15803D" : "FFDC2626" } };
+    }
     const etat = rangee.getCell(4);
     etat.fill = fond(statut.fort);
     etat.font = { bold: true, color: { argb: "FFFFFFFF" } };
