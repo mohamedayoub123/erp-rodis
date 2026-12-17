@@ -185,7 +185,7 @@ export default async function RapportBalanceMatierePage({
               </h1>
               <p className="mt-2 text-sm text-slate-600">
                 Par code : vrac fabrique (kg) compare au carton fabrique converti en kg
-                (piece par carton x contenance), et l&apos;ecart matiere entre les deux.
+                (piece par carton x poids saisi a l&apos;Entree, sinon la contenance de l&apos;article), et l&apos;ecart matiere entre les deux.
               </p>
               {sinceDate ? (
                 <p className="mt-1 text-xs text-slate-400">

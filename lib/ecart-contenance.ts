@@ -55,6 +55,13 @@ export function depasseSeuil(ecart: number) {
   return Math.abs(ecart) > SEUIL_ECART_GRAMMES;
 }
 
+// Un poids saisi sert aux calculs en kg seulement s'il est a 50 % pres de la contenance de l'article : au-dela c'est une
+// faute de frappe, et le rapport garde la contenance ecrite.
+export function poidsPlausible(grammes: number, contenance: number | null | undefined) {
+  if (!(grammes > 0)) return false;
+  return !(contenance && contenance > 0) || !loin(grammes, contenance * 1000);
+}
+
 export function lireContenanceSaisie(saisie: string): { valeur: number } | { erreur: string } {
   const texte = saisie.trim().replace(",", ".");
   const valeur = Number(texte);

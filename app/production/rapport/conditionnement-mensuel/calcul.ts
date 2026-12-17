@@ -2,6 +2,8 @@ import { supabaseServer } from "@/lib/supabase-server";
 import { fetchMachinesConditionnement } from "@/lib/machines-conditionnement";
 import { hhmmDiffMinutes } from "@/lib/suivi-tirage-time";
 import { CHAMPS_ARRET } from "@/lib/arrets";
+import { poidsPlausible } from "@/lib/ecart-contenance";
+import { fetchPoidsReelByLigneCode } from "../lectures";
 
 // Rapport Conditionnement mensuel : une ligne par mois (date de la saisie Conditionnement, production_carton_entries).
 //  - machines demarrees : TOTAL des machines de tous les jours du mois = somme, pour chaque jour travaille, du nombre de machines
@@ -23,6 +25,7 @@ type EntreeCarton = {
   quantite: number | string | null;
   temps_demarage_lot: string | null;
   temps_arret_batch: string | null;
+  poids_reel: number | string | null;
 } & Record<(typeof CHAMPS_ARRET)[number], number | string | null>;
 
 export type LigneMois = {
@@ -70,7 +73,7 @@ export async function calculerConditionnementMensuel(): Promise<RapportCondition
       supabaseServer
         .from("production_carton_entries")
         .select(
-          `programme_ligne_id, code, date_jour, zone, chaine, quantite, temps_demarage_lot, temps_arret_batch, ${CHAMPS_ARRET.join(", ")}`
+          `programme_ligne_id, code, date_jour, zone, chaine, quantite, poids_reel, temps_demarage_lot, temps_arret_batch, ${CHAMPS_ARRET.join(", ")}`
         )
         .not("date_jour", "is", null)
         .order("id", { ascending: true })
@@ -100,26 +103,8 @@ export async function calculerConditionnementMensuel(): Promise<RapportCondition
     }
   }
 
-  // Poids reel releve en Conditionnement (grammes), par ligne + code
-  const poidsReel = new Map<string, number>();
-  for (let debut = 0; debut < ligneIds.length; debut += 150) {
-    const lot = ligneIds.slice(debut, debut + 150);
-    const lignes = await lirePages<{ programme_ligne_id: number; code: string | null; poids_reel: number | null }>(
-      (a, b) =>
-        supabaseServer
-          .from("production_rapports")
-          .select("programme_ligne_id, code, poids_reel")
-          .in("programme_ligne_id", lot)
-          .not("poids_reel", "is", null)
-          .range(a, b) as unknown as PromiseLike<{
-          data: { programme_ligne_id: number; code: string | null; poids_reel: number | null }[] | null;
-          error: unknown;
-        }>
-    );
-    for (const ligne of lignes) {
-      if (ligne.poids_reel && ligne.poids_reel > 0) poidsReel.set(`${ligne.programme_ligne_id}::${ligne.code ?? ""}`, ligne.poids_reel);
-    }
-  }
+  // Poids saisis a l'Entree du Conditionnement (grammes) : sert aux fournees qui n'en ont pas elles-memes
+  const poidsReel = await fetchPoidsReelByLigneCode(ligneIds);
 
   type Accumulateur = {
     machines: Set<string>;
@@ -155,7 +140,11 @@ export async function calculerConditionnementMensuel(): Promise<RapportCondition
 
     const articleId = articleParLigne.get(entree.programme_ligne_id) ?? null;
     const facteur = articleId !== null ? facteurParArticle.get(articleId) : undefined;
-    const grammes = poidsReel.get(`${entree.programme_ligne_id}::${entree.code ?? ""}`) ?? null;
+    // Le poids de CETTE fournee ; sinon celui des autres fournees du meme code ; sinon la contenance ecrite
+    const saisi = Number(entree.poids_reel ?? 0);
+    const grammes = poidsPlausible(saisi, facteur?.contenance)
+      ? saisi
+      : (poidsReel.get(`${entree.programme_ligne_id}::${entree.code ?? ""}`) ?? null);
     const contenance = grammes !== null ? grammes / 1000 : (facteur?.contenance ?? null);
     const pieces = facteur?.pieceParCarton ?? null;
     const convertible = pieces !== null && pieces > 0 && contenance !== null && contenance > 0;
