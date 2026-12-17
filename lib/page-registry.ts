@@ -172,6 +172,14 @@ export const PAGE_REGISTRY: PageDefinition[] = [
   },
   // Page absente de lib/pages-existantes.ts : fermee par defaut, seuls les admins y accedent tant qu'un admin ne l'accorde pas
   {
+    key: "listeArticlesPf",
+    module: "Stock",
+    label: "Liste des articles PF (contenance et ecarts)",
+    pathPrefixes: ["/gestion-stock-pf/liste"],
+    adminGroup: "Stock (Produit Fini)",
+  },
+  // Meme regle : fermee par defaut
+  {
     key: "stockLivraisonClientPf",
     module: "Stock",
     label: "Livraison par client PF (codes livres)",

@@ -26,6 +26,13 @@ const TILES = [
     description: "Liste des articles produit fini et matiere premiere.",
   },
   {
+    label: "Liste",
+    href: "/gestion-stock-pf/liste",
+    pageKey: "listeArticlesPf",
+    icon: "\u{1F4D1}",
+    description: "Articles avec leur contenance, sans contenance, et ecarts avec les poids saisis.",
+  },
+  {
     label: "Inventaire",
     href: "/stock/inventaire",
     pageKey: "inventairePf",

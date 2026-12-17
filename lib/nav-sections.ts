@@ -36,6 +36,7 @@ export const navItems: NavItem[] = [
     ],
     subLinks: [
       { href: "/stock", label: "Stock", pageKey: "stock" },
+      { href: "/gestion-stock-pf/liste", label: "Liste", pageKey: "listeArticlesPf" },
       { href: "/stock/rapport", label: "Rapport", pageKey: "stockRapportPf" },
       { href: "/stock/inventaire", label: "Inventaire", pageKey: "inventairePf" },
       { href: "/articles", label: "Articles", pageKey: "articlesHub" },
