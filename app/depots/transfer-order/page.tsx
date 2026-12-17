@@ -7,6 +7,7 @@ import { RefreshButton } from "@/app/_components/refresh-button";
 import { DeleteIconButton } from "@/app/_components/delete-icon-button";
 import { SubmitButton } from "@/app/_components/submit-button";
 import { formatDate } from "@/lib/format-date";
+import { bornesDateSaisie } from "@/lib/date-saisie";
 import { lirePagesAvecLimite } from "@/lib/lecteur-valide";
 import { lireArticlesMpPourFormulaires, type ArticleMpListe } from "@/lib/articles-mp-liste";
 import { lireArticlesPfListe, type ArticlePfListe } from "@/lib/articles-pf-liste";
@@ -236,6 +237,7 @@ export default async function TransferOrderListPage({ searchParams }: { searchPa
                   type="date"
                   name="date_jour"
                   defaultValue={new Date().toISOString().slice(0, 10)}
+                  {...bornesDateSaisie()}
                   className="rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none"
                 />
               </label>

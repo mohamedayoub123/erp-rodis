@@ -12,6 +12,7 @@ import type { PendingProgrammeRow } from "./types-dispatch";
 import { validateMachineTypeCompatibility } from "./controle-machines";
 import { performProgrammeLigneSave } from "./enregistrer-programme";
 import { assignDispatcherCodesAndInsert } from "./dispatcher";
+import { dateSaisieValide, messageDateSaisie } from "@/lib/date-saisie";
 
 // Next.js remplace tout throw non attrape venant d'une Server Action par un
 // message generique en production ("An error occurred in the Server
@@ -42,6 +43,10 @@ export async function saveProgrammeLigneBatchAction(
 
     if (!dateJour) {
       return { ok: false, message: "Choisis la date du programme avant d'enregistrer." };
+    }
+
+    if (!dateSaisieValide(dateJour)) {
+      return { ok: false, message: messageDateSaisie() };
     }
 
     let rows: PendingProgrammeRow[] = [];

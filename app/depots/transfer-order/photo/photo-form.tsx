@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ProduitPickerField } from "@/app/production/suivi-production/produit-picker-field";
 import type { ArticleTypePhoto, LigneLuePhoto } from "@/lib/transfer-order-photo";
 import { lireQuantite } from "@/lib/vrac-a-recuperer";
+import { bornesDateSaisie } from "@/lib/date-saisie";
 import { creerTransferOrderDepuisPhotoAction, lirePhotoTransferOrderAction } from "./actions";
 
 type ArticleOption = { id: number; label: string };
@@ -368,7 +369,7 @@ export function PhotoTransferOrderForm({ depots }: { depots: DepotOption[] }) {
           <div className="mt-4 grid gap-4 sm:grid-cols-3">
             <label className="grid gap-1 text-xs font-semibold text-slate-600">
               Date
-              <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={CHAMP} />
+              <input type="date" {...bornesDateSaisie()} value={date} onChange={(e) => setDate(e.target.value)} className={CHAMP} />
             </label>
             <label className="grid gap-1 text-xs font-semibold text-slate-600">
               Depot source{lu.depotSourceLu ? ` (photo : ${lu.depotSourceLu})` : ""}

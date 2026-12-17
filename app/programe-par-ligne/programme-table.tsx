@@ -17,7 +17,8 @@ import {
   type EntreeRepartition,
 } from "@/lib/programme-auto-quantites";
 import { MOIS_OPTIONS } from "../_components/date-jma-input";
-import type { LigneRow, ArticleOption, FabricationMachineOption, PrefillLigne, RowState, EtatLigne } from "./types-grille";
+import { bornesDateSaisie, dateSaisieValide, messageDateSaisie } from "@/lib/date-saisie";
+import type{ LigneRow, ArticleOption, FabricationMachineOption, PrefillLigne, RowState, EtatLigne } from "./types-grille";
 import { ProgrammeRow } from "./ligne-programme";
 
 // MachineCapacite/HEURES_PAR_JOUR/findCapaciteFabrication : voir
@@ -73,6 +74,9 @@ export function ProgrammeLigneTable({
     jourDate && moisDate && anneeDate
       ? `${anneeDate.padStart(4, "0")}-${moisDate.padStart(2, "0")}-${jourDate.padStart(2, "0")}`
       : "";
+  // Une annee mal tapee (20206...) partait ensuite sur les Transfer Orders et les mouvements de stock
+  const bornesDate = bornesDateSaisie();
+  const dateRefusee = dateJour !== "" && !dateSaisieValide(dateJour);
   // Change de valeur apres un Save reussi pour forcer le remontage de
   // toutes les lignes (vide tous les champs, comme si on rechargeait la
   // page) - la table est prete pour un nouveau programme.
@@ -416,6 +420,11 @@ export function ProgrammeLigneTable({
       return;
     }
 
+    if (dateRefusee) {
+      setErrorMessage(messageDateSaisie());
+      return;
+    }
+
     // Qt carton et vrac enregistres = ceux affiches (repartirJournee), pas une copie ancienne : les articles
     // d'une meme chaine se partagent ses 8 h, donc une ligne peut changer quand une autre change.
     const payload = Object.entries(rowsRef.current).map(([key, row]) => {
@@ -552,8 +561,8 @@ export function ProgrammeLigneTable({
           Annee
           <input
             type="number"
-            min="2020"
-            max="2100"
+            min={bornesDate.min.slice(0, 4)}
+            max={bornesDate.max.slice(0, 4)}
             placeholder="AAAA"
             value={anneeDate}
             onChange={(event) => setAnneeDate(event.target.value)}
@@ -561,7 +570,9 @@ export function ProgrammeLigneTable({
             className="w-24 rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none"
           />
         </label>
-        {dateJour ? (
+        {dateRefusee ? (
+          <p className="text-xs font-semibold text-red-700">{messageDateSaisie()}</p>
+        ) : dateJour ? (
           <p className="text-xs font-semibold text-emerald-700">
             Date choisie : {jourDate.padStart(2, "0")}{" "}
             {MOIS_OPTIONS.find((mois) => mois.value === moisDate)?.label} {anneeDate}

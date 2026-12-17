@@ -4,6 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { retournerConditionnementAction } from "./actions";
 import { formaterQuantite } from "@/lib/formats";
+import { bornesDateSaisie } from "@/lib/date-saisie";
 
 export type DepotOption = {
   id: number;
@@ -182,6 +183,7 @@ export function RetourConditionnementForm({
           <span>Date</span>
           <input
             type="date"
+            {...bornesDateSaisie()}
             value={dateJour}
             onChange={(event) => setDateJour(event.target.value)}
             className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none"

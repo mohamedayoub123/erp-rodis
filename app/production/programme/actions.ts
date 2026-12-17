@@ -8,6 +8,7 @@ import { canWritePageUser, getCurrentStockUser, isAdminUser } from "@/lib/stock-
 import { assignDispatcherCodesAndInsert } from "./dispatch-engine";
 import { type DispatchSourceRow } from "@/lib/dispatcher-shared";
 import { STATUT_PROGRAMME_OPTIONS } from "./constants";
+import { dateSaisieValide, messageDateSaisie } from "@/lib/date-saisie";
 
 async function requireProgrammeWriteAccess() {
   const currentUser = await getCurrentStockUser();
@@ -44,6 +45,11 @@ export async function createProgrammeAction(formData: FormData) {
   const dateJour = String(formData.get("date_jour") || "").trim() || new Date().toISOString().slice(0, 10);
   const remarque = String(formData.get("remarque") || "").trim() || null;
   const statut = String(formData.get("statut") || "").trim() || "En attente";
+
+  // Avant de prendre un numero : une date refusee ne doit pas en consommer un
+  if (!dateSaisieValide(dateJour)) {
+    throw new Error(messageDateSaisie());
+  }
 
   const { data: dernierProgramme } = await supabaseServer
     .from("programmes")

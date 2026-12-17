@@ -5,6 +5,7 @@ import { RefreshButton } from "@/app/_components/refresh-button";
 import { ProgrammeFormulaire } from "../programme-formulaire";
 import { createProgrammeAction } from "../actions";
 import { SubmitButton } from "@/app/_components/submit-button";
+import { bornesDateSaisie } from "@/lib/date-saisie";
 
 type ArticleRow = {
   id: number;
@@ -179,6 +180,7 @@ export default async function NouveauProgrammePage() {
                     type="date"
                     name="date_jour"
                     defaultValue={new Date().toISOString().slice(0, 10)}
+                    {...bornesDateSaisie()}
                     className="rounded-2xl border border-slate-200 px-4 py-3 text-sm font-normal text-slate-900 outline-none"
                   />
                 </label>

@@ -9,6 +9,7 @@ import { ListeACompleter } from "./a-completer";
 import { prochainJourDeTravail, type NonPlanifie, type RaisonNonPlanifie } from "@/lib/planification-calcul";
 import { jourChoisiValide, libelleMois, lireQuantites, moisValide } from "@/lib/pdp-calcul";
 import { capaciteDuMois, dernierJourDuMois } from "@/lib/capacite-mois";
+import { bornesDateSaisie } from "@/lib/date-saisie";
 import { AvisCapacite } from "@/app/production/pdp/avis-capacite";
 
 // La proposition lit commandes, stocks, recettes et programmes : quelques secondes
@@ -128,7 +129,7 @@ export default async function PlanificationPage({
                   type="date"
                   name="debut"
                   min={minimum}
-                  max={moisPdp ? dernierJourDuMois(moisPdp) : undefined}
+                  max={moisPdp ? dernierJourDuMois(moisPdp) : bornesDateSaisie().max}
                   required={Boolean(voulus)}
                   defaultValue={debut}
                   className="rounded-2xl border border-slate-200 px-4 py-3 text-sm font-normal text-slate-900"

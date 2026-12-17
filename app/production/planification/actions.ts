@@ -14,6 +14,7 @@ import { HEURES_PAR_JOUR, limitesDuLot, limitesMachineFabrication, type MachineC
 import { repartirJournee, TOLERANCE_CARTON } from "@/lib/programme-auto-quantites";
 import { typeAccepte } from "@/lib/machine-type-produit";
 import { computeArticleFamilyKey } from "@/lib/article-code-family";
+import { dateSaisieValide } from "@/lib/date-saisie";
 
 export type EtatFiche = { ok: boolean; message: string };
 
@@ -125,7 +126,7 @@ export async function creerProgrammesAction(jours: JourACreer[]): Promise<{ ok: 
     const aujourdhui = new Date().toISOString().slice(0, 10);
     for (const jour of [...jours].sort((a, b) => a.date.localeCompare(b.date))) {
       const echec = (message: string) => resultats.push({ date: jour.date, ok: false, message });
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(jour.date) || jour.date < aujourdhui) {
+      if (!dateSaisieValide(jour.date) || jour.date < aujourdhui) {
         echec("Date invalide ou passee.");
         continue;
       }

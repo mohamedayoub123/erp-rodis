@@ -2,6 +2,7 @@
 
 import { supabaseServer } from "@/lib/supabase-server";
 import { prochainNumero } from "@/lib/document-numbers";
+import { dateSaisieValide, messageDateSaisie } from "@/lib/date-saisie";
 import { type ArticleType, fetchLotsInDepot, totalAvailable } from "./stock-lots";
 
 // TO1.2026, TO2.2026... est fige a la creation (colonne numero) - jamais
@@ -50,6 +51,10 @@ export async function createTransferOrder(params: {
   }
   if (depotSourceId === depotDestinationId) {
     throw new Error("Le depot destination doit etre different du depot source.");
+  }
+  // La date passe ensuite sur les mouvements de stock : refusee avant de prendre un numero
+  if (!dateSaisieValide(dateJour)) {
+    throw new Error(messageDateSaisie());
   }
 
   const lignesValides = lignes.filter((ligne) => ligne.articleId > 0 && ligne.quantiteDemandee > 0);
