@@ -62,6 +62,7 @@ export function ListeClients({
   modeLivres = false,
   datesModifiables = { planification: false, camion: false },
   casesModifiables = false,
+  dispositionModifiable = false,
 }: {
   lignes: LigneAffichee[];
   peutLivrer?: boolean;
@@ -69,6 +70,8 @@ export function ListeClients({
   modeLivres?: boolean;
   datesModifiables?: Record<ChampDateListe, boolean>;
   casesModifiables?: boolean;
+  // Ecrire la date de mise a disposition (elle change la Note du Tableau de commande)
+  dispositionModifiable?: boolean;
 }) {
   const totaux = compterParStatut(lignes);
   const chargementsAujourdhui = lignes.filter((ligne) => ligne.chargeAujourdhui).length;
@@ -177,8 +180,28 @@ export function ListeClients({
                       <span className="block text-base font-bold text-slate-950">{ligne.numeroBl || "-"}</span>
                       {ligne.dateBl ? <span className="block text-xs font-semibold text-slate-700">{ligne.dateBl}</span> : null}
                     </td>
-                    <td className="hidden px-3 sm:px-1.5 py-2.5 text-base tabular-nums sm:table-cell sm:text-sm 2xl:text-base" title={ligne.note || undefined}>
-                      {ligne.dateIso ? (
+                    <td
+                      className={
+                        dispositionModifiable && !modeLivres
+                          ? "flex w-full flex-col items-start gap-1 px-3 pb-2 sm:table-cell sm:w-auto sm:px-1.5 sm:py-2.5"
+                          : "hidden px-3 sm:px-1.5 py-2.5 text-base tabular-nums sm:table-cell sm:text-sm 2xl:text-base"
+                      }
+                      title={ligne.note || undefined}
+                    >
+                      {dispositionModifiable && !modeLivres ? (
+                        <>
+                          <span className="text-xs font-bold text-slate-700 sm:hidden">{LIBELLE_DATE}</span>
+                          <DateListe
+                            cle={ligne.cle}
+                            champ="disposition"
+                            valeur={ligne.dateIso ?? ""}
+                            libelle={`${LIBELLE_DATE} : ${ligne.client} ${ligne.numeroProforma}`.trim()}
+                            // La liste est rangee par date : on attend un peu pour que la ligne ne change pas de place pendant la frappe
+                            delai={2500}
+                          />
+                          {!ligne.dateIso && ligne.dateAffichee ? <span className="block text-xs font-semibold text-slate-700">{ligne.dateAffichee}</span> : null}
+                        </>
+                      ) : ligne.dateIso ? (
                         <span className="font-black text-slate-950">{ligne.dateAffichee}</span>
                       ) : ligne.dateAffichee ? (
                         <span className="text-sm font-semibold text-slate-700">{ligne.dateAffichee}</span>

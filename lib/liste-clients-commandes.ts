@@ -77,6 +77,17 @@ export function lireDateDeLaNote(note: string | null | undefined): { iso: string
   return { iso: `${annee}-${deux(mois)}-${deux(jour)}`, affichee: `${deux(jour)}/${deux(mois)}/${annee}` };
 }
 
+// Change la date ecrite dans la Note sans toucher au reste du texte (iso "AAAA-MM-JJ" ; vide = la date est retiree). Ecrite comme dans les Notes :
+// 7/12/26, ou avec l'annee a 4 chiffres si la Note l'avait deja ainsi.
+export function ecrireDateDansLaNote(note: string | null | undefined, iso: string): string {
+  const texte = String(note ?? "").trim();
+  const trouve = DATE_DANS_NOTE.exec(texte);
+  const [annee = "", mois = "", jour = ""] = iso.split("-");
+  const nouvelle = iso ? `${Number(jour)}/${Number(mois)}/${trouve && trouve[3].length === 4 ? annee : annee.slice(2)}` : "";
+  if (!trouve) return [nouvelle, texte].filter(Boolean).join(" ");
+  return `${texte.slice(0, trouve.index)}${nouvelle}${texte.slice(trouve.index + trouve[0].length)}`.replace(/ {2,}/g, " ").trim();
+}
+
 // "4070-3" -> numero 4070, camion 3 ; "4070" -> numero 4070, camion 1 (le 1er camion n'a pas de suffixe)
 function decouperProforma(numero: string) {
   const texte = numero.trim();

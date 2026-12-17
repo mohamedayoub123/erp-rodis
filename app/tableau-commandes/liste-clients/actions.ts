@@ -6,7 +6,8 @@ import { logAudit } from "@/lib/audit-log";
 import { chercherAutorisation, consommerAutorisations } from "@/lib/autorisations";
 import { ETAPE_DATE_CAMION } from "@/lib/autorisations-regles";
 import { estJourValide, extractCaseListe, extractDateListe, type CaseListe, type ChampDateListe } from "@/lib/commandes";
-import { getCurrentStockUser } from "@/lib/stock-auth";
+import { ecrireDateDansLaNote } from "@/lib/liste-clients-commandes";
+import { canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
 import { supabaseServer } from "@/lib/supabase-server";
 import {
   aujourdhuiTogo,
@@ -21,6 +22,7 @@ import {
   SQL_LISTE_CLIENTS_CHARGEMENTS,
   SQL_LISTE_CLIENTS_LIVRES,
 } from "@/lib/liste-clients-livres";
+import { buildCommandeKey } from "../family-data";
 
 // Boutons de la page Liste des clients : "Livrer" / "Remettre dans la liste" et la case "Chargement aujourd'hui". Reserves a David et aux admins (ayoub,
 // mayoub), verifies ici cote serveur (le bouton cache ne suffit pas). Les 2 dates ont leurs propres regles (lib/liste-clients-livres.ts).
@@ -130,6 +132,68 @@ export async function dateListeAction(cle: string, champ: ChampDateListe, jour: 
     apres: { [libelle]: date || null },
   });
 
+  revalidatePath("/tableau-commandes/liste-clients");
+  return { ok: true, message: "" };
+}
+
+type CommandeAvecNote = {
+  id: number;
+  client: string | null;
+  mode_chargement: string | null;
+  numero_proforma: string | null;
+  note_tableau_commande: string | null;
+  created_at: string;
+};
+
+// "Date de mise a disposition" : c'est la date de la ligne "Note" du Tableau de commande, partagee par tous les camions d'un proforma. La changer ici
+// change la Note (portee par la 1ere commande non livree du proforma, comme dans le Tableau). Meme droit que pour ecrire la Note dans le Tableau.
+export async function dateDispositionAction(cle: string, jour: string): Promise<Resultat> {
+  const controle = await verifier(cle, (utilisateur) => canWritePageUser(utilisateur, "commandesDetail"), "Tu n'as pas le droit d'ecrire cette date.");
+  if ("erreur" in controle) return controle.erreur;
+  const date = String(jour ?? "");
+  if (date && !estJourValide(date)) return { ok: false, message: "Date invalide : verifie l'annee." };
+
+  const commandes: CommandeAvecNote[] = [];
+  for (let debut = 0; ; debut += 1000) {
+    const { data, error } = await supabaseServer
+      .from("commandes")
+      .select("id, client, mode_chargement, numero_proforma, note_tableau_commande, created_at")
+      .neq("statut", "LIVREE")
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(debut, debut + 999);
+    if (error) return { ok: false, message: "Impossible d'enregistrer, recommence." };
+    const lot = (data as CommandeAvecNote[] | null) ?? [];
+    commandes.push(...lot);
+    if (lot.length < 1000) break;
+  }
+
+  const commandeId = Number(cle.slice("commande::".length));
+  const commande = commandes.find((c) => c.id === commandeId);
+  if (!commande) return { ok: false, message: "Commande introuvable : recharge la page." };
+  const groupe = commandes.filter((c) => buildCommandeKey(c) === buildCommandeKey(commande));
+  const premiere = groupe[0];
+  const avant = String(premiere.note_tableau_commande ?? "").trim();
+  const apres = ecrireDateDansLaNote(avant, date);
+  if (apres === avant) return { ok: true, message: "" };
+
+  // Camions crees au meme instant que la 1ere commande : le Tableau peut prendre l'un ou l'autre, ils recoivent la meme Note
+  const cibles = groupe.filter((c) => c.created_at === premiere.created_at).map((c) => c.id);
+  const { error } = await supabaseServer.from("commandes").update({ note_tableau_commande: apres || null }).in("id", cibles);
+  if (error) return { ok: false, message: "Impossible d'enregistrer, recommence." };
+
+  const numeroProforma = String(premiere.numero_proforma ?? `#${premiere.id}`);
+  await logAudit({
+    utilisateur: controle.utilisateur,
+    module: "Commandes",
+    action: "modification",
+    cible: numeroProforma,
+    resume: `Commande ${numeroProforma} : Note du Tableau de commande "${apres}"`,
+    avant: { note: avant || null },
+    apres: { note: apres || null },
+  });
+
+  revalidatePath("/tableau-commandes");
   revalidatePath("/tableau-commandes/liste-clients");
   return { ok: true, message: "" };
 }

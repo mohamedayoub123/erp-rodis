@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { EVENEMENT_AUTORISATIONS } from "@/app/_components/panneau-autorisations";
 import { estJourValide, type ChampDateListe } from "@/lib/commandes";
-import { dateListeAction } from "./actions";
+import { dateDispositionAction, dateListeAction } from "./actions";
 
 // Date a ecrire sur une ligne de la liste. Une date pas finie n'efface pas celle deja enregistree.
 //  * Sans "confirmer" (planification du chargement) : enregistree toute seule, peu apres la saisie et quand on quitte la case.
@@ -15,12 +15,16 @@ export function DateListe({
   valeur,
   libelle,
   confirmer = false,
+  delai = 900,
 }: {
   cle: string;
-  champ: ChampDateListe;
+  // "disposition" : la date de mise a disposition, qui s'ecrit dans la Note du Tableau de commande
+  champ: ChampDateListe | "disposition";
   valeur: string;
   libelle: string;
   confirmer?: boolean;
+  // Temps sans frappe avant l'enregistrement automatique
+  delai?: number;
 }) {
   const saisie = useRef<HTMLInputElement>(null);
   const derniere = useRef(valeur);
@@ -60,7 +64,8 @@ export function DateListe({
     setVientDEnregistrer(false);
     demarrer(async () => {
       try {
-        const reponse = await dateListeAction(cle, champ, jour);
+        const reponse: { ok: boolean; message: string; demande?: boolean } =
+          champ === "disposition" ? await dateDispositionAction(cle, jour) : await dateListeAction(cle, champ, jour);
         if (reponse.ok) {
           setVientDEnregistrer(true);
           return;
@@ -95,7 +100,7 @@ export function DateListe({
               return;
             }
             clearTimeout(attente.current);
-            attente.current = setTimeout(enregistrer, 900);
+            attente.current = setTimeout(enregistrer, delai);
           }}
           onBlur={confirmer ? undefined : enregistrer}
           onKeyDown={(evenement) => {
