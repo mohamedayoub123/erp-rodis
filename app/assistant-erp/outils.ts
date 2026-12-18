@@ -7,6 +7,7 @@ import { lireToutesLesLignes } from "@/lib/lire-toutes-les-lignes";
 import { decouper } from "@/lib/decouper";
 import { nomCorrespond } from "@/lib/recherche-texte";
 import { dossierKey } from "@/lib/dossier-import-mp";
+import { fetchPlCodeByGroupeId } from "@/lib/programme-numbering";
 import { lireArticlesMp, lireImportsBc, lireLignesBc, lireStatutsDossiers } from "@/app/stock/matiere-premiere/lectures";
 import { computeStatutBc } from "@/app/stock/matiere-premiere/bc/constants";
 import { DROITS, type FamilleArticle } from "./droits";
@@ -295,6 +296,171 @@ async function commandesClientsPf(entree: Record<string, unknown>, utilisateur: 
   };
 }
 
+// --- 4) D'ou vient le stock de produit fini : les codes en stock et la PL qui les a fabriques ---------------------------------
+
+type LotPf = {
+  article_id: number;
+  numero_lot: string | null;
+  depot_id: number | null;
+  date_jour: string | null;
+  date_fabrication: string | null;
+  qte_entree: number | null;
+  qte_sortie: number | null;
+  source_import: string | null;
+};
+type LigneProgramme = { id: number; groupe_id: number | null; produit: string | null; article_id: number | null; programe: string | null; numero_lot: string | null };
+
+const MAX_CODES_PAR_ARTICLE = 25;
+const RECHERCHES_EN_PARALLELE = 6;
+
+function origineDeLaSaisie(source: string | null) {
+  if (!source) return "inconnue";
+  if (source.startsWith("web:entree-production")) return "entree de production (ERP)";
+  if (source.startsWith("entrer:")) return "ancienne saisie (Entrer)";
+  return source;
+}
+
+async function origineStockPf(entree: Record<string, unknown>, utilisateur: string): Promise<ResultatOutil> {
+  const ids = lireIds(entree);
+  await exigerDroit(utilisateur, DROITS.stockPf, "le stock produit fini");
+  const peutVoirPl = await peutVoirUneDes(utilisateur, DROITS.programmesPf);
+
+  const [articlesLus, depotsLus, lotsLus] = await Promise.all([
+    supabaseServer.from("articles").select("id, nom_article, depot_id").in("id", ids),
+    supabaseServer.from("depots").select("id, nom"),
+    lireToutesLesLignes<LotPf>((from, to) =>
+      supabaseServer
+        .from("lots_stock")
+        .select("article_id, numero_lot, depot_id, date_jour, date_fabrication, qte_entree, qte_sortie, source_import")
+        .in("article_id", ids)
+        .order("id", { ascending: true })
+        .range(from, to)
+    ),
+  ]);
+  if (articlesLus.error) throw new ErreurOutil(`Lecture des articles impossible pour le moment (${articlesLus.error.message}).`);
+  const articles = (articlesLus.data ?? []) as { id: number; nom_article: string; depot_id: number | null }[];
+  const nomsDepots = new Map(((depotsLus.data ?? []) as { id: number; nom: string }[]).map((d) => [d.id, d.nom]));
+  const lots = reussir(lotsLus, "le stock produit fini par code");
+
+  // Un code = un numero de lot du produit fini ; le depot d'un lot sans depot est celui de la fiche de l'article (comme le stock actuel)
+  type Code = { code: string; stock: number; depots: Map<string, number>; derniereEntree: string | null; dateFabrication: string | null; sources: Set<string> };
+  const parArticle = new Map<number, Map<string, Code>>();
+  for (const lot of lots) {
+    const article = articles.find((a) => a.id === lot.article_id);
+    const codes = parArticle.get(lot.article_id) ?? new Map<string, Code>();
+    parArticle.set(lot.article_id, codes);
+    const cle = (lot.numero_lot ?? "").trim() || "(sans code)";
+    const fiche = codes.get(cle) ?? { code: cle, stock: 0, depots: new Map<string, number>(), derniereEntree: null, dateFabrication: null, sources: new Set<string>() };
+    codes.set(cle, fiche);
+    const quantite = Number(lot.qte_entree ?? 0) - Number(lot.qte_sortie ?? 0);
+    fiche.stock += quantite;
+    const depot = nomsDepots.get(lot.depot_id ?? article?.depot_id ?? -1) ?? "depot inconnu";
+    fiche.depots.set(depot, (fiche.depots.get(depot) ?? 0) + quantite);
+    if (Number(lot.qte_entree ?? 0) > 0) {
+      if (lot.date_jour && (!fiche.derniereEntree || lot.date_jour > fiche.derniereEntree)) fiche.derniereEntree = lot.date_jour;
+      if (lot.date_fabrication && (!fiche.dateFabrication || lot.date_fabrication > fiche.dateFabrication)) fiche.dateFabrication = lot.date_fabrication;
+      fiche.sources.add(origineDeLaSaisie(lot.source_import));
+    }
+  }
+
+  // Les codes qui ont du stock, du plus gros au plus petit (au plus MAX_CODES_PAR_ARTICLE par article)
+  const gardes = new Map<number, { codes: Code[]; total: number; ignores: number }>();
+  for (const article of articles) {
+    const tous = [...(parArticle.get(article.id)?.values() ?? [])];
+    const enStock = tous.filter((c) => Math.abs(c.stock) > 0.0001).sort((a, b) => b.stock - a.stock);
+    gardes.set(article.id, { codes: enStock.slice(0, MAX_CODES_PAR_ARTICLE), total: tous.reduce((s, c) => s + c.stock, 0), ignores: Math.max(0, enStock.length - MAX_CODES_PAR_ARTICLE) });
+  }
+
+  // Les PL de chaque code pour CE produit : les lignes de programme qui portent le code (dans numero_lot, plusieurs codes separes par des virgules).
+  // Un meme code peut etre sur plusieurs PL : celle qui l'a vraiment fabrique est celle ou des cartons / emballages ont ete saisis avec ce code.
+  type PlDuCode = { pl: string | null; mb: string | null; aFabrique: boolean };
+  const plParCleCode = new Map<string, PlDuCode[]>();
+  if (peutVoirPl) {
+    const paires = [...gardes.entries()].flatMap(([articleId, g]) => g.codes.filter((c) => c.code !== "(sans code)").map((c) => ({ articleId, code: c.code })));
+    const codesAChercher = [...new Set(paires.map((p) => p.code))];
+
+    const lignesParCode = new Map<string, LigneProgramme[]>();
+    for (const paquet of decouper(codesAChercher, RECHERCHES_EN_PARALLELE)) {
+      const reponses = await Promise.all(
+        paquet.map((code) =>
+          supabaseServer
+            .from("programme_lignes")
+            .select("id, groupe_id, produit, article_id, programe, numero_lot")
+            .ilike("numero_lot", `%${code.replace(/[%_\\]/g, (c) => "\\" + c)}%`)
+            .order("id", { ascending: true })
+            .limit(100)
+        )
+      );
+      reponses.forEach((r, i) => {
+        if (r.error) throw new ErreurOutil(`Lecture des programmes impossible pour le moment (${r.error.message}).`);
+        const code = paquet[i].toLowerCase();
+        lignesParCode.set(
+          paquet[i],
+          ((r.data ?? []) as LigneProgramme[]).filter((l) => (l.numero_lot ?? "").split(",").some((m) => m.trim().toLowerCase() === code))
+        );
+      });
+    }
+
+    // Les lignes ou ce code a ete saisi (cartons, emballage, vrac, rapport de fabrication) : celles qui ont reellement travaille
+    const lignesTravaillees = new Set<string>();
+    for (const table of ["production_carton_entries", "production_emballage_entries", "production_vrac_entries", "production_rapports"]) {
+      for (const paquet of decouper(codesAChercher, 100)) {
+        const lues = await lireToutesLesLignes<{ code: string; programme_ligne_id: number | null }>((from, to) =>
+          supabaseServer.from(table).select("code, programme_ligne_id").in("code", paquet).order("id", { ascending: true }).range(from, to)
+        );
+        for (const l of reussir(lues, "les saisies de production")) if (l.programme_ligne_id !== null) lignesTravaillees.add(`${l.code.toLowerCase()}::${l.programme_ligne_id}`);
+      }
+    }
+
+    const codesPl = [...lignesParCode.values()].some((ls) => ls.some((l) => l.groupe_id !== null)) ? await fetchPlCodeByGroupeId() : new Map<number, string>();
+    for (const { articleId, code } of paires) {
+      const nomArticle = (articles.find((a) => a.id === articleId)?.nom_article ?? "").trim().toLowerCase();
+      const memeProduit = (lignesParCode.get(code) ?? []).filter((l) => l.article_id === articleId || (l.produit ?? "").trim().toLowerCase() === nomArticle);
+      const parPl = new Map<string, PlDuCode>();
+      for (const ligne of memeProduit) {
+        const aFabrique = lignesTravaillees.has(`${code.toLowerCase()}::${ligne.id}`);
+        // Une fiche ajoutee a la main hors de tout PL (pas de groupe) n'est montree que si elle a fabrique
+        if (ligne.groupe_id === null && !aFabrique) continue;
+        const nom = ligne.groupe_id !== null ? (codesPl.get(ligne.groupe_id) ?? `PL-${ligne.groupe_id}`) : null;
+        const cle = nom ?? "(hors PL)";
+        const deja = parPl.get(cle);
+        parPl.set(cle, { pl: nom, mb: deja?.mb ?? (ligne.programe?.trim() || null), aFabrique: (deja?.aFabrique ?? false) || aFabrique });
+      }
+      plParCleCode.set(`${articleId}::${code}`, [...parPl.values()].sort((a, b) => Number(b.aFabrique) - Number(a.aFabrique) || (a.pl ?? "").localeCompare(b.pl ?? "")));
+    }
+  }
+
+  return {
+    page: peutVoirPl ? "Stock > Stock Actuel PF (codes en stock) et Production > Rapport > Flux par Code (PL de chaque code)" : "Stock > Stock Actuel PF",
+    donnees: {
+      explication:
+        "Chaque code est un lot fabrique ; le stock est en cartons. pl = les programmes de production (PL) qui portent ce code pour ce produit : un code peut etre sur plusieurs PL ; celle(s) avec a_fabrique_ce_code = true ont vraiment fabrique (cartons ou emballages saisis avec ce code), les autres etaient seulement prevues. pl vide = aucune PL retrouvee pour ce code (souvent une ancienne entree). mb = champ Programme de la ligne.",
+      ...(peutVoirPl ? {} : { pl_non_visible: "Cet utilisateur ne voit pas les pages des programmes : ne donne aucune PL, seulement les codes." }),
+      articles: articles.map((article) => {
+        const g = gardes.get(article.id) ?? { codes: [], total: 0, ignores: 0 };
+        return {
+          id: article.id,
+          nom: article.nom_article,
+          stock_total_cartons: arrondi(g.total),
+          codes_en_stock: g.codes.map((c) => {
+            const pls = plParCleCode.get(`${article.id}::${c.code}`);
+            return {
+              code: c.code,
+              cartons_en_stock: arrondi(c.stock),
+              depots: [...c.depots.entries()].filter(([, q]) => Math.abs(q) > 0.0001).map(([depot, q]) => ({ depot, cartons: arrondi(q) })),
+              derniere_entree_en_stock: jour(c.derniereEntree),
+              date_fabrication: jour(c.dateFabrication),
+              saisie: [...c.sources].join(", ") || null,
+              ...(peutVoirPl ? { pl: (pls ?? []).map((p) => ({ pl: p.pl ?? "fiche ajoutee hors PL", mb: p.mb, a_fabrique_ce_code: p.aFabrique })) } : {}),
+            };
+          }),
+          ...(g.ignores > 0 ? { codes_non_montres: g.ignores } : {}),
+        };
+      }),
+    },
+  };
+}
+
 // --- Les outils donnes a l'IA -------------------------------------------------------------------------------------------
 
 type Outil = {
@@ -311,7 +477,7 @@ const OUTILS: Outil[] = [
     definition: {
       name: "chercher_article",
       description:
-        "Cherche des articles par leur nom et rend leurs numeros (id). A faire en premier : les autres outils demandent ces numeros. famille \"mp\" = matiere premiere ET articles de conditionnement (etiquettes, flacons, bouchons, cartons...) ; famille \"pf\" = produits finis. Mets quelques mots courts du nom, sans faute si possible (ex: \"etiquette gel 500ml\"). Si rien n'est trouve, reessaie avec moins de mots ou dans l'autre famille.",
+        "Cherche des articles par leur nom et rend leurs numeros (id). A faire en premier : les autres outils demandent ces numeros. famille \"mp\" = matiere premiere ET articles de conditionnement vides (etiquettes, flacons, bouchons, cartons d'emballage...) ; famille \"pf\" = produits finis (ce que l'usine fabrique et vend, stock en cartons : \"les cartons de la creme X en stock\" = le produit fini X). Mets quelques mots courts du nom, sans faute si possible (ex: \"etiquette gel 500ml\"). Si rien n'est trouve, reessaie avec moins de mots ou dans l'autre famille.",
       input_schema: {
         type: "object",
         properties: {
@@ -335,6 +501,20 @@ const OUTILS: Outil[] = [
           article_ids: { type: "array", items: { type: "integer" }, description: "Numeros trouves avec chercher_article" },
         },
         required: ["famille", "article_ids"],
+      },
+    },
+  },
+  {
+    droits: DROITS.stockPf,
+    executer: origineStockPf,
+    definition: {
+      name: "origine_stock_pf",
+      description:
+        "D'ou vient le stock d'un PRODUIT FINI (jusqu'a 20 articles) : les codes (lots) qui sont en stock avec leurs cartons, le depot, la date d'entree en stock, et de quelle PL (programme de production) chaque code a ete fabrique. A utiliser pour \"de quelle PL viennent les cartons en stock\", \"quels codes sont en stock\".",
+      input_schema: {
+        type: "object",
+        properties: { article_ids: { type: "array", items: { type: "integer" }, description: "Numeros d'articles produit fini trouves avec chercher_article (famille pf)" } },
+        required: ["article_ids"],
       },
     },
   },

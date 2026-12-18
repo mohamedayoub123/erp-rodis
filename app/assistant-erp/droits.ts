@@ -11,6 +11,8 @@ export const DROITS = {
   // Produits finis
   chercherPf: ["articlesProduitFini", "stockActuelPf", "stock", "commandesListe"],
   stockPf: ["stockActuelPf", "stock"],
+  // De quelle PL (programme de production) vient le stock : les pages qui montrent le numero de PL d'un code
+  programmesPf: ["productionRapportFluxCode", "historiqueProgramme", "historiqueProgrammeDispatcher"],
   commandesClients: ["commandesListe"],
 } as const;
 

@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { enregistrerUsageIa } from "@/lib/usage-ia";
 
 // Lecture de la photo d'un Transfer Order d'un autre systeme par Claude (vision) :
 // l'IA ne fait que RECOPIER ce qui est ecrit (depots, date, lignes nom + quantite).
@@ -69,7 +70,8 @@ export function messageCompteAnthropic(error: unknown): string | null {
 
 export async function lireTransferOrderSurPhoto(
   imageBase64: string,
-  mediaType: "image/jpeg" | "image/png" | "image/webp"
+  mediaType: "image/jpeg" | "image/png" | "image/webp",
+  utilisateur?: string | null
 ): Promise<ExtractionPhotoTo> {
   const apiKey = nettoyerCleAnthropic(process.env.ANTHROPIC_API_KEY);
   if (!apiKey) throw new Error("CLE_ANTHROPIC_ABSENTE");
@@ -89,6 +91,15 @@ export async function lireTransferOrderSurPhoto(
         ],
       },
     ],
+  });
+
+  // Compte la depense (page Admin > Depense IA), meme quand la lecture echoue juste apres
+  await enregistrerUsageIa({
+    fonction: "photo_to",
+    utilisateur,
+    modele: reponse.model || MODELE_LECTURE,
+    jetonsEntree: reponse.usage?.input_tokens ?? 0,
+    jetonsSortie: reponse.usage?.output_tokens ?? 0,
   });
 
   if (reponse.stop_reason === "max_tokens") {

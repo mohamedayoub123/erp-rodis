@@ -2,8 +2,9 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { getCurrentStockUser } from "@/lib/stock-auth";
+import { enregistrerUsageIa } from "@/lib/usage-ia";
 import { messageCompteAnthropic, nettoyerCleAnthropic } from "@/lib/transfer-order-photo-lecture";
-import { ErreurAssistant, repondre } from "./boucle";
+import { ErreurAssistant, MODELE_ASSISTANT, repondre } from "./boucle";
 import { executerOutil, outilsDisponibles } from "./outils";
 
 export type ReponseAssistant = { ok: true; reponse: string; pages: string[] } | { ok: false; message: string };
@@ -39,6 +40,8 @@ export async function poserQuestionErpAction(question: string): Promise<ReponseA
   const cle = nettoyerCleAnthropic(process.env.ANTHROPIC_API_KEY);
   if (!cle) return { ok: false, message: "L'assistant n'est pas encore active : il manque la cle ANTHROPIC_API_KEY dans les reglages de Vercel." };
 
+  // La depense de la question (tous les tours de l'IA), comptee meme si la reponse echoue ensuite
+  const depense = { modele: MODELE_ASSISTANT, jetonsEntree: 0, jetonsSortie: 0 };
   try {
     const resultat = await repondre({
       client: new Anthropic({ apiKey: cle, maxRetries: 1, timeout: 60_000 }),
@@ -46,6 +49,11 @@ export async function poserQuestionErpAction(question: string): Promise<ReponseA
       outils,
       executer: (nom, entree) => executerOutil(nom, entree, utilisateur),
       aujourdhui: jourFrancais(),
+      surUsage: (usage) => {
+        depense.modele = usage.modele;
+        depense.jetonsEntree += usage.jetonsEntree;
+        depense.jetonsSortie += usage.jetonsSortie;
+      },
     });
     // Trace dans les journaux du serveur (qui a demande quoi, combien de lectures et de jetons)
     console.log("[assistant]", JSON.stringify({ utilisateur, question: texte, outils: resultat.outils, tours: resultat.tours, entree: resultat.jetonsEntree, sortie: resultat.jetonsSortie }));
@@ -56,5 +64,7 @@ export async function poserQuestionErpAction(question: string): Promise<ReponseA
     if (messageCompte) return { ok: false, message: messageCompte };
     console.error("assistant: echec", error);
     return { ok: false, message: "L'assistant n'a pas pu repondre pour le moment. Reessaie dans un moment." };
+  } finally {
+    await enregistrerUsageIa({ fonction: "question", utilisateur, ...depense });
   }
 }

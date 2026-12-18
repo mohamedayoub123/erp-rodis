@@ -112,10 +112,18 @@ function couverture(tapes: string[], titre: string[]) {
 const MOTS_VIDES = new Set(["le", "la", "les", "un", "une", "des", "du", "de", "si", "ya", "sur", "ou", "et", "en", "au", "aux", "pour", "je", "veux", "savoir"]);
 
 // Ce que tape quelqu'un retrouve-t-il ce nom ? Chaque mot utile doit commencer un mot du nom (une faute de frappe est permise).
+// "300 ml" et "300ml" sont le meme mot : le chiffre et son unite sont recolles des deux cotes avant de comparer
+const motsAvecUnites = (texte: string) =>
+  normaliser(texte)
+    .replace(/(\d) (ml|cl|l|g|gr|grs|kg|mg)\b/g, "$1$2")
+    .split(" ")
+    .filter(Boolean)
+    .map(sansDoubles);
+
 export function nomCorrespond(nom: string, requete: string) {
-  const voulus = mots(requete).filter((mot) => mot.length >= 2 && !MOTS_VIDES.has(mot));
+  const voulus = motsAvecUnites(requete).filter((mot) => mot.length >= 2 && !MOTS_VIDES.has(mot));
   if (voulus.length === 0) return false;
-  const motsNom = mots(nom);
+  const motsNom = motsAvecUnites(nom);
   return voulus.every((voulu) => motsNom.some((mot) => correspondance(voulu, mot) > 0));
 }
 

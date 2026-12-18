@@ -73,7 +73,7 @@ export async function lirePhotoTransferOrderAction(
     // La lecture par l'IA et le chargement des articles se font EN MEME TEMPS : la duree totale
     // est celle du plus long des deux, pas leur somme. Le navigateur envoie toujours un JPEG
     // (photo reduite avant l'envoi).
-    const extractionEnCours = lireTransferOrderSurPhoto(image, "image/jpeg");
+    const extractionEnCours = lireTransferOrderSurPhoto(image, "image/jpeg", utilisateur);
     // La photo est aussi gardee cote serveur pendant la lecture (sans attendre) : a la creation du TO,
     // elle sera simplement rattachee, sans que le telephone doive la renvoyer. Une relecture
     // remplace la photo temporaire precedente.
