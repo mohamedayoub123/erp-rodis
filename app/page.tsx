@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { getCurrentStockUser, getPageViewMap, getUserPermissions } from "@/lib/stock-auth";
 import { isSectionVisible } from "@/lib/nav-sections";
+import { pagesDeRecherche } from "@/lib/recherche-pages";
+import { RechercheAccueil } from "@/app/_components/recherche-accueil";
 
 const mainButtons = [
   {
@@ -103,6 +105,7 @@ export default async function HomePage() {
     if (!pageKey) return true;
     return isSectionVisible(pageKey, pageViewMap);
   });
+  const pagesRecherche = pagesDeRecherche(pageViewMap, canManageUsers);
 
   return (
     <main className="min-h-screen bg-[linear-gradient(180deg,#f4efe5_0%,#fbf8f2_45%,#ffffff_100%)] text-slate-900">
@@ -115,8 +118,9 @@ export default async function HomePage() {
             Accueil
           </h1>
           <p className="mt-2 text-base text-slate-600">
-            Choisis seulement le module principal que tu veux ouvrir.
+            Choisis seulement le module principal que tu veux ouvrir, ou cherche-le.
           </p>
+          <RechercheAccueil pages={pagesRecherche} />
         </div>
 
         <div className="rounded-[2rem] border border-black/5 bg-white/80 p-6 shadow-[0_20px_60px_rgba(15,23,42,0.08)] backdrop-blur">
