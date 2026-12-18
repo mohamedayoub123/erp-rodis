@@ -235,10 +235,28 @@ export function ilikePatternForFamily(family: string) {
 // le tableau de commandes. Voir articles-sans-gamme/page.tsx pour l'outil
 // qui permet de re-affecter ces articles vers une famille curee (ou de
 // renommer la gamme) au lieu de les laisser dans leur bucket automatique.
+type ArticleGammeRow = { gamme: string | null; nom_article: string | null; nature: string | null };
+
+// Les gammes reelles qui ne correspondent a aucune famille curee (ce que fetchDynamicFamilies rend), a partir d'articles deja lus :
+// la page Stock restant s'en sert pour ne pas relire toute la table des articles.
+export function trouverFamillesDynamiques(rows: ArticleGammeRow[]): string[] {
+  const extra = new Set<string>();
+
+  for (const row of rows) {
+    if (row.nature === "vrac") continue;
+    const gamme = String(row.gamme || "").trim();
+    if (!gamme) continue;
+    if (!resolveFamilyForGamme(gamme, String(row.nom_article || ""))) {
+      extra.add(gamme);
+    }
+  }
+
+  return [...extra].sort((a, b) => a.localeCompare(b, "fr"));
+}
+
 export async function fetchDynamicFamilies(): Promise<string[]> {
   // Lecture paginee et ordonnee : PostgREST plafonne une reponse a 1000 lignes
   // (sans cela, au-dela de 1000 articles, des gammes disparaissaient du tableau).
-  type ArticleGammeRow = { gamme: string | null; nom_article: string | null; nature: string | null };
   const rows: ArticleGammeRow[] = [];
   const pageSize = 1000;
 
@@ -254,16 +272,6 @@ export async function fetchDynamicFamilies(): Promise<string[]> {
 
     if (chunk.length < pageSize) break;
   }
-  const extra = new Set<string>();
 
-  for (const row of rows) {
-    if (row.nature === "vrac") continue;
-    const gamme = String(row.gamme || "").trim();
-    if (!gamme) continue;
-    if (!resolveFamilyForGamme(gamme, String(row.nom_article || ""))) {
-      extra.add(gamme);
-    }
-  }
-
-  return [...extra].sort((a, b) => a.localeCompare(b, "fr"));
+  return trouverFamillesDynamiques(rows);
 }

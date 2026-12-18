@@ -16,6 +16,8 @@ export type LigneExportStockRestant = {
 
 export type DonneesStockRestant = {
   titre: string;
+  // "Stock restant par type de produit fini" (par defaut) ou "... par gamme ..."
+  intitule?: string;
   lignes: LigneExportStockRestant[];
   totaux: { stock: number; apres: number; enManque: number };
   // PD choisis dans le filtre "Programme en cours" quand il en manque (null = tous les PD)
@@ -76,7 +78,7 @@ export function construireClasseurStockRestant(donnees: DonneesStockRestant): Ex
   };
 
   // ----- Titre et sous-titre (comme l'ecran) -----
-  ligneFusionnee("Stock restant par type de produit fini - " + donnees.titre, 26, { bold: true, size: 16, color: { argb: TEXTE } });
+  ligneFusionnee((donnees.intitule ?? "Stock restant par type de produit fini") + " - " + donnees.titre, 26, { bold: true, size: 16, color: { argb: TEXTE } });
   ligneFusionnee(
     `${lignes.length} articles commandes - ${totaux.enManque} en manque apres commande et programme en cours` +
       (donnees.filtrePd ? ` (${texteFiltrePd(donnees.filtrePd)})` : ""),

@@ -60,13 +60,16 @@ export function preparerStockRestant(lignes: LigneStockRestant[], tri: Tri) {
 
 export function TableauStockRestant({
   titre,
+  intitule,
   lignes: lignesTous,
   pds,
   nomFichier,
 }: {
   titre: string;
+  // l'intitule du classeur Excel : "par type" ou "par gamme"
+  intitule: string;
   lignes: LigneStockRestant[];
-  // les PD qui contiennent des articles du type choisi (filtre "Programme en cours : PD")
+  // les PD qui contiennent des articles du type ou de la gamme choisis (filtre "Programme en cours : PD")
   pds: PdDuType[];
   nomFichier: string;
 }) {
@@ -88,6 +91,7 @@ export function TableauStockRestant({
     await telechargerClasseurStockRestant(
       {
         titre,
+        intitule,
         lignes: lignesTriees.map((ligne) => ({ nom: ligne.nom, stock: ligne.stock, apres: ligne.apres })),
         totaux,
         // quand on a decoche des PD : l'Excel dit lesquels comptent dans le programme en cours
@@ -143,7 +147,7 @@ export function TableauStockRestant({
         </div>
 
         {lignes.length === 0 ? (
-          <p className="px-6 py-6 text-sm text-slate-500">Aucun article de ce type n&apos;est commande en ce moment.</p>
+          <p className="px-6 py-6 text-sm text-slate-500">Aucun article de ce choix n&apos;est commande en ce moment.</p>
         ) : (
           <div className="max-h-[75vh] overflow-auto">
             <table className="w-full border-separate border-spacing-0 text-left text-sm">
