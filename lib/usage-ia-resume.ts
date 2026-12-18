@@ -4,7 +4,8 @@
 export type LigneUsage = { cree_le: string; fonction: string; cout_usd: number | string | null };
 
 export type Somme = { nombre: number; dollars: number };
-export type JourUsage = { jour: string; photos: Somme; questions: Somme; total: number };
+// vercel : les dollars Vercel de ce jour (0 si Vercel n'est pas branche) ; total = photos + questions + vercel
+export type JourUsage = { jour: string; photos: Somme; questions: Somme; vercel: number; total: number };
 
 const vide = (): Somme => ({ nombre: 0, dollars: 0 });
 
@@ -20,11 +21,12 @@ export function ajouterJours(jour: string, nombre: number): string {
 }
 
 // Les `jours` derniers jours jusqu'a `aujourdhui` compris, le plus recent en premier
-export function resumerParJour(lignes: LigneUsage[], jours: number, aujourdhui: string): JourUsage[] {
+export function resumerParJour(lignes: LigneUsage[], jours: number, aujourdhui: string, vercelParJour?: Map<string, number>): JourUsage[] {
   const parJour = new Map<string, JourUsage>();
   for (let i = 0; i < jours; i++) {
     const jour = ajouterJours(aujourdhui, -i);
-    parJour.set(jour, { jour, photos: vide(), questions: vide(), total: 0 });
+    const vercel = vercelParJour?.get(jour) ?? 0;
+    parJour.set(jour, { jour, photos: vide(), questions: vide(), vercel, total: vercel });
   }
   for (const ligne of lignes) {
     const fiche = parJour.get(jourDuTogo(ligne.cree_le));
@@ -40,16 +42,18 @@ export function resumerParJour(lignes: LigneUsage[], jours: number, aujourdhui: 
 }
 
 // Le total d'une liste de jours (une carte de la page)
-export function totalDesJours(jours: JourUsage[]): { photos: Somme; questions: Somme; total: number } {
+export function totalDesJours(jours: JourUsage[]): { photos: Somme; questions: Somme; vercel: number; total: number } {
   const photos = vide();
   const questions = vide();
+  let vercel = 0;
   for (const jour of jours) {
+    vercel += jour.vercel;
     photos.nombre += jour.photos.nombre;
     photos.dollars += jour.photos.dollars;
     questions.nombre += jour.questions.nombre;
     questions.dollars += jour.questions.dollars;
   }
-  return { photos, questions, total: photos.dollars + questions.dollars };
+  return { photos, questions, vercel, total: photos.dollars + questions.dollars + vercel };
 }
 
 // Trois decimales : une photo ou une question coute quelques centimes, et les colonnes doivent s'additionner a l'oeil

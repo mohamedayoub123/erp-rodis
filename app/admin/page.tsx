@@ -80,7 +80,7 @@ export default async function AdminPage({
                   href="/admin/depense-ia"
                   className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-800 shadow-sm"
                 >
-                  Dépense IA ($)
+                  Consommation ($)
                 </Link>
               ) : null}
               <BackButton href="/" label="Retour accueil" />
