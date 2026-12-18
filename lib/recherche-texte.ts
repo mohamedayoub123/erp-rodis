@@ -108,6 +108,17 @@ function couverture(tapes: string[], titre: string[]) {
   return couverts.length / titre.length;
 }
 
+// Mots sans valeur dans une question ("je veux savoir si ya un import sur le ... d ...")
+const MOTS_VIDES = new Set(["le", "la", "les", "un", "une", "des", "du", "de", "si", "ya", "sur", "ou", "et", "en", "au", "aux", "pour", "je", "veux", "savoir"]);
+
+// Ce que tape quelqu'un retrouve-t-il ce nom ? Chaque mot utile doit commencer un mot du nom (une faute de frappe est permise).
+export function nomCorrespond(nom: string, requete: string) {
+  const voulus = mots(requete).filter((mot) => mot.length >= 2 && !MOTS_VIDES.has(mot));
+  if (voulus.length === 0) return false;
+  const motsNom = mots(nom);
+  return voulus.every((voulu) => motsNom.some((mot) => correspondance(voulu, mot) > 0));
+}
+
 export function chercherPages(pages: PageRecherche[], requete: string, maximum = 8): PageRecherche[] {
   const tapes = mots(requete);
   if (tapes.length === 0) return [];

@@ -3,6 +3,10 @@ import { getCurrentStockUser, getPageViewMap, getUserPermissions } from "@/lib/s
 import { isSectionVisible } from "@/lib/nav-sections";
 import { pagesDeRecherche } from "@/lib/recherche-pages";
 import { RechercheAccueil } from "@/app/_components/recherche-accueil";
+import { TOUS_LES_DROITS, voitUneDesPages } from "@/app/assistant-erp/droits";
+
+// L'assistant de l'Accueil lit le stock et les commandes avec l'IA : une question peut durer jusqu'a une minute
+export const maxDuration = 90;
 
 const mainButtons = [
   {
@@ -120,7 +124,7 @@ export default async function HomePage() {
           <p className="mt-2 text-base text-slate-600">
             Choisis seulement le module principal que tu veux ouvrir, ou cherche-le.
           </p>
-          <RechercheAccueil pages={pagesRecherche} />
+          <RechercheAccueil pages={pagesRecherche} assistantDisponible={voitUneDesPages(pageViewMap, TOUS_LES_DROITS)} />
         </div>
 
         <div className="rounded-[2rem] border border-black/5 bg-white/80 p-6 shadow-[0_20px_60px_rgba(15,23,42,0.08)] backdrop-blur">
