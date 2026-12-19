@@ -240,18 +240,43 @@ type ArticleGammeRow = { gamme: string | null; nom_article: string | null; natur
 // Les gammes reelles qui ne correspondent a aucune famille curee (ce que fetchDynamicFamilies rend), a partir d'articles deja lus :
 // la page Stock restant s'en sert pour ne pas relire toute la table des articles.
 export function trouverFamillesDynamiques(rows: ArticleGammeRow[]): string[] {
-  const extra = new Set<string>();
+  // Une meme gamme ecrite avec ou sans majuscules = une seule famille (la correspondance ignore deja la casse) :
+  // on garde l'ecriture la plus frequente.
+  const extra = new Map<string, Map<string, number>>();
 
   for (const row of rows) {
     if (row.nature === "vrac") continue;
     const gamme = String(row.gamme || "").trim();
     if (!gamme) continue;
     if (!resolveFamilyForGamme(gamme, String(row.nom_article || ""))) {
-      extra.add(gamme);
+      const cle = gamme.toLowerCase();
+      const ecritures = extra.get(cle) ?? new Map<string, number>();
+      ecritures.set(gamme, (ecritures.get(gamme) ?? 0) + 1);
+      extra.set(cle, ecritures);
     }
   }
 
-  return [...extra].sort((a, b) => a.localeCompare(b, "fr"));
+  return [...extra.values()].map(ecritureLaPlusFrequente).sort((a, b) => a.localeCompare(b, "fr"));
+}
+
+function ecritureLaPlusFrequente(ecritures: Map<string, number>): string {
+  return [...ecritures.entries()].sort((a, b) => b[1] - a[1])[0][0];
+}
+
+// Le nom a enregistrer quand on range des articles dans une gamme : si elle existe deja (majuscules ou espaces
+// differents), on reprend son ecriture pour ne pas creer deux gammes pour la meme chose.
+export function nomDeGamme(saisi: string, rows: ArticleGammeRow[]): string {
+  const propre = saisi.trim().replace(/\s+/g, " ");
+  const cle = (valeur: string) => valeur.trim().replace(/\s+/g, " ").toLowerCase();
+  const ecritures = new Map<string, number>();
+
+  for (const row of rows) {
+    const gamme = String(row.gamme || "").trim();
+    if (gamme && cle(gamme) === cle(propre)) ecritures.set(gamme, (ecritures.get(gamme) ?? 0) + 1);
+  }
+
+  if (ecritures.size > 0) return ecritureLaPlusFrequente(ecritures);
+  return FAMILY_ORDER.find((family) => cle(family) === cle(propre)) ?? propre;
 }
 
 export async function fetchDynamicFamilies(): Promise<string[]> {

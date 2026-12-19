@@ -1,8 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase-server";
 import { canWritePageUser, getCurrentStockUser } from "@/lib/stock-auth";
+import { lireToutesLesLignes } from "@/lib/lire-toutes-les-lignes";
+import { nomDeGamme } from "../family-lib";
 
 export async function reassignArticlesGammeAction(formData: FormData) {
   const currentUser = await getCurrentStockUser();
@@ -23,14 +26,22 @@ export async function reassignArticlesGammeAction(formData: FormData) {
 
   const nouvelleGamme = String(formData.get("nouvelle_gamme") || "").trim();
   const gammeExistante = String(formData.get("gamme_existante") || "").trim();
-  const targetGamme = nouvelleGamme || gammeExistante;
+  const saisie = nouvelleGamme || gammeExistante;
 
   if (articleIds.length === 0) {
     throw new Error("Choisis au moins un article.");
   }
-  if (!targetGamme) {
+  if (!saisie) {
     throw new Error("Choisis une gamme existante ou tape le nom d'une nouvelle gamme.");
   }
+
+  const gammes = await lireToutesLesLignes<{ gamme: string | null; nom_article: string | null; nature: string | null }>((from, to) =>
+    supabaseServer.from("articles").select("gamme, nom_article, nature").neq("nature", "vrac").order("id").range(from, to)
+  );
+  if (gammes.error) {
+    throw new Error(gammes.error.message);
+  }
+  const targetGamme = nomDeGamme(saisie, gammes.rows);
 
   const { error } = await supabaseServer.from("articles").update({ gamme: targetGamme }).in("id", articleIds);
 
@@ -40,4 +51,10 @@ export async function reassignArticlesGammeAction(formData: FormData) {
 
   revalidatePath("/tableau-commandes");
   revalidatePath("/tableau-commandes/articles-sans-gamme");
+
+  // Retour sur la meme vue, avec un message qui dit ou les articles sont passes
+  const retour = new URLSearchParams({ range: String(articleIds.length), dans: targetGamme });
+  const familleAffichee = String(formData.get("famille_affichee") || "").trim();
+  if (familleAffichee) retour.set("famille", familleAffichee);
+  redirect(`/tableau-commandes/articles-sans-gamme?${retour.toString()}`);
 }
