@@ -66,6 +66,7 @@ type ImportEvenementRow = {
 type DossierStatutRow = {
   n_doss_4d: string | null;
   n_doss_erp: string | null;
+  statut: string | null;
   date_prevue_reception: string | null;
 };
 
@@ -93,18 +94,18 @@ export const fetchAllImportEvenements = () => lireImportsBc<ImportEvenementRow>(
 export async function fetchAllDossierStatuts() {
   const { data, error } = await supabaseServer
     .from("dossiers_import_mp_statut")
-    .select("n_doss_4d, n_doss_erp, date_prevue_reception");
+    .select("n_doss_4d, n_doss_erp, statut, date_prevue_reception");
 
   if (error) return { rows: [] as DossierStatutRow[], error };
 
   return { rows: (data ?? []) as DossierStatutRow[], error: null };
 }
 
-// La case ARTICLE (pas toute la ligne) s'allume quand son stock (Depot E moins TO) est egal ou inferieur a sa consommation des 3 derniers mois :
-//  - JAUNE  : une commande (BC) et PAS d'import ;
-//  - VERT   : un import est en cours ;
-//  - ORANGE : ni commande (BC) ni import.
-// Sinon (stock au-dessus de la consommation des 3 mois) la case reste blanche.
+// Couleur de la case ARTICLE (pas toute la ligne) :
+//  - JAUNE  : une commande (BC) et PAS d'import - toujours, meme si le stock depasse la consommation des 3 derniers mois (demande de l'utilisateur) ;
+//  - VERT   : un import est en cours, et le stock (Depot E moins TO) est egal ou inferieur a la consommation des 3 derniers mois ;
+//  - ORANGE : ni commande (BC) ni import, avec un stock egal ou inferieur a cette consommation.
+// Sinon la case reste blanche.
 export type CouleurAlerte = "jaune" | "vert" | "orange";
 
 // Ordre des couleurs dans chaque sous-famille : le plus urgent d'abord (rien de commande, puis commande sans import, puis import en cours),
@@ -115,7 +116,7 @@ export const ORDRE_COULEURS = { orange: 0, jaune: 1, vert: 2, blanc: 3 } as cons
 // Proposition de Commande MP.
 
 export function couleurAlerte(stock: number, consommation3Mois: number, aUnBc: boolean, aUnImport: boolean): CouleurAlerte | null {
+  if (aUnBc && !aUnImport) return "jaune";
   if (!(stock <= consommation3Mois)) return null;
-  if (aUnImport) return "vert";
-  return aUnBc ? "jaune" : "orange";
+  return aUnImport ? "vert" : "orange";
 }

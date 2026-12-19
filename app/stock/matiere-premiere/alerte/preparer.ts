@@ -161,6 +161,12 @@ export async function preparerAlertes({
     bcRefsByArticle.set(ligne.article_id, list);
   }
 
+  // Un dossier deja "Receptionne Rodis" n'est plus un import en cours (meme regle que Statistique MP) : il ne met pas la case en vert
+  // et n'empeche pas le jaune d'un BC sans import.
+  const dossiersRecus = new Set(
+    dossierStatuts.filter((row) => row.statut === "Receptionne Rodis").map((row) => dossierKey(row.n_doss_4d, row.n_doss_erp))
+  );
+
   // "Qte importee" par dossier ne compte que les evenements "Creer import"
   // (lot_stock_id null) - une Reception ecrit sa propre ligne dans la meme
   // table pour l'historique, qu'il ne faut pas recompter en plus (meme
@@ -171,6 +177,7 @@ export async function preparerAlertes({
     const articleId = articleByLigneId.get(evenement.bc_ligne_id);
     if (!articleId) continue;
     const key = dossierKey(evenement.n_doss_4d_import, evenement.n_doss_erp_import);
+    if (dossiersRecus.has(key)) continue;
     const map = importRefsByArticle.get(articleId) ?? new Map<string, DossierRef>();
     const existing = map.get(key);
     map.set(key, {

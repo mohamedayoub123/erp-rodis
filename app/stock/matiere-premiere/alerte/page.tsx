@@ -97,7 +97,7 @@ export default async function StockAlerteMpPage({
   const vertEntree = { texte: COULEURS_EXCEL.vert, gras: true };
   const donneesExcel: DonneesAlerte = {
     titre: "Stock Alert MP",
-    sousTitre: `${alertes.length} article(s) en alerte (Depot E moins TO, stock egal ou inferieur au stock min) - au ${aujourdhuiExcel}. La case Article s'allume quand le stock est egal ou inferieur a la consommation des 3 derniers mois :`,
+    sousTitre: `${alertes.length} article(s) en alerte (Depot E moins TO, stock egal ou inferieur au stock min) - au ${aujourdhuiExcel}. Jaune : une commande (BC) sans import. Vert et orange : seulement quand le stock est egal ou inferieur a la consommation des 3 derniers mois.`,
     filtres: filtresExcel,
     legende: (Object.keys(COULEURS_ALERTE) as CouleurAlerte[]).map((cle) => ({
       libelle: `${COULEURS_ALERTE[cle].export.split(" - ")[0]} : ${COULEURS_ALERTE[cle].libelle}`,
@@ -233,7 +233,8 @@ export default async function StockAlerteMpPage({
         <section className="overflow-hidden rounded-[2rem] border border-black/5 bg-white shadow-[0_18px_50px_rgba(15,23,42,0.08)]">
           <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 px-6 py-3 text-xs">
             <span className="font-semibold text-slate-600">
-              La case Article s&apos;allume quand le stock (Depot E moins TO) est egal ou inferieur a la consommation des 3 derniers mois :
+              La case Article est en jaune des qu&apos;il y a une commande (BC) sans import ; vert et orange s&apos;allument seulement quand le
+              stock (Depot E moins TO) est egal ou inferieur a la consommation des 3 derniers mois :
             </span>
             {(Object.keys(COULEURS_ALERTE) as CouleurAlerte[]).map((cle) => (
               <span key={cle} className={`rounded-full px-3 py-1 font-semibold ${COULEURS_ALERTE[cle].puce}`}>
