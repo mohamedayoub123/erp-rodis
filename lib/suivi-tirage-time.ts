@@ -62,55 +62,16 @@ export function smartTempsDayMonthDefault(ligneDateJour: string | null | undefin
   return { day, month };
 }
 
-// Duree entre 2 temps Fabrication "JJ/MM HH:MM", en minutes - contrairement
-// a hhmmDiffMinutes (qui retourne 0 si une valeur manque, correct pour de
-// l'affichage), retourne null quand l'un des 2 est manquant/invalide : un
-// temps inconnu ne doit jamais devenir silencieusement "0h travaillees"
-// dans un calcul de cout (lib/cout-production-reel.ts). anneeRef sert
-// d'ancre pour construire une vraie date (le format n'a pas d'annee) ; si la
-// fin retombe avant le debut une fois l'annee posee, on suppose un
-// changement d'annee (preparation a cheval decembre -> janvier) et on
-// ajoute 1 an a la fin.
-export function ddmmHhmmDiffMinutes(
-  start: string | null | undefined,
-  end: string | null | undefined,
-  anneeRef: number
-): number | null {
-  const startParts = splitTempsJourMois(start);
-  const endParts = splitTempsJourMois(end);
-  if (!startParts.day || !startParts.month || !startParts.time) return null;
-  if (!endParts.day || !endParts.month || !endParts.time) return null;
-
-  const startDate = new Date(
-    anneeRef,
-    Number(startParts.month) - 1,
-    Number(startParts.day),
-    ...(startParts.time.split(":").map(Number) as [number, number])
-  );
-  let endDate = new Date(
-    anneeRef,
-    Number(endParts.month) - 1,
-    Number(endParts.day),
-    ...(endParts.time.split(":").map(Number) as [number, number])
-  );
-
-  if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) return null;
-
-  if (endDate.getTime() < startDate.getTime()) {
-    endDate = new Date(endDate.getFullYear() + 1, endDate.getMonth(), endDate.getDate(), endDate.getHours(), endDate.getMinutes());
-  }
-
-  return Math.round((endDate.getTime() - startDate.getTime()) / 60000);
-}
-
 export type AbsInterval = { startMs: number; endMs: number };
 
-// Meme parsing/regle de passage a l'annee suivante que ddmmHhmmDiffMinutes,
-// mais renvoie les 2 timestamps absolus plutot que la seule duree - permet
-// de comparer le VRAI chevauchement dans le temps entre 2 machines
-// differentes (voir computeEnergieShareCout, lib/cout-reel-energie.ts),
-// pas seulement leurs durees respectives.
-export function ddmmHhmmToInterval(
+// Debut et fin de 2 temps Fabrication "JJ/MM HH:MM", en vraies dates.
+// anneeRef sert d'ancre (le format n'a pas d'annee).
+// Une fin notee AVANT le debut est une erreur de saisie du jour (regle de
+// l'utilisateur : "prendre que c'est le meme jour") : les 2 heures sont prises
+// sur le jour du debut et la duree est l'ecart entre elles. Avant, le calcul
+// ajoutait 1 an entier a la fin et les couts devenaient enormes. Seule
+// exception : debut en decembre et fin en janvier, vrai changement d'annee.
+function bornesTempsJourMois(
   start: string | null | undefined,
   end: string | null | undefined,
   anneeRef: number
@@ -136,10 +97,45 @@ export function ddmmHhmmToInterval(
   if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) return null;
 
   if (endDate.getTime() < startDate.getTime()) {
-    endDate = new Date(endDate.getFullYear() + 1, endDate.getMonth(), endDate.getDate(), endDate.getHours(), endDate.getMinutes());
+    if (startDate.getMonth() === 11 && endDate.getMonth() === 0) {
+      endDate = new Date(anneeRef + 1, 0, endDate.getDate(), endDate.getHours(), endDate.getMinutes());
+    } else {
+      const finLeMemeJour = new Date(startDate);
+      finLeMemeJour.setHours(endDate.getHours(), endDate.getMinutes());
+      return {
+        startMs: Math.min(startDate.getTime(), finLeMemeJour.getTime()),
+        endMs: Math.max(startDate.getTime(), finLeMemeJour.getTime()),
+      };
+    }
   }
 
   return { startMs: startDate.getTime(), endMs: endDate.getTime() };
+}
+
+// Duree entre 2 temps Fabrication, en minutes - contrairement a
+// hhmmDiffMinutes (qui retourne 0 si une valeur manque, correct pour de
+// l'affichage), retourne null quand l'un des 2 est manquant/invalide : un
+// temps inconnu ne doit jamais devenir silencieusement "0h travaillees"
+// dans un calcul de cout (lib/cout-production-reel.ts).
+export function ddmmHhmmDiffMinutes(
+  start: string | null | undefined,
+  end: string | null | undefined,
+  anneeRef: number
+): number | null {
+  const bornes = bornesTempsJourMois(start, end, anneeRef);
+  return bornes ? Math.round((bornes.endMs - bornes.startMs) / 60000) : null;
+}
+
+// Meme regle que ddmmHhmmDiffMinutes, mais renvoie les 2 timestamps absolus
+// plutot que la seule duree - permet de comparer le VRAI chevauchement dans le
+// temps entre 2 machines differentes (voir computeEnergieShareCout,
+// lib/cout-reel-energie.ts), pas seulement leurs durees respectives.
+export function ddmmHhmmToInterval(
+  start: string | null | undefined,
+  end: string | null | undefined,
+  anneeRef: number
+): AbsInterval | null {
+  return bornesTempsJourMois(start, end, anneeRef);
 }
 
 // Meme motif que ddmmHhmmToInterval, pour un temps "HH:MM(:SS)" simple

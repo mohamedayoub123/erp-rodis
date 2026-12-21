@@ -287,14 +287,12 @@ export async function fetchBlocsHeuresSup(periode: {
     if (!interval) continue;
     const dureeMinutes = Math.round((interval.endMs - interval.startMs) / 60000);
     if (dureeMinutes <= 0) continue;
-    // Garde-fou : une saisie ou la vidange tombe (jour/mois) avant le debut
-    // sur la meme partie d'annee se fait interpreter par ddmmHhmmToInterval
-    // comme un vrai changement decembre -> janvier, et lui ajoute 1 an entier
-    // - vrai cas trouve en donnees (ecart de quelques heures dans l'intention,
-    // devient ~365 jours calcules). Une macceration/preparation reelle peut
-    // durer plusieurs jours (confirme : jusqu'a 10 jours pour un serum en
-    // donnees reelles) mais jamais des mois - au-dela de 60 jours, ignore la
-    // ligne plutot que d'afficher un total absurde.
+    // Garde-fou contre une date de vidange mal saisie (mois suivant...). Une
+    // macceration/preparation reelle peut durer plusieurs jours (confirme :
+    // jusqu'a 10 jours pour un serum en donnees reelles) mais jamais des mois -
+    // au-dela de 60 jours, ignore la ligne plutot que d'afficher un total
+    // absurde. (Une vidange AVANT le debut est deja ramenee au meme jour par
+    // ddmmHhmmToInterval.)
     if (dureeMinutes > 60 * 24 * 60) continue;
     const dateDebut = new Date(interval.startMs);
     const dateFin = new Date(interval.endMs);
