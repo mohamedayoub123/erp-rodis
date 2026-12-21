@@ -18,6 +18,7 @@ import {
   messageErreurTaf,
 } from "./suivi-entrees";
 import { randomUUID } from "node:crypto";
+import { ecrireNumeros, peutModifierNumero, preparerNumeros } from "../numeros-modifies";
 
 // Champs de creation initiale (Audit, Constat, Processus/Service concerne,
 // Norme/Chapitre) sur une page dediee plutot qu'une ligne vide ajoutee
@@ -75,6 +76,21 @@ export async function saveTafConfidentielBatchAction(
   // saisi_par est retire des lignes envoyees par le navigateur (colonne d'affichage) : pose par le serveur seulement
   const toInsert = rows.filter((r) => r.id === null).map(({ id, created_at, saisi_par, ...rest }) => rest);
 
+  const numeros = await preparerNumeros(TABLE, toUpdate, peutModifierNumero(currentUser));
+  if (!numeros.ok) {
+    return { ok: false, message: numeros.message };
+  }
+
+  // Seule felicite modifie les autres colonnes : pour un administrateur, on n'ecrit que les numeros changes.
+  if (currentUser !== "felicite" && toInsert.length === 0) {
+    const erreur = await ecrireNumeros(TABLE, numeros.modifies);
+    if (erreur) {
+      return { ok: false, message: erreur };
+    }
+    revalidatePath("/qualite/taf-confidentiel");
+    return { ok: true, insertedIds: [] };
+  }
+
   if (toUpdate.length > 0) {
     const ids = toUpdate.map((r) => r.id as number);
     const { data: existingRows } = await supabaseServer
@@ -107,6 +123,8 @@ export async function saveTafConfidentielBatchAction(
       );
       return {
         ...rest,
+        // une ligne effacee entre-temps n est plus dans la base : son numero envoye est garde
+        numero: numeros.valeurs.has(r.id as number) ? numeros.valeurs.get(r.id as number) : rest.numero,
         statut,
         tx_progression: computeTxProgression(r),
         date_realisation: dateRealisation,

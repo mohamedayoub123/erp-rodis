@@ -30,10 +30,12 @@ import {
   deleteTafCorrectionEntryFileAction,
 } from "./actions-suivi";
 import { buildOptions } from "../options-filtres";
+import { peutModifierNumero } from "../numeros-modifies";
 
 // Ces colonnes restent en lecture seule pour tout le monde, meme l'admin -
-// seule felicite peut les modifier.
-const RESTRICTED_COLUMN_KEYS = ["audit", "numero", "processus_concerne", "service_concerne"];
+// seule felicite peut les modifier. "numero" n'y est pas : felicite ET les
+// administrateurs peuvent le corriger (voir peutModifierNumero).
+const RESTRICTED_COLUMN_KEYS = ["audit", "processus_concerne", "service_concerne"];
 
 // Correction est une liste d'entrees datees + fichiers joints (colonne JSONB
 // correction_entries, voir correction-entries.tsx) - meme principe que
@@ -64,7 +66,7 @@ const COLUMNS: AuditColumn[] = [
   // readOnly : l'utilisateur qui a cree la ligne, pose par le serveur (voir saisi-par.ts)
   { key: "saisi_par", label: "Saisi par", readOnly: true },
   { key: "audit", label: "Audit" },
-  { key: "numero", label: "n°" },
+  { key: "numero", label: "n°", large: true },
   { key: "constat", label: "Constat", long: true, readOnly: true },
   { key: "processus_concerne", label: "Processus concerné" },
   { key: "service_concerne", label: "Service concerné" },
@@ -158,6 +160,7 @@ export default async function TafConfidentielPage({ searchParams }: { searchPara
   const params = await searchParams;
   const currentUser = await getCurrentStockUser();
   const canWrite = await canWritePageUser(currentUser, "qualiteTafConfidentiel");
+  const columns = COLUMNS.map((col) => (col.key === "numero" ? { ...col, readOnly: !peutModifierNumero(currentUser) } : col));
   const {
     rows: rowsFetched,
     attachments: attachmentsFetched,
@@ -293,7 +296,7 @@ export default async function TafConfidentielPage({ searchParams }: { searchPara
         </section>
 
         <AuditTable
-          columns={COLUMNS}
+          columns={columns}
           initialRows={rows}
           canWrite={canWrite}
           saveBatchAction={saveTafConfidentielBatchAction}

@@ -10,7 +10,8 @@ import { type AttachmentFile, AttachmentsCell } from "./attachments-cell";
 // modifiable par un utilisateur precis. Sert aux colonnes calculees cote
 // serveur (ex: Date, Date de realisation - voir nc-confidentiel/page.tsx)
 // qu'il ne faut meme pas laisser croire editables.
-export type AuditColumn = { key: string; label: string; long?: boolean; select?: string[]; readOnly?: boolean };
+// large : case de saisie plus large (ex: N°, pour le voir en entier pendant qu'on le corrige).
+export type AuditColumn = { key: string; label: string; long?: boolean; large?: boolean; select?: string[]; readOnly?: boolean };
 
 export type AuditRow = { id: number | null; [columnKey: string]: string | number | null };
 
@@ -406,7 +407,7 @@ export function AuditTable({
                                 updateCell(key, col.key, e.target.value);
                                 if (progressColumnKeys?.includes(col.key)) maybeAutoCloseProgress(key);
                               }}
-                              className={cellClass}
+                              className={col.large ? `${cellClass} w-72!` : cellClass}
                             />
                           )}
                           {col.key === attachmentsColumnKey &&

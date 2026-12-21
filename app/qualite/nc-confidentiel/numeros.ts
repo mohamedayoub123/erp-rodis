@@ -1,6 +1,7 @@
 // La numerotation des NC.
 
 import { supabaseServer } from "@/lib/supabase-server";
+import { cleNumero, lireNumeros } from "../numeros-modifies";
 
 // Des qu'un vrai numero est tape/corrige a la main sur une ligne, le
 // compteur (qualite_numero_compteurs) avance tout seul pour "voir" cette
@@ -83,7 +84,12 @@ export async function genererProchainNumero(audit: string): Promise<string | nul
     .eq("audit", audit)
     .eq("annee", annee)
     .maybeSingle();
-  const prochainNumero = (existing as { prochain_numero: number } | null)?.prochain_numero ?? 1;
+  let prochainNumero = (existing as { prochain_numero: number } | null)?.prochain_numero ?? 1;
+  const formater = (sequence: number) => `AI-${audit}-${annee}-NC-${String(sequence).padStart(3, "0")}`;
+
+  // Un numero corrige a la main peut tomber sur la suite du compteur : on saute ceux deja utilises.
+  const pris = new Set([...(await lireNumeros("qualite_nc_confidentiel")).values()].map(cleNumero));
+  while (pris.has(cleNumero(formater(prochainNumero)))) prochainNumero += 1;
 
   const { error } = await supabaseServer
     .from("qualite_numero_compteurs")
@@ -93,5 +99,5 @@ export async function genererProchainNumero(audit: string): Promise<string | nul
     );
   if (error) return null;
 
-  return `AI-${audit}-${annee}-NC-${String(prochainNumero).padStart(3, "0")}`;
+  return formater(prochainNumero);
 }

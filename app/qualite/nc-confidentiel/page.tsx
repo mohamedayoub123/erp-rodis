@@ -30,6 +30,7 @@ import {
 import { type CorrectionEntry, type EntryField } from "./suivi-entrees";
 import { CorrectionEntries } from "./correction-entries";
 import { buildOptions } from "../options-filtres";
+import { peutModifierNumero } from "../numeros-modifies";
 
 // Memes 4 valeurs pour Statut correction et Statut AC.
 const STATUT_OPTIONS = ["REALISEE", "EN COURS", "EN ATTENTE", "NON REALISEE", "NOUVELLE NC OUVERTE ANNEE N+1"];
@@ -38,11 +39,8 @@ const STATUT_OPTIONS = ["REALISEE", "EN COURS", "EN ATTENTE", "NON REALISEE", "N
 const STATUT_CLOTURE_OPTIONS = ["CLOTUREE", "EN COURS"];
 
 // Ces colonnes restent en lecture seule pour tout le monde, meme l'admin -
-// seule felicite peut les modifier. "numero" en est retire (demande
-// explicite : "la personne qui peut ajouter il faut que ca vienne
-// automatique avec lui, pas restreint a felicite") - modifiable par
-// n'importe quel compte ayant acces en ecriture a ce tableau, comme les
-// champs normaux.
+// seule felicite peut les modifier. "numero" n'y est pas : felicite ET les
+// administrateurs peuvent le corriger (voir peutModifierNumero).
 const RESTRICTED_COLUMN_KEYS = ["audit", "constat", "processus_concerne", "service_concerne"];
 
 const DATE_COLUMN_KEYS = ["created_at", "date_realisation_correction", "date_realisation_ac", "date_realisation"];
@@ -74,10 +72,10 @@ const COLUMNS: AuditColumn[] = [
   // readOnly : l'utilisateur qui a cree la ligne, pose par le serveur (voir saisi-par.ts)
   { key: "saisi_par", label: "Saisi par", readOnly: true },
   { key: "audit", label: "Audit" },
-  // readOnly (numero) : genere automatiquement a la creation (voir
-  // genererProchainNumero dans numeros.ts) - demande explicite, plus
-  // modifiable a la main du tout, meme felicite.
-  { key: "numero", label: "N°", readOnly: true },
+  // numero : genere automatiquement a la creation (voir genererProchainNumero
+  // dans numeros.ts), puis corrigeable par felicite et les administrateurs -
+  // demande explicite ("posibilter de modifier le numero").
+  { key: "numero", label: "N°", large: true },
   { key: "constat", label: "Constat", long: true },
   // readOnly (Classe -> Sous sous chapitre) : deja saisies a la creation
   // (voir /qualite/nc-confidentiel/nouvelle), plus rien a corriger ici -
@@ -181,6 +179,7 @@ export default async function NcConfidentielPage({ searchParams }: { searchParam
   const params = await searchParams;
   const currentUser = await getCurrentStockUser();
   const canWrite = await canWritePageUser(currentUser, "qualiteNcConfidentiel");
+  const columns = COLUMNS.map((col) => (col.key === "numero" ? { ...col, readOnly: !peutModifierNumero(currentUser) } : col));
   const {
     rows: rowsFetched,
     attachments: attachmentsFetched,
@@ -358,7 +357,7 @@ export default async function NcConfidentielPage({ searchParams }: { searchParam
         </section>
 
         <AuditTable
-          columns={COLUMNS}
+          columns={columns}
           initialRows={rows}
           canWrite={canWrite}
           saveBatchAction={saveNcConfidentielBatchAction}
