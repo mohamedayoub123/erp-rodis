@@ -6,25 +6,16 @@ import { canVoirPrixUser, getCurrentStockUser } from "@/lib/stock-auth";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { computeCoutReelArticle } from "@/lib/cout-production-reel";
-import { type LigneIncertaine } from "@/lib/cout-reel-periode";
 import { MonthPicker } from "./month-picker";
 import { fetchAllVracEntries, fetchAllCartonEntries } from "@/app/production/suivi/data";
 import { monthLabel } from "@/lib/mois";
 import { formaterFcfaOuTiret as formatFcfa } from "@/lib/formats";
 
-// Beaucoup de lots partagent exactement le meme motif (ex: "Prix electricite
-// non renseigne pour ce mois") - une ligne par lot rendait la liste illisible
-// des qu'un mois entier manquait une seule donnee de reference (14+ lots
-// identiques). Regroupe par motif identique, plutot qu'une ligne chacun.
-function groupLignesIncertaines(lignes: LigneIncertaine[]): { motif: string; codes: string[] }[] {
-  const byMotif = new Map<string, string[]>();
-  for (const ligne of lignes) {
-    const motif = ligne.motifs.join(" ");
-    const codes = byMotif.get(motif) ?? [];
-    if (ligne.code) codes.push(ligne.code);
-    byMotif.set(motif, codes);
-  }
-  return [...byMotif.entries()].map(([motif, codes]) => ({ motif, codes }));
+// Cartons affiches entiers : la saisie par casiers de "Entree par ligne" donne des
+// fractions de carton (le dernier carton pas encore plein). Le vrac reste en kg
+// avec ses decimales ; les couts sont calcules sur les quantites exactes.
+function formatQuantite(quantite: number, unite: "kg" | "carton"): string {
+  return (unite === "carton" ? Math.round(quantite) : quantite).toLocaleString("fr-FR");
 }
 
 async function fetchProgrammeLigneIds(articleId: number): Promise<number[]> {
@@ -89,10 +80,6 @@ export default async function CoutReelArticlePage({
   const dateFrom = (sp.date_from || "").trim();
   const dateTo = (sp.date_to || "").trim();
 
-  const ligneIds = await fetchProgrammeLigneIds(articleIdNumber);
-  const entriesAll = nature === "vrac" ? await fetchAllVracEntries(ligneIds) : await fetchAllCartonEntries(ligneIds);
-  const availableMonths = [...new Set(entriesAll.map((e) => e.date_jour.slice(0, 7)))].sort();
-  const availableCodes = [...new Set(entriesAll.map((e) => e.code))].sort();
   const selectedCode = (sp.code || "").trim();
 
   const periode =
@@ -100,7 +87,15 @@ export default async function CoutReelArticlePage({
       ? { months: selectedMonths, code: selectedCode || undefined }
       : { dateFrom: dateFrom || undefined, dateTo: dateTo || undefined, code: selectedCode || undefined };
 
-  const result = canVoirPrix ? await computeCoutReelArticle(articleIdNumber, periode) : null;
+  // Les listes des filtres (mois, lots) et le calcul sont independants : lus en meme temps.
+  const [entriesAll, result] = await Promise.all([
+    fetchProgrammeLigneIds(articleIdNumber).then((ligneIds) =>
+      nature === "vrac" ? fetchAllVracEntries(ligneIds) : fetchAllCartonEntries(ligneIds)
+    ),
+    canVoirPrix ? computeCoutReelArticle(articleIdNumber, periode) : null,
+  ]);
+  const availableMonths = [...new Set(entriesAll.map((e) => e.date_jour.slice(0, 7)))].sort();
+  const availableCodes = [...new Set(entriesAll.map((e) => e.code))].sort();
 
   return (
     <main className="min-h-screen bg-[linear-gradient(180deg,#edf8ff_0%,#f8fcff_48%,#ffffff_100%)] px-4 py-6 text-slate-900 lg:px-8">
@@ -192,7 +187,7 @@ export default async function CoutReelArticlePage({
                     Quantite reellement produite ({result.uniteQuantite === "kg" ? "kg" : "cartons"})
                   </p>
                   <p className="mt-1 text-xl font-black text-slate-900">
-                    {result.quantiteTotaleProduite.toLocaleString("fr-FR")}
+                    {formatQuantite(result.quantiteTotaleProduite, result.uniteQuantite)}
                   </p>
                 </div>
                 {result.nature === "fini" ? (
@@ -301,28 +296,6 @@ export default async function CoutReelArticlePage({
                   </div>
                 ) : null}
               </div>
-
-              {result.lignesIncertaines.length > 0 ? (
-                <div className="mt-4 rounded-2xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800">
-                  <p className="mb-2">
-                    {result.lignesIncertaines.length} point{result.lignesIncertaines.length > 1 ? "s" : ""} incertain
-                    {result.lignesIncertaines.length > 1 ? "s" : ""} - cout partiel, incomplet :
-                  </p>
-                  <ul className="ml-4 list-disc space-y-1">
-                    {groupLignesIncertaines(result.lignesIncertaines).map((groupe, index) => (
-                      <li key={index}>
-                        {groupe.codes.length > 0 ? (
-                          <span className="font-semibold">
-                            Lot{groupe.codes.length > 1 ? "s" : ""} {groupe.codes.join(", ")}
-                            {groupe.codes.length > 1 ? ` (${groupe.codes.length})` : ""} :{" "}
-                          </span>
-                        ) : null}
-                        {groupe.motif}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
             </section>
 
             {result.detailParMois.length > 0 ? (
@@ -350,7 +323,7 @@ export default async function CoutReelArticlePage({
                     {result.detailParMois.map((row) => (
                       <tr key={row.mois} className="border-t border-slate-100">
                         <td className="px-6 py-3 font-medium text-slate-900">{monthLabel(row.mois)}</td>
-                        <td className="px-6 py-3 text-slate-600">{row.quantite.toLocaleString("fr-FR")}</td>
+                        <td className="px-6 py-3 text-slate-600">{formatQuantite(row.quantite, result.uniteQuantite)}</td>
                         <td className="px-6 py-3 text-slate-600">{formatFcfa(row.coutTotal)}</td>
                         {result.nature === "fini" ? (
                           <>

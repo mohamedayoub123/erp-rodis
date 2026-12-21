@@ -14,7 +14,7 @@ import { round } from "@/lib/arrondi";
 import { type LigneIncertaine, type CoutReelPeriode, matchesPeriode, matchesCode, moisDe, nextMonthFirstDay } from "@/lib/cout-reel-periode";
 import { fetchArticle, fetchProgrammeLignesForArticle, fetchAllProgrammeLignesChaine, type MachineRow, fetchRapportsCout, fetchCartonEntriesTemps, fetchEmballageEntriesTemps, fetchCoutReelTraceParStage, fetchRatiosConditionnement, fetchAllRapportsForEnergie, fetchPrixMoisMap } from "@/lib/cout-reel-lectures";
 import { computeCoutTransfereRecuperation } from "@/lib/cout-reel-recuperation";
-import { buildIntervalsByEnergie, computeEnergieShareCout, computeChargeGeneraleParJourCarton } from "@/lib/cout-reel-energie";
+import { buildIntervalsByEnergie, computeEnergieShareCout, computeChargeGeneraleParJourCarton, lireChargeGenerale } from "@/lib/cout-reel-energie";
 
 export type CoutReelResult = {
   articleId: number;
@@ -166,6 +166,41 @@ export async function computeCoutReelArticle(
     (e) => matchesPeriode(e.date_jour, periode) && matchesCode(e.code, periode)
   );
 
+  const moisUtiles = [
+    ...new Set([
+      ...rapportsPertinents.map((r) => r.date_fabrication_conditionnement).filter((d): d is string => !!d),
+      ...cartonEntriesPertinents.map((e) => e.date_jour),
+      ...entries.map((e) => e.date_jour),
+    ]),
+  ].map((d) => moisDe(d));
+  // Reduit "toute l'usine, tout l'historique" a "toute l'usine, seulement
+  // les mois utiles a CET article" pour les 2 fetch globaux ci-dessous
+  // (activeMachinesByEnergieAndDate a besoin de portee usine complete, mais
+  // jamais de plus de mois que necessaire) - bug reel confirme : Cout Reel
+  // rapatriait l'historique COMPLET de production_rapports/carton_entries a
+  // chaque ouverture de page, meme pour un seul article/periode (30+ sec).
+  const moisUtilesTries = [...moisUtiles].sort();
+  const dateRangeGlobal =
+    moisUtilesTries.length > 0
+      ? {
+          from: `${moisUtilesTries[0]}-01`,
+          toExclusive: nextMonthFirstDay(moisUtilesTries[moisUtilesTries.length - 1]),
+        }
+      : undefined;
+
+  // Les lectures "toute l'usine" (electricite partagee, charge generale) sont
+  // les plus longues et ne dependent que de moisUtiles : lancees tout de
+  // suite, en meme temps que le cout des matieres ci-dessous, attendues plus bas.
+  // Electricite partagee : le diviseur des machines Energie (voir
+  // computeEnergieShareCout) a une portee volontairement GLOBALE (toute
+  // l'usine, pas juste cet article).
+  const lecturesUsine = Promise.all([
+    fetchAllRapportsForEnergie(dateRangeGlobal),
+    fetchCartonEntriesTemps(undefined, dateRangeGlobal),
+    fetchPrixMoisMap(moisUtiles),
+    lireChargeGenerale(nature === "fini" ? moisUtiles : [], dateRangeGlobal),
+  ]);
+
   // Cout vrac/conditionnement REEL = ratio de la recette (deja base sur les
   // vrais prix MP moyens ponderes) x quantite REELLEMENT produite - pas la
   // quantite theorique du lot (decision actee avec l'utilisateur). Calcule
@@ -311,38 +346,7 @@ export async function computeCoutReelArticle(
   // code) qui ont reellement produit sur la periode (codeKeys/rapportsPertinents,
   // cartonEntriesPertinents/emballageEntriesPertinentes et allMachines deja
   // calcules tout en haut, en parallele avec le reste).
-  const moisUtiles = [
-    ...new Set([
-      ...rapportsPertinents.map((r) => r.date_fabrication_conditionnement).filter((d): d is string => !!d),
-      ...cartonEntriesPertinents.map((e) => e.date_jour),
-      ...entries.map((e) => e.date_jour),
-    ]),
-  ].map((d) => moisDe(d));
-  // Reduit "toute l'usine, tout l'historique" a "toute l'usine, seulement
-  // les mois utiles a CET article" pour les 2 fetch globaux ci-dessous
-  // (activeMachinesByEnergieAndDate a besoin de portee usine complete, mais
-  // jamais de plus de mois que necessaire) - bug reel confirme : Cout Reel
-  // rapatriait l'historique COMPLET de production_rapports/carton_entries a
-  // chaque ouverture de page, meme pour un seul article/periode (30+ sec).
-  const moisUtilesTries = [...moisUtiles].sort();
-  const dateRangeGlobal =
-    moisUtilesTries.length > 0
-      ? {
-          from: `${moisUtilesTries[0]}-01`,
-          toExclusive: nextMonthFirstDay(moisUtilesTries[moisUtilesTries.length - 1]),
-        }
-      : undefined;
-
-  // Diviseur des machines Energie partagees (voir computeEnergieShareCout) -
-  // portee volontairement GLOBALE (toute l'usine, pas juste cet article),
-  // fetch une seule fois par appel. prixMoisByKey ne depend que de moisUtiles
-  // (deja connu) - jamais des 2 autres, regroupee dans le meme aller-retour
-  // plutot qu'attendue separement juste apres.
-  const [rapportsEnergie, cartonEntriesEnergieGlobal, prixMoisByKey] = await Promise.all([
-    fetchAllRapportsForEnergie(dateRangeGlobal),
-    fetchCartonEntriesTemps(undefined, dateRangeGlobal),
-    fetchPrixMoisMap(moisUtiles),
-  ]);
+  const [rapportsEnergie, cartonEntriesEnergieGlobal, prixMoisByKey, lecturesChargeGenerale] = await lecturesUsine;
   const intervalsByEnergie = buildIntervalsByEnergie(
     rapportsEnergie,
     cartonEntriesEnergieGlobal,
@@ -561,7 +565,7 @@ export async function computeCoutReelArticle(
   // computeChargeGeneraleParJourCarton pour le detail du calcul.
   let coutChargeGenerale = 0;
   if (nature === "fini") {
-    const chargeGeneraleParJourCarton = await computeChargeGeneraleParJourCarton(
+    const chargeGeneraleParJourCarton = computeChargeGeneraleParJourCarton(
       moisUtiles,
       rapportsEnergie,
       cartonEntriesEnergieGlobal,
@@ -570,7 +574,7 @@ export async function computeCoutReelArticle(
       energieMachineById,
       intervalsByEnergie,
       prixMoisByKey,
-      dateRangeGlobal
+      lecturesChargeGenerale
     );
 
     for (const entry of entries) {

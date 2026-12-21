@@ -366,6 +366,17 @@ export async function fetchCoutVracParKg(
   quantiteReelle?: number,
   lotCache?: LotsMpCache
 ): Promise<CoutVracInfo> {
+  return chiffrerRecetteVrac(await lireRecetteVrac(vracArticleId), quantiteReelle, lotCache);
+}
+
+export type RecetteVrac = {
+  quantiteBase: number | null;
+  lignes: { article_mp_id: number; quantite: number }[];
+};
+
+// Les deux moities de fetchCoutVracParKg, pour chiffrer PLUSIEURS quantites du
+// meme vrac sans relire sa recette a chaque fois (voir le vrac recupere de Cout Reel).
+export async function lireRecetteVrac(vracArticleId: number): Promise<RecetteVrac> {
   const [{ data: articleData }, { data: lignesData }] = await Promise.all([
     supabaseServer.from("articles").select("quantite_recette_base").eq("id", vracArticleId).maybeSingle(),
     supabaseServer
@@ -374,9 +385,17 @@ export async function fetchCoutVracParKg(
       .eq("article_pf_id", vracArticleId),
   ]);
 
-  const quantiteBase = (articleData as { quantite_recette_base: number | null } | null)?.quantite_recette_base ?? null;
-  const lignes = (lignesData ?? []) as { article_mp_id: number; quantite: number }[];
+  return {
+    quantiteBase: (articleData as { quantite_recette_base: number | null } | null)?.quantite_recette_base ?? null,
+    lignes: (lignesData ?? []) as { article_mp_id: number; quantite: number }[],
+  };
+}
 
+export async function chiffrerRecetteVrac(
+  { quantiteBase, lignes }: RecetteVrac,
+  quantiteReelle?: number,
+  lotCache?: LotsMpCache
+): Promise<CoutVracInfo> {
   const quantiteUtilisee = quantiteReelle ?? quantiteBase ?? 0;
   const ratio = quantiteBase && quantiteBase > 0 ? quantiteUtilisee / quantiteBase : 0;
   const lignesEchelle = lignes.map((l) => ({ article_mp_id: l.article_mp_id, quantite: l.quantite * ratio }));

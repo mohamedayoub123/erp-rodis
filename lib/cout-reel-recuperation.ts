@@ -4,7 +4,7 @@ import type { RapportCoutRow } from "@/lib/cout-reel-lectures";
 import type { LigneIncertaine } from "@/lib/cout-reel-periode";
 import { lireRecuperations } from "@/lib/vrac-recuperations";
 import { supabaseServer } from "@/lib/supabase-server";
-import { fetchCoutVracParKg } from "@/lib/prix-revient";
+import { lireRecetteVrac, chiffrerRecetteVrac, type RecetteVrac, type LotsMpCache } from "@/lib/prix-revient";
 
 // Un code peut declarer avoir REUTILISE du vrac recupere d'un code anterieur
 // (qt_vrac_recupere/code_vrac_recupere sur production_rapports, saisis au
@@ -49,6 +49,10 @@ export async function computeCoutTransfereRecuperation(
   let coutTransfereTotal = 0;
   const incertaines: LigneIncertaine[] = [];
   const coutParKgCache = new Map<string, number | null>();
+  // Meme recette et memes lots MP pour tous les codes source : lus une seule
+  // fois (les relire code par code prenait plus de 20 secondes).
+  let recette: RecetteVrac | null = null;
+  const lotCache: LotsMpCache = new Map();
 
   for (const r of recuperations) {
     const qt = r.quantite;
@@ -58,10 +62,12 @@ export async function computeCoutTransfereRecuperation(
     let coutParKgSource = coutParKgCache.get(codeSource);
     if (coutParKgSource === undefined) {
       const vracFabriqueSource = vracFabriqueByCode.get(codeSource) ?? null;
-      coutParKgSource =
-        vracFabriqueSource && vracFabriqueSource > 0
-          ? (await fetchCoutVracParKg(vracArticleId, vracFabriqueSource)).coutParKg
-          : null;
+      if (vracFabriqueSource && vracFabriqueSource > 0) {
+        recette ??= await lireRecetteVrac(vracArticleId);
+        coutParKgSource = (await chiffrerRecetteVrac(recette, vracFabriqueSource, lotCache)).coutParKg;
+      } else {
+        coutParKgSource = null;
+      }
       coutParKgCache.set(codeSource, coutParKgSource);
     }
 

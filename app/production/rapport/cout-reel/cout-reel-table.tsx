@@ -75,7 +75,7 @@ export function CoutReelTable({ rows }: { rows: CoutReelArticleRow[] }) {
                       {row.code !== "-" ? `${row.code} - ` : ""}
                       {row.nomArticle}
                     </td>
-                    <td className="px-6 py-3 text-slate-600">{row.quantite.toLocaleString("fr-FR")}</td>
+                    <td className="px-6 py-3 text-slate-600">{Math.round(row.quantite).toLocaleString("fr-FR")}</td>
                     <td className="px-6 py-3 text-slate-600">{formatFcfa(row.coutTotal)}</td>
                     <td className="px-6 py-3 text-slate-600">{formatFcfa(row.venteTotale)}</td>
                     <td

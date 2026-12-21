@@ -96,7 +96,13 @@ export function computeEnergieShareCout(
       continue;
     }
 
-    const autresIntervalles = (intervalsByEnergie.get(energieId) ?? []).filter((e) => e.machineId !== machine.id);
+    // Seuls les intervalles qui CHEVAUCHENT ownInterval peuvent le decouper ou
+    // compter comme machine active : les autres sont ecartes tout de suite. Sans
+    // ce filtre, chaque fournee de l'usine reparcourait toutes les fournees de la
+    // periode a chaque segment (environ 1 minute pour ouvrir un article).
+    const autresIntervalles = (intervalsByEnergie.get(energieId) ?? []).filter(
+      (e) => e.machineId !== machine.id && e.interval.startMs < ownInterval.endMs && e.interval.endMs > ownInterval.startMs
+    );
 
     // Points de coupure a l'interieur de ownInterval : ses 2 bornes + toute
     // borne d'un intervalle d'une autre machine qui tombe dedans.
@@ -120,15 +126,30 @@ export function computeEnergieShareCout(
       }
     }
 
+    // Machines actives segment par segment en UN seul passage dans le temps
+    // (debuts et fins tries), au lieu de relire tous les intervalles a chaque
+    // segment.
+    const evenements: { instant: number; machineId: number; sens: 1 | -1 }[] = [];
+    for (const { machineId, interval } of autresIntervalles) {
+      if (interval.endMs <= interval.startMs) continue;
+      evenements.push({ instant: interval.startMs, machineId, sens: 1 }, { instant: interval.endMs, machineId, sens: -1 });
+    }
+    evenements.sort((a, b) => a.instant - b.instant);
+    // machine -> nombre de ses intervalles ouverts a cet instant
+    const autresMachinesActives = new Map<number, number>();
+    let prochain = 0;
+
     for (let i = 0; i < bornes.length - 1; i++) {
       const segStart = bornes[i];
       const segEnd = bornes[i + 1];
       if (segEnd <= segStart) continue;
       const segMid = (segStart + segEnd) / 2;
 
-      const autresMachinesActives = new Set<number>();
-      for (const { machineId, interval } of autresIntervalles) {
-        if (interval.startMs <= segMid && segMid < interval.endMs) autresMachinesActives.add(machineId);
+      for (; prochain < evenements.length && evenements[prochain].instant <= segMid; prochain++) {
+        const { machineId, sens } = evenements[prochain];
+        const ouverts = (autresMachinesActives.get(machineId) ?? 0) + sens;
+        if (ouverts > 0) autresMachinesActives.set(machineId, ouverts);
+        else autresMachinesActives.delete(machineId);
       }
       const activeCount = 1 + autresMachinesActives.size;
       const heuresSeg = (segEnd - segStart) / 3600000;
@@ -170,7 +191,18 @@ function factureEnergieMois(charge: ChargeUsineRow | undefined, prixMois: PrixMo
 // sont deja chiffres plus precisement, poste par poste, via coutJournaliers
 // (nb_journaliers x heures reelles x prix_heure_journalier) - les inclure
 // ici doublonnerait ce cout.
-export async function computeChargeGeneraleParJourCarton(
+export type LecturesChargeGenerale = [Map<string, ChargeUsineRow>, { quantite: number; date_jour: string }[]];
+
+// A part du calcul pour pouvoir etre lancee en meme temps que les autres lectures.
+export function lireChargeGenerale(
+  moisList: string[],
+  dateRange?: { from: string; toExclusive: string }
+): Promise<LecturesChargeGenerale> {
+  if (moisList.length === 0) return Promise.resolve<LecturesChargeGenerale>([new Map(), []]);
+  return Promise.all([fetchChargesUsineMap(moisList), fetchAllCartonEntries(undefined, dateRange)]);
+}
+
+export function computeChargeGeneraleParJourCarton(
   moisList: string[],
   rapportsEnergie: RapportEnergieRow[],
   cartonEntriesEnergieGlobal: CartonEntryTempsRow[],
@@ -179,15 +211,10 @@ export async function computeChargeGeneraleParJourCarton(
   energieMachineById: Map<number, MachineRow>,
   intervalsByEnergie: Map<number, EnergieInterval[]>,
   prixMoisByKey: Map<string, PrixMoisRow>,
-  dateRange?: { from: string; toExclusive: string }
-): Promise<Map<string, number>> {
+  [chargesByMois, cartonsGlobal]: LecturesChargeGenerale
+): Map<string, number> {
   const result = new Map<string, number>();
   if (moisList.length === 0) return result;
-
-  const [chargesByMois, cartonsGlobal] = await Promise.all([
-    fetchChargesUsineMap(moisList),
-    fetchAllCartonEntries(undefined, dateRange),
-  ]);
 
   // Total FCFA deja attribue a des machines tracees (kW x heures + part
   // Energie partagee), toutes machines/articles confondus, regroupe par
