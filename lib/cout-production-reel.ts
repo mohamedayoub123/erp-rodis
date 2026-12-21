@@ -34,7 +34,14 @@ export type CoutReelResult = {
   prixVenteParGramme: number | null;
   margeParGramme: number | null;
   margeTotale: number | null;
-  detailParMois: { mois: string; quantite: number; coutTotal: number; vente: number | null; marge: number | null }[];
+  detailParMois: {
+    mois: string;
+    quantite: number;
+    coutTotal: number;
+    coutParGramme: number | null;
+    vente: number | null;
+    marge: number | null;
+  }[];
   lignesIncertaines: LigneIncertaine[];
 };
 
@@ -626,6 +633,15 @@ export async function computeCoutReelArticle(
       ? article.prix_vente * quantiteTotaleProduite - coutTotal
       : null;
 
+  // Grammes dans une unite produite (1 kg de vrac, ou 1 carton) - meme
+  // decoupage que "Cout par gramme" plus haut.
+  const grammesParUnite =
+    nature === "vrac"
+      ? 1000
+      : article.piece_par_carton && article.contenance
+        ? article.piece_par_carton * article.contenance * 1000
+        : null;
+
   const detailParMois = [...detailParMoisMap.entries()]
     .map(([mois, v]) => {
       const vente = nature === "fini" && article.prix_vente ? v.quantite * article.prix_vente : null;
@@ -634,6 +650,8 @@ export async function computeCoutReelArticle(
         mois,
         quantite: round(v.quantite, 2),
         coutTotal: Math.round(v.coutTotal),
+        // Un mois a 0 FCFA est un mois sans prix saisis, pas un produit gratuit : rien d'affiche.
+        coutParGramme: grammesParUnite && v.quantite > 0 && v.coutTotal > 0 ? v.coutTotal / (v.quantite * grammesParUnite) : null,
         vente: vente !== null ? Math.round(vente) : null,
         marge: marge !== null ? Math.round(marge) : null,
       };

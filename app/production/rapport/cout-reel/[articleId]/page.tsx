@@ -311,6 +311,7 @@ export default async function CoutReelArticlePage({
                         Quantite ({result.uniteQuantite === "kg" ? "kg" : "cartons"})
                       </th>
                       <th className="px-6 py-3 font-semibold">Cout</th>
+                      <th className="px-6 py-3 font-semibold">Cout par gramme</th>
                       {result.nature === "fini" ? (
                         <>
                           <th className="px-6 py-3 font-semibold">Vente</th>
@@ -325,6 +326,11 @@ export default async function CoutReelArticlePage({
                         <td className="px-6 py-3 font-medium text-slate-900">{monthLabel(row.mois)}</td>
                         <td className="px-6 py-3 text-slate-600">{formatQuantite(row.quantite, result.uniteQuantite)}</td>
                         <td className="px-6 py-3 text-slate-600">{formatFcfa(row.coutTotal)}</td>
+                        <td className="px-6 py-3 text-slate-600">
+                          {row.coutParGramme !== null
+                            ? `${row.coutParGramme.toLocaleString("fr-FR", { maximumFractionDigits: 2 })} FCFA`
+                            : "-"}
+                        </td>
                         {result.nature === "fini" ? (
                           <>
                             <td className="px-6 py-3 text-slate-600">{formatFcfa(row.vente)}</td>
