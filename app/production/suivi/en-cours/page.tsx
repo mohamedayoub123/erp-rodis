@@ -22,6 +22,10 @@ import {
 } from "../calcul";
 import { StatutBadge } from "@/app/_components/statut-production-badge";
 import { clesCodesTermines, ligneOwnCodes, statutEtape } from "@/lib/repartition-par-code";
+import { cleChoix, lireTousLesChoix } from "@/lib/conditionnement-codes-vrac";
+import { lireRepartitionsEmballage } from "@/lib/emballage-par-code-vrac-lecture";
+import type { RepartitionEmballage } from "@/lib/emballage-par-code-vrac";
+import { partsParCodeVrac } from "./par-code-vrac";
 
 type RapportDateRow = {
   programme_ligne_id: number;
@@ -145,9 +149,20 @@ export default async function SuiviParEtapePage({ searchParams }: { searchParams
 
   const lignesWithLot = lignes.filter((ligne) => ligne.numero_lot);
 
+  // Codes VRAC donnes au Conditionnement (Dashboard) : le Conditionnement et l'Emballage se lisent sous ce code, comme dans Suivi
+  // Production. La Fabrication reste sous le code du programme. Table absente (script SQL pas lance) : rien ne change.
+  const resultatChoix = etape.stage === "vrac" ? null : await lireTousLesChoix();
+  const choixParCle = resultatChoix?.ok ? resultatChoix.parLigneCode : null;
+  // 2 codes vrac ou plus sur une meme saisie : chaque fournee va a son code. Lecture en erreur : elle reste sous le code du programme.
+  const repartitions = await lireRepartitionsEmballage(
+    choixParCle ? [...choixParCle.values()].filter((liste) => liste.length > 1).map(([choix]) => ({ ligneId: choix.ligneId, code: choix.code })) : []
+  ).catch(() => new Map<string, RepartitionEmballage>());
+  const cartonsByLigne = groupCartonEntriesByLigne(cartonEntries);
+
   const allRows = lignesWithLot.flatMap((ligne) => {
     const codes = ligneOwnCodes(ligne);
-    const entriesForLigne = (entriesByLigne.get(ligne.id) ?? []) as { code: string; quantite: number; date_jour: string }[];
+    const entriesForLigne = (entriesByLigne.get(ligne.id) ?? []) as { id: number; code: string; quantite: number; date_jour: string }[];
+    const cartonsForLigne = (cartonsByLigne.get(ligne.id) ?? []) as { code: string }[];
 
     // La demande de reference : vrac pour Fabrication, carton pour
     // Conditionnement ET Emballage (Emballage emballe ce qui a ete
@@ -169,10 +184,7 @@ export default async function SuiviParEtapePage({ searchParams }: { searchParams
     // ambigu entre plusieurs codes), puis sur la date programme si rien
     // n'a jamais ete saisi pour cette etape.
     const isSingleCodeLigne = codes.length <= 1;
-    return codes.map((code) => {
-      const demande = demandeByCode.get(code) ?? 0;
-      const fabrique = fabriqueByCode.get(code) ?? 0;
-
+    return codes.flatMap((code) => {
       const manuel = Boolean(
         ligne.programme_termine ||
           (etape.stage === "vrac" && ligne.vrac_termine) ||
@@ -180,30 +192,49 @@ export default async function SuiviParEtapePage({ searchParams }: { searchParams
           (etape.stage === "emballage" && ligne.emballage_termine) ||
           terminatedCodes.has(`${ligne.id}::${code}::${etape.stage}`)
       );
-      const naturel = demande <= 0 || fabrique >= demande;
-      const hasStarted = fabrique > 0;
-      const statut = statutEtape(manuel, naturel, hasStarted);
-
-      // Termine (naturel ou manuel) => Reste affiche 0, meme si la
-      // quantite theorique n'est pas atteinte (demande explicite).
-      const reste = statut === "Termine" || statut === "Termine Manuel" ? 0 : Math.max(0, demande - fabrique);
-
       const dateSaisie =
         dateSaisieByCode.get(`${ligne.id}::${code}`) ??
         (isSingleCodeLigne ? dateSaisieLegacyByLigne.get(ligne.id) : undefined) ??
         null;
 
-      return {
-        key: `${ligne.id}::${code}`,
-        date: dateSaisie ?? ligne.date_jour,
-        code,
-        pdLabel: pdLabelsForNumeroLot(code, pdLabelByCode),
-        produit: ligne.produit || "-",
-        statut,
-        demande,
-        fabrique,
-        reste,
-      };
+      // le code vrac ne prend la place du code que si quelque chose a ete conditionne ou emballe
+      const duCode = (saisie: { code: string }) => saisie.code === code || (!saisie.code && isSingleCodeLigne);
+      const saisies = entriesForLigne.filter(duCode);
+      const commence = saisies.length > 0 || cartonsForLigne.some(duCode);
+      const choix = commence ? choixParCle?.get(cleChoix(ligne.id, code)) ?? [] : [];
+      const repartition = repartitions.get(cleChoix(ligne.id, code));
+      const parts = partsParCodeVrac(
+        { code, demande: demandeByCode.get(code) ?? 0, fabrique: fabriqueByCode.get(code) ?? 0 },
+        choix.map((c) => c.codeVrac),
+        saisies,
+        (saisieId) => {
+          if (etape.stage === "emballage") return repartition?.parSaisie.get(saisieId);
+          const carton = repartition?.parCarton.get(saisieId);
+          const saisie = saisies.find((e) => e.id === saisieId);
+          return carton && saisie ? [{ codeVrac: carton.codeVrac, quantite: Number(saisie.quantite) }] : undefined;
+        }
+      );
+
+      return parts.map((part) => {
+        const naturel = part.demande <= 0 || part.fabrique >= part.demande;
+        const statut = statutEtape(manuel, naturel, part.fabrique > 0);
+
+        // Termine (naturel ou manuel) => Reste affiche 0, meme si la
+        // quantite theorique n'est pas atteinte (demande explicite).
+        const reste = statut === "Termine" || statut === "Termine Manuel" ? 0 : Math.max(0, part.demande - part.fabrique);
+
+        return {
+          key: `${ligne.id}::${code}::${part.code}`,
+          date: dateSaisie ?? ligne.date_jour,
+          code: part.code,
+          pdLabel: pdLabelsForNumeroLot(code, pdLabelByCode),
+          produit: ligne.produit || "-",
+          statut,
+          demande: part.demande,
+          fabrique: part.fabrique,
+          reste,
+        };
+      });
     });
   });
 
@@ -256,7 +287,8 @@ export default async function SuiviParEtapePage({ searchParams }: { searchParams
               <p className="text-sm font-semibold uppercase tracking-[0.16em] text-sky-700">ERP Rodis</p>
               <h1 className="mt-2 text-3xl font-black tracking-tight text-slate-900">Suivi par Etape</h1>
               <p className="mt-2 text-sm text-slate-600">
-                Programmes encore actifs : commande, fabrique et reste par code, une seule etape a la fois.
+                Programmes encore actifs : commande, fabrique et reste par code, une seule etape a la fois. Au Conditionnement et a
+                l&apos;Emballage, le code est celui du vrac utilise.
               </p>
             </div>
 
