@@ -80,7 +80,7 @@ export type CartonEntryTempsRow = {
 // dans le cout reel, alors que ses journaliers sont un vrai cout au meme
 // titre que Fabrication/Conditionnement (bug reel signale : "pour
 // l'emballage tu n'as pas calcule").
-type EmballageEntryTempsRow = {
+export type EmballageEntryTempsRow = {
   programme_ligne_id: number;
   code: string;
   date_jour: string;
@@ -103,7 +103,7 @@ export async function fetchEmballageEntriesTemps(ligneIds?: number[]): Promise<E
     if (ligneIds) {
       query = query.in("programme_ligne_id", ligneIds);
     }
-    const { data, error } = await query.range(from, from + pageSize - 1);
+    const { data, error } = await query.order("id").range(from, from + pageSize - 1);
 
     if (error) break;
     const chunk = (data ?? []) as EmballageEntryTempsRow[];
@@ -125,6 +125,7 @@ export async function fetchProgrammeLignesForArticle(articleId: number): Promise
       .from("programme_lignes")
       .select("id, chaine")
       .eq("article_id", articleId)
+      .eq("exclu_rapports", false)
       .range(from, from + pageSize - 1);
 
     if (error) break;
@@ -159,21 +160,22 @@ async function fetchRecettesPfLignes(articlePfId: number): Promise<RecetteLigneR
   return rows;
 }
 
-export async function fetchRapportsCout(ligneIds: number[]): Promise<RapportCoutRow[]> {
-  if (ligneIds.length === 0) return [];
+// ligneIds omis : les rapports de toute l'usine (liste Cout Reel).
+export async function fetchRapportsCout(ligneIds?: number[]): Promise<RapportCoutRow[]> {
+  if (ligneIds && ligneIds.length === 0) return [];
 
   const rows: RapportCoutRow[] = [];
   let from = 0;
   const pageSize = 1000;
 
   while (true) {
-    const { data, error } = await supabaseServer
+    let query = supabaseServer
       .from("production_rapports")
       .select(
         "programme_ligne_id, code, machine, temps_debut_preparation, temps_vidange, nb_journaliers_fabrication, date_fabrication_conditionnement, qt_vrac_recupere, code_vrac_recupere"
-      )
-      .in("programme_ligne_id", ligneIds)
-      .range(from, from + pageSize - 1);
+      );
+    if (ligneIds) query = query.in("programme_ligne_id", ligneIds);
+    const { data, error } = await query.order("id").range(from, from + pageSize - 1);
 
     if (error) break;
     const chunk = (data ?? []) as RapportCoutRow[];
@@ -213,7 +215,7 @@ export async function fetchCartonEntriesTemps(
     if (dateRange) {
       query = query.gte("date_jour", dateRange.from).lt("date_jour", dateRange.toExclusive);
     }
-    const { data, error } = await query.range(from, from + pageSize - 1);
+    const { data, error } = await query.order("id").range(from, from + pageSize - 1);
 
     if (error) break;
     const chunk = (data ?? []) as CartonEntryTempsRow[];
@@ -328,6 +330,13 @@ export async function fetchRatiosConditionnement(article: ArticleRow, quantiteRe
     qtVracParCarton,
     lignesSansPrixConditionnement: lignesSansPrixConditionnement.length > 0,
   };
+}
+
+export async function fetchMachinesCout(): Promise<MachineRow[]> {
+  const { data } = await supabaseServer
+    .from("machines")
+    .select("id, nom, type, consommation_electrique_kw, consommation_gaz_litres_heure, consommation_gasoil_litres_heure, energie_machine_ids");
+  return (data ?? []) as MachineRow[];
 }
 
 export async function fetchPrixMoisMap(mois: string[]): Promise<Map<string, PrixMoisRow>> {

@@ -53,16 +53,19 @@ export async function fetchCoutsReelsMpDepotB(
   // individuelles restait lent meme lancees en parallele (mesure : 2s+, le
   // nombre de requetes simultanees devenant lui-meme le goulot
   // d'etranglement).
-  const articleIdsAFetcher = [...parArticle.keys()].filter((id) => !lotCache?.has(id));
+  // Sans cache partage fourni, il en faut quand meme un ici : sinon les lots lus n'etaient ranges
+  // nulle part et le cout calcule valait toujours 0.
+  const cache: LotsMpCache = lotCache ?? new Map();
+  const articleIdsAFetcher = [...parArticle.keys()].filter((id) => !cache.has(id));
   if (articleIdsAFetcher.length > 0) {
     const fetched = await fetchLotsAllDepotsBatch("MP", articleIdsAFetcher);
     for (const articleMpId of articleIdsAFetcher) {
-      lotCache?.set(articleMpId, fetched.get(articleMpId) ?? []);
+      cache.set(articleMpId, fetched.get(articleMpId) ?? []);
     }
   }
 
   for (const [articleMpId, quantite] of parArticle.entries()) {
-    const lots = lotCache?.get(articleMpId) ?? [];
+    const lots = cache.get(articleMpId) ?? [];
     const lotsAvecPrix = lots.filter((l) => l.prixUnitaireFcfa !== null);
     const { allocations } = allocateFefo(lotsAvecPrix, quantite);
 

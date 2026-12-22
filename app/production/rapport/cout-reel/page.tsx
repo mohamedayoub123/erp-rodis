@@ -1,16 +1,14 @@
 import { unstable_noStore as noStore } from "next/cache";
-import { supabaseServer } from "@/lib/supabase-server";
 import { canVoirPrixUser, getCurrentStockUser } from "@/lib/stock-auth";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
-import { fetchQuantitesProduitesParArticleSurPeriode } from "@/lib/cout-production-reel";
-import { type CoutReelPeriode } from "@/lib/cout-reel-periode";
-import { fetchCoutsParCartonProduitsFinis } from "@/lib/prix-revient";
+import { computeCoutReelListe } from "@/lib/cout-reel-liste";
+import { monthLabel } from "@/lib/mois";
 import { familyRank, articleTypeRank, articleContenanceFromName } from "@/lib/gamme-families";
 import { CoutReelTable, type CoutReelArticleRow } from "./cout-reel-table";
-import { currentMonthRange } from "@/lib/dates";
+import { FiltreMois } from "./filtre-mois";
 
-export default async function CoutReelListePage() {
+export default async function CoutReelListePage({ searchParams }: { searchParams: Promise<{ months?: string | string[] }> }) {
   noStore();
 
   const currentUser = await getCurrentStockUser();
@@ -28,56 +26,29 @@ export default async function CoutReelListePage() {
     );
   }
 
-  const defaultRange = currentMonthRange();
-  const periode: CoutReelPeriode = { dateFrom: defaultRange.fromIso, dateTo: defaultRange.toIso };
-
-  // Liste rapide : cout par carton (vrac + conditionnement, deja optimise -
-  // fetchCoutsParCartonProduitsFinis partage ses lots MP entre TOUS les
-  // articles de l'appel) - jamais computeCoutReelArticle ici (electricite/
-  // journaliers/charge generale sont trop couteux pour etre recalcules en
-  // boucle sur toute la liste ; ce detail complet reste sur la fiche par
-  // article, accessible en cliquant une ligne).
-  const quantitesParArticle = await fetchQuantitesProduitesParArticleSurPeriode(periode);
-  const articleIds = [...quantitesParArticle.keys()];
-
-  const { data: articlesData } = articleIds.length
-    ? await supabaseServer
-        .from("articles")
-        .select("id, nom_article, nature, prix_vente, gamme, code_manu, code_auto")
-        .in("id", articleIds)
-    : { data: [] };
-  const articlesFinis = (
-    (articlesData ?? []) as {
-      id: number;
-      nom_article: string;
-      nature: string | null;
-      prix_vente: number | null;
-      gamme: string | null;
-      code_manu: string | null;
-      code_auto: string | null;
-    }[]
-  ).filter((a) => a.nature !== "vrac");
-
-  const couts = await fetchCoutsParCartonProduitsFinis(
-    articlesFinis.map((a) => a.id),
-    quantitesParArticle
+  // Sans mois choisi : tous les mois ensemble.
+  const monthsParam = (await searchParams).months;
+  const moisChoisis = (Array.isArray(monthsParam) ? monthsParam : monthsParam ? [monthsParam] : []).filter((m) =>
+    /^\d{4}-(0[1-9]|1[0-2])$/.test(m)
   );
 
-  const rows: CoutReelArticleRow[] = articlesFinis.map((article) => {
-    const quantite = quantitesParArticle.get(article.id) ?? 0;
-    const coutInfo = couts.get(article.id);
-    const coutTotal = coutInfo?.coutParCarton !== null && coutInfo?.coutParCarton !== undefined ? coutInfo.coutParCarton * quantite : 0;
+  const { moisDisponibles, moisIncomplets, lignes } = await computeCoutReelListe(moisChoisis);
+
+  const rows: (CoutReelArticleRow & { gamme: string | null })[] = lignes.map(({ article, quantite, coutTotal }) => {
+    // Grammes fabriques : cartons x pieces par carton x contenance (kg) x 1000, comme sur la fiche.
+    const grammes =
+      article.piece_par_carton && article.contenance ? quantite * article.piece_par_carton * article.contenance * 1000 : null;
     const venteTotale = article.prix_vente ? article.prix_vente * quantite : null;
-    const marge = venteTotale !== null ? venteTotale - coutTotal : null;
     return {
       articleId: article.id,
-      code: article.code_manu || article.code_auto || "-",
+      code: article.code_manu || article.code_auto || "",
       nomArticle: article.nom_article,
       quantite,
+      grammes,
       coutTotal: Math.round(coutTotal),
       venteTotale: venteTotale !== null ? Math.round(venteTotale) : null,
-      marge: marge !== null ? Math.round(marge) : null,
-      _gamme: article.gamme,
+      marge: venteTotale !== null ? Math.round(venteTotale - coutTotal) : null,
+      gamme: article.gamme,
     };
   });
 
@@ -86,8 +57,8 @@ export default async function CoutReelListePage() {
   // d'article (Lait, Creme, DSR, Huile, Serum, Savon...), puis par
   // contenance decroissante, puis alphabetique.
   rows.sort((a, b) => {
-    const rankA = familyRank(a._gamme);
-    const rankB = familyRank(b._gamme);
+    const rankA = familyRank(a.gamme);
+    const rankB = familyRank(b.gamme);
     if (rankA !== rankB) return rankA - rankB;
 
     const typeRankA = articleTypeRank(a.nomArticle);
@@ -109,9 +80,8 @@ export default async function CoutReelListePage() {
               <p className="text-sm font-semibold uppercase tracking-[0.18em] text-sky-700">ERP Rodis</p>
               <h1 className="mt-2 text-3xl font-black tracking-tight text-slate-900">Cout Reel</h1>
               <p className="mt-2 text-sm text-slate-600">
-                Tous les articles avec une production reelle ce mois-ci ({defaultRange.fromIso} au{" "}
-                {defaultRange.toIso}) - cout vrac+conditionnement seulement (rapide). Clique une ligne pour le
-                detail complet (electricite, journaliers, charge generale, detail par mois...).
+                Cout complet de chaque article fabrique : matieres, conditionnement, electricite, journaliers et charge
+                generale. Clique une ligne pour voir le calcul.
               </p>
             </div>
 
@@ -122,12 +92,22 @@ export default async function CoutReelListePage() {
           </div>
         </section>
 
+        <FiltreMois disponibles={moisDisponibles} choisis={moisChoisis} />
+
+        {moisIncomplets.length > 0 ? (
+          <section className="rounded-[1.75rem] border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
+            Attention : {moisIncomplets.map((m) => monthLabel(m)).join(", ")} - les prix (kWh, journaliers) ou les charges
+            ne sont pas encore saisis. Les cartons de ces mois sont comptes presque a 0 : le cout par gramme est plus bas
+            que la realite. Saisis-les dans Charges Usine, ou choisis seulement les autres mois.
+          </section>
+        ) : null}
+
         {rows.length === 0 ? (
           <section className="rounded-[1.75rem] border border-black/5 bg-white p-8 text-center text-sm text-slate-500 shadow-[0_18px_40px_rgba(15,23,42,0.06)]">
-            Aucune production reelle enregistree ce mois-ci.
+            Aucune production reelle enregistree sur cette periode.
           </section>
         ) : (
-          <CoutReelTable rows={rows} />
+          <CoutReelTable rows={rows} mois={moisChoisis} />
         )}
       </div>
     </main>

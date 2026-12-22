@@ -3,18 +3,13 @@ import {
   fetchCoutVracParKg,
 } from "@/lib/prix-revient";
 import { normalizeMachineName } from "@/lib/machine-match";
-import {
-  hhmmDiffMinutes,
-  ddmmHhmmDiffMinutes,
-  ddmmHhmmToInterval,
-  hhmmToInterval,
-} from "@/lib/suivi-tirage-time";
-import { fetchAllVracEntries, fetchAllCartonEntries, fetchAllProgrammeLignes } from "@/app/production/suivi/data";
+import { type ContexteCout, type CoutPoste, coutFabrication, coutConditionnement, coutEmballage, totalPoste } from "@/lib/cout-reel-lignes";
+import { fetchAllVracEntries, fetchAllCartonEntries } from "@/app/production/suivi/data";
 import { round } from "@/lib/arrondi";
-import { type LigneIncertaine, type CoutReelPeriode, matchesPeriode, matchesCode, moisDe, nextMonthFirstDay } from "@/lib/cout-reel-periode";
+import { type LigneIncertaine, type CoutReelPeriode, matchesPeriode, matchesCode, moisDe, periodeAvecMarge } from "@/lib/cout-reel-periode";
 import { fetchArticle, fetchProgrammeLignesForArticle, fetchAllProgrammeLignesChaine, type MachineRow, fetchRapportsCout, fetchCartonEntriesTemps, fetchEmballageEntriesTemps, fetchCoutReelTraceParStage, fetchRatiosConditionnement, fetchAllRapportsForEnergie, fetchPrixMoisMap } from "@/lib/cout-reel-lectures";
 import { computeCoutTransfereRecuperation } from "@/lib/cout-reel-recuperation";
-import { buildIntervalsByEnergie, computeEnergieShareCout, computeChargeGeneraleParJourCarton, lireChargeGenerale, type MoisCharge } from "@/lib/cout-reel-energie";
+import { buildIntervalsByEnergie, computeChargeGeneraleParJourCarton, lireChargeGenerale, type MoisCharge } from "@/lib/cout-reel-energie";
 
 // Les morceaux de chaque montant, pour ecrire son calcul sous le chiffre.
 export type PartMatiere = {
@@ -78,33 +73,6 @@ export type CoutReelResult = {
   }[];
   lignesIncertaines: LigneIncertaine[];
 };
-
-// Quantite reellement produite (cartons), par article fini, sur la periode -
-// sert a construire la liste "tous les articles" (page
-// /production/rapport/cout-reel) sans avoir a chiffrer inutilement des
-// centaines d'articles jamais fabriques sur la periode choisie, et sans
-// passer par computeCoutReelArticle (trop lourd - electricite/journaliers/
-// charge generale - pour etre appele en boucle sur une liste entiere).
-export async function fetchQuantitesProduitesParArticleSurPeriode(
-  periode: CoutReelPeriode
-): Promise<Map<number, number>> {
-  const [{ rows: lignes }, cartonEntries] = await Promise.all([
-    fetchAllProgrammeLignes(),
-    fetchAllCartonEntries(),
-  ]);
-  const articleIdByLigneId = new Map(lignes.map((l) => [l.id, l.article_id]));
-
-  const quantitesParArticle = new Map<number, number>();
-  for (const entry of cartonEntries) {
-    const quantite = Number(entry.quantite ?? 0);
-    if (quantite <= 0) continue;
-    if (!matchesPeriode(entry.date_jour, periode)) continue;
-    const articleId = articleIdByLigneId.get(entry.programme_ligne_id);
-    if (!articleId) continue;
-    quantitesParArticle.set(articleId, (quantitesParArticle.get(articleId) ?? 0) + quantite);
-  }
-  return quantitesParArticle;
-}
 
 export async function computeCoutReelArticle(
   articleId: number,
@@ -221,14 +189,7 @@ export async function computeCoutReelArticle(
   // jamais de plus de mois que necessaire) - bug reel confirme : Cout Reel
   // rapatriait l'historique COMPLET de production_rapports/carton_entries a
   // chaque ouverture de page, meme pour un seul article/periode (30+ sec).
-  const moisUtilesTries = [...moisUtiles].sort();
-  const dateRangeGlobal =
-    moisUtilesTries.length > 0
-      ? {
-          from: `${moisUtilesTries[0]}-01`,
-          toExclusive: nextMonthFirstDay(moisUtilesTries[moisUtilesTries.length - 1]),
-        }
-      : undefined;
+  const dateRangeGlobal = periodeAvecMarge([...moisUtiles].sort());
 
   // Les lectures "toute l'usine" (electricite partagee, charge generale) sont
   // les plus longues et ne dependent que de moisUtiles : lancees tout de
@@ -431,221 +392,42 @@ export async function computeCoutReelArticle(
     emballage: { heures: 0, cout: 0 },
   };
 
+  const contexte: ContexteCout = { machineByName, energieMachineById, intervalsByEnergie, prixMoisByKey };
+
+  // Range le cout d'une fabrication ou d'une fournee : total, morceaux affiches, mois.
+  function compter(p: CoutPoste, journaliers: PartJournaliers, mois: string | null, ligneId: number, code: string) {
+    coutElectricite += p.courant + p.gazGasoil + p.partagee;
+    coutJournaliers += p.journaliers;
+    partElectricite.courant += p.courant;
+    partElectricite.gazGasoil += p.gazGasoil;
+    partElectricite.partagee += p.partagee;
+    journaliers.heures += p.heuresHomme;
+    journaliers.cout += p.journaliers;
+    if (p.motifs.length > 0) lignesIncertaines.push({ ligneId, code, motifs: p.motifs });
+    const cout = totalPoste(p);
+    if (mois && cout > 0) {
+      const current = detailParMoisMap.get(mois) ?? { quantite: 0, coutTotal: 0 };
+      current.coutTotal += cout;
+      detailParMoisMap.set(mois, current);
+    }
+  }
+
   for (const rapport of rapportsPertinents) {
-    const anneeRef = rapport.date_fabrication_conditionnement
-      ? Number(rapport.date_fabrication_conditionnement.slice(0, 4))
-      : new Date().getFullYear();
-    const prixMois = rapport.date_fabrication_conditionnement
-      ? prixMoisByKey.get(moisDe(rapport.date_fabrication_conditionnement))
-      : undefined;
-    const motifs: string[] = [];
-    let coutRapportCourant = 0;
-
-    // Poste Fabrication (temps "JJ/MM HH:MM" - peut s'etaler sur plusieurs
-    // jours). Temps machine = tout l'intervalle Debut preparation -> Vidange
-    // (decision actee, y compris l'attente du test labo).
-    if (rapport.temps_debut_preparation && rapport.temps_vidange) {
-      const minutes = ddmmHhmmDiffMinutes(rapport.temps_debut_preparation, rapport.temps_vidange, anneeRef);
-      if (minutes === null) {
-        motifs.push("Temps de fabrication invalide.");
-      } else {
-        const heures = minutes / 60;
-        const machine = rapport.machine ? machineByName.get(normalizeMachineName(rapport.machine)) : null;
-        if (!machine) {
-          motifs.push(`Machine de fabrication "${rapport.machine || "-"}" introuvable.`);
-        } else {
-          partElectricite.heuresFabrication += heures;
-          if (machine.consommation_electrique_kw === null) {
-            motifs.push(`Machine de fabrication "${rapport.machine}" sans kW renseigne.`);
-          } else if (!prixMois || prixMois.prix_kwh === null) {
-            motifs.push("Prix electricite (par kWh) non renseigne pour ce mois.");
-          } else {
-            const cout = machine.consommation_electrique_kw * heures * prixMois.prix_kwh;
-            coutElectricite += cout;
-            coutRapportCourant += cout;
-            partElectricite.courant += cout;
-          }
-          // Conso gaz/gasoil PROPRE a la machine (independante d'une machine
-          // Energie liee, voir computeEnergieShareCout plus bas).
-          if (machine.consommation_gaz_litres_heure !== null && prixMois?.prix_gaz != null) {
-            const cout = machine.consommation_gaz_litres_heure * heures * prixMois.prix_gaz;
-            coutElectricite += cout;
-            coutRapportCourant += cout;
-            partElectricite.gazGasoil += cout;
-          }
-          if (machine.consommation_gasoil_litres_heure !== null && prixMois?.prix_gasoil != null) {
-            const cout = machine.consommation_gasoil_litres_heure * heures * prixMois.prix_gasoil;
-            coutElectricite += cout;
-            coutRapportCourant += cout;
-            partElectricite.gazGasoil += cout;
-          }
-        }
-
-        // Part de machine Energie partagee (voir computeEnergieShareCout) -
-        // independante du kW propre de la machine ci-dessus, s'y ajoute.
-        const ownIntervalFab = ddmmHhmmToInterval(rapport.temps_debut_preparation, rapport.temps_vidange, anneeRef);
-        const energieCoutFab = computeEnergieShareCout(
-          machine,
-          ownIntervalFab,
-          prixMois,
-          energieMachineById,
-          intervalsByEnergie,
-          motifs
-        );
-        if (energieCoutFab > 0) {
-          coutElectricite += energieCoutFab;
-          coutRapportCourant += energieCoutFab;
-          partElectricite.partagee += energieCoutFab;
-        }
-
-        if (rapport.nb_journaliers_fabrication === null) {
-          motifs.push("Nombre de journaliers Fabrication non renseigne.");
-        } else if (!prixMois || prixMois.prix_heure_journalier === null) {
-          motifs.push("Prix de l'heure journaliere non renseigne pour ce mois.");
-        } else {
-          const cout = rapport.nb_journaliers_fabrication * heures * prixMois.prix_heure_journalier;
-          coutJournaliers += cout;
-          coutRapportCourant += cout;
-          partJournaliers.fabrication.heures += rapport.nb_journaliers_fabrication * heures;
-          partJournaliers.fabrication.cout += cout;
-        }
-      }
-    }
-
-    if (motifs.length > 0) {
-      lignesIncertaines.push({ ligneId: rapport.programme_ligne_id, code: rapport.code, motifs });
-    }
-
-    if (rapport.date_fabrication_conditionnement && coutRapportCourant > 0) {
-      const mois = moisDe(rapport.date_fabrication_conditionnement);
-      const current = detailParMoisMap.get(mois) ?? { quantite: 0, coutTotal: 0 };
-      current.coutTotal += coutRapportCourant;
-      detailParMoisMap.set(mois, current);
-    }
+    const p = coutFabrication(rapport, contexte);
+    partElectricite.heuresFabrication += p.heuresMachine;
+    const date = rapport.date_fabrication_conditionnement;
+    compter(p, partJournaliers.fabrication, date ? moisDe(date) : null, rapport.programme_ligne_id, rapport.code);
   }
 
-  // Poste Conditionnement (temps "HH:MM" simple) - une fournee reelle a la
-  // fois (production_carton_entries), jamais l'ancien champ partage sur
-  // production_rapports (obsolete depuis add_conditionnement_fields_to_carton_entries.sql,
-  // voir types CartonEntryTempsRow plus haut). Machine rapprochee via
-  // programme_lignes.chaine (pas de champ machine libre pour ce poste).
   for (const entry of cartonEntriesPertinents) {
-    if (!entry.temps_demarage_lot || !entry.temps_arret_batch) continue;
-
-    const prixMois = prixMoisByKey.get(moisDe(entry.date_jour));
-    const motifs: string[] = [];
-    let coutEntreeCourant = 0;
-
-    const minutes = hhmmDiffMinutes(entry.temps_demarage_lot, entry.temps_arret_batch);
-    const heures = minutes / 60;
-    const chaine = entry.chaine || chaineByLigneId.get(entry.programme_ligne_id);
-    const machine = chaine ? machineByName.get(normalizeMachineName(chaine)) : null;
-    if (!machine) {
-      motifs.push(`Machine de conditionnement "${chaine || "-"}" introuvable.`);
-    } else {
-      partElectricite.heuresConditionnement += heures;
-      if (machine.consommation_electrique_kw === null) {
-        motifs.push(`Machine de conditionnement "${chaine}" sans kW renseigne.`);
-      } else if (!prixMois || prixMois.prix_kwh === null) {
-        motifs.push("Prix electricite (par kWh) non renseigne pour ce mois.");
-      } else {
-        const cout = machine.consommation_electrique_kw * heures * prixMois.prix_kwh;
-        coutElectricite += cout;
-        coutEntreeCourant += cout;
-        partElectricite.courant += cout;
-      }
-      // Conso gaz/gasoil PROPRE a la machine (independante d'une machine
-      // Energie liee, voir computeEnergieShareCout plus bas).
-      if (machine.consommation_gaz_litres_heure !== null && prixMois?.prix_gaz != null) {
-        const cout = machine.consommation_gaz_litres_heure * heures * prixMois.prix_gaz;
-        coutElectricite += cout;
-        coutEntreeCourant += cout;
-        partElectricite.gazGasoil += cout;
-      }
-      if (machine.consommation_gasoil_litres_heure !== null && prixMois?.prix_gasoil != null) {
-        const cout = machine.consommation_gasoil_litres_heure * heures * prixMois.prix_gasoil;
-        coutElectricite += cout;
-        coutEntreeCourant += cout;
-        partElectricite.gazGasoil += cout;
-      }
-    }
-
-    // Part de machine Energie partagee (voir computeEnergieShareCout) -
-    // independante du kW propre de la machine ci-dessus, s'y ajoute.
-    const ownIntervalCond = hhmmToInterval(entry.date_jour, entry.temps_demarage_lot, entry.temps_arret_batch);
-    const energieCoutCond = computeEnergieShareCout(
-      machine,
-      ownIntervalCond,
-      prixMois,
-      energieMachineById,
-      intervalsByEnergie,
-      motifs
-    );
-    if (energieCoutCond > 0) {
-      coutElectricite += energieCoutCond;
-      coutEntreeCourant += energieCoutCond;
-      partElectricite.partagee += energieCoutCond;
-    }
-
-    if (entry.nb_journaliers_conditionnement === null) {
-      motifs.push("Nombre de journaliers Conditionnement non renseigne.");
-    } else if (!prixMois || prixMois.prix_heure_journalier === null) {
-      motifs.push("Prix de l'heure journaliere non renseigne pour ce mois.");
-    } else {
-      const cout = entry.nb_journaliers_conditionnement * heures * prixMois.prix_heure_journalier;
-      coutJournaliers += cout;
-      coutEntreeCourant += cout;
-      partJournaliers.conditionnement.heures += entry.nb_journaliers_conditionnement * heures;
-      partJournaliers.conditionnement.cout += cout;
-    }
-
-    if (motifs.length > 0) {
-      lignesIncertaines.push({ ligneId: entry.programme_ligne_id, code: entry.code, motifs });
-    }
-
-    if (coutEntreeCourant > 0) {
-      const mois = moisDe(entry.date_jour);
-      const current = detailParMoisMap.get(mois) ?? { quantite: 0, coutTotal: 0 };
-      current.coutTotal += coutEntreeCourant;
-      detailParMoisMap.set(mois, current);
-    }
+    const p = coutConditionnement(entry, chaineByLigneId.get(entry.programme_ligne_id), contexte);
+    partElectricite.heuresConditionnement += p.heuresMachine;
+    compter(p, partJournaliers.conditionnement, moisDe(entry.date_jour), entry.programme_ligne_id, entry.code);
   }
 
-  // Poste Emballage (temps "HH:MM" simple, meme motif que Conditionnement
-  // ci-dessus) - journaliers uniquement, pas d'electricite (pas de machine
-  // tracee pour ce poste).
   for (const entry of emballageEntriesPertinentes) {
-    if (!entry.emballage_temps_demarrer || !entry.emballage_temps_arret) continue;
-
-    const prixMois = prixMoisByKey.get(moisDe(entry.date_jour));
-    const motifs: string[] = [];
-    let coutEntreeCourant = 0;
-
-    const minutes = hhmmDiffMinutes(entry.emballage_temps_demarrer, entry.emballage_temps_arret);
-    const heures = minutes / 60;
-
-    if (entry.nb_journaliers_emballage === null) {
-      motifs.push("Nombre de journaliers Emballage non renseigne.");
-    } else if (!prixMois || prixMois.prix_heure_journalier === null) {
-      motifs.push("Prix de l'heure journaliere non renseigne pour ce mois.");
-    } else {
-      const cout = entry.nb_journaliers_emballage * heures * prixMois.prix_heure_journalier;
-      coutJournaliers += cout;
-      coutEntreeCourant += cout;
-      partJournaliers.emballage.heures += entry.nb_journaliers_emballage * heures;
-      partJournaliers.emballage.cout += cout;
-    }
-
-    if (motifs.length > 0) {
-      lignesIncertaines.push({ ligneId: entry.programme_ligne_id, code: entry.code, motifs });
-    }
-
-    if (coutEntreeCourant > 0) {
-      const mois = moisDe(entry.date_jour);
-      const current = detailParMoisMap.get(mois) ?? { quantite: 0, coutTotal: 0 };
-      current.coutTotal += coutEntreeCourant;
-      detailParMoisMap.set(mois, current);
-    }
+    const p = coutEmballage(entry, contexte);
+    compter(p, partJournaliers.emballage, moisDe(entry.date_jour), entry.programme_ligne_id, entry.code);
   }
 
   // Charge generale (electricite/gaz/gasoil/essence non attribues a une

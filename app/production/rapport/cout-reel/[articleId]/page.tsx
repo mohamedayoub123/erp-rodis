@@ -29,6 +29,7 @@ async function fetchProgrammeLigneIds(articleId: number): Promise<number[]> {
       .from("programme_lignes")
       .select("id")
       .eq("article_id", articleId)
+      .eq("exclu_rapports", false)
       .range(from, from + pageSize - 1);
 
     if (error) break;
