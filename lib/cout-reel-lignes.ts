@@ -4,7 +4,7 @@
 
 import { normalizeMachineName } from "@/lib/machine-match";
 import { hhmmDiffMinutes, ddmmHhmmDiffMinutes, ddmmHhmmToInterval, hhmmToInterval } from "@/lib/suivi-tirage-time";
-import { type buildIntervalsByEnergie, computeEnergieShareCout } from "@/lib/cout-reel-energie";
+import { type buildIntervalsByEnergie, computeEnergieShareCout, prixGaz } from "@/lib/cout-reel-energie";
 import type { MachineRow, PrixMoisRow, RapportCoutRow, CartonEntryTempsRow, EmballageEntryTempsRow } from "@/lib/cout-reel-lectures";
 import { moisDe } from "@/lib/cout-reel-periode";
 
@@ -40,8 +40,9 @@ function ajouterMachine(p: CoutPoste, machine: MachineRow, libelle: string, heur
   } else {
     p.courant += machine.consommation_electrique_kw * heures * prixMois.prix_kwh;
   }
-  if (machine.consommation_gaz_litres_heure !== null && prixMois?.prix_gaz != null) {
-    p.gazGasoil += machine.consommation_gaz_litres_heure * heures * prixMois.prix_gaz;
+  const gaz = prixGaz(prixMois);
+  if (machine.consommation_gaz_litres_heure !== null && gaz !== null) {
+    p.gazGasoil += machine.consommation_gaz_litres_heure * heures * gaz;
   }
   if (machine.consommation_gasoil_litres_heure !== null && prixMois?.prix_gasoil != null) {
     p.gazGasoil += machine.consommation_gasoil_litres_heure * heures * prixMois.prix_gasoil;

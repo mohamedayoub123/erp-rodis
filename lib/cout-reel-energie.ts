@@ -60,6 +60,12 @@ export function buildIntervalsByEnergie(
   return map;
 }
 
+// Prix du litre de gaz tel qu'il faut l'appliquer aux litres "au reglage des machines" : ajuste pour que
+// le mois ne compte jamais plus ni moins que les litres achetes. A ne pas utiliser pour la facture.
+export function prixGaz(prixMois: PrixMoisRow | undefined): number | null {
+  return prixMois?.prix_gaz != null ? prixMois.prix_gaz * (prixMois.facteur_gaz ?? 1) : null;
+}
+
 // Part du cout d'une machine Energie partagee (ex: groupe electrogene
 // alimentant 10 machines) attribuee a CETTE machine pour SON intervalle
 // [ownInterval] : chaque source de consommation qu'elle a (kW electrique,
@@ -116,7 +122,7 @@ export function computeEnergieShareCout(
     let uneSourceUtilisee = false;
     const sources: { conso: number | null; prix: number | null; label: string }[] = [
       { conso: energieMachine.consommation_electrique_kw, prix: prixMois?.prix_kwh ?? null, label: "kWh" },
-      { conso: energieMachine.consommation_gaz_litres_heure, prix: prixMois?.prix_gaz ?? null, label: "gaz" },
+      { conso: energieMachine.consommation_gaz_litres_heure, prix: prixGaz(prixMois), label: "gaz" },
       { conso: energieMachine.consommation_gasoil_litres_heure, prix: prixMois?.prix_gasoil ?? null, label: "gasoil" },
     ];
     const sourcesUtilisables = sources.filter((s) => s.conso !== null);
@@ -211,25 +217,18 @@ export type MoisCharge = {
   parJour: number;
 };
 
-export function computeChargeGeneraleParJourCarton(
-  moisList: string[],
+// Total FCFA attribue a des machines tracees (kW x heures + part Energie partagee), toutes machines et
+// tous articles confondus, regroupe par mois - meme calcul que sur un article, en portee usine, pour
+// pouvoir le deduire de la facture reelle du mois.
+function totalMachinesParMois(
   rapportsEnergie: RapportEnergieRow[],
   cartonEntriesEnergieGlobal: CartonEntryTempsRow[],
   chaineByLigneIdGlobal: Map<number, string | null>,
   machineByName: Map<string, MachineRow>,
   energieMachineById: Map<number, MachineRow>,
   intervalsByEnergie: Map<number, EnergieInterval[]>,
-  prixMoisByKey: Map<string, PrixMoisRow>,
-  [chargesByMois, cartonsGlobal]: LecturesChargeGenerale,
-  detailMois?: Map<string, MoisCharge>
+  prixMoisByKey: Map<string, PrixMoisRow>
 ): Map<string, number> {
-  const result = new Map<string, number>();
-  if (moisList.length === 0) return result;
-
-  // Total FCFA deja attribue a des machines tracees (kW x heures + part
-  // Energie partagee), toutes machines/articles confondus, regroupe par
-  // mois - meme calcul que le poste "Cout electricite" plus bas, en portee
-  // globale usine pour pouvoir le deduire de la facture reelle du mois.
   const machineTotalParMois = new Map<string, number>();
   function addMachineCout(machineNom: string | null, heures: number, date: string | null, interval: AbsInterval | null) {
     if (!date) return;
@@ -244,8 +243,9 @@ export function computeChargeGeneraleParJourCarton(
     // Conso gaz/gasoil PROPRE a la machine (pas via une machine Energie liee,
     // deja geree par computeEnergieShareCout plus bas) - une machine peut
     // bruler directement du gaz/gasoil sans passer par un chaudier partage.
-    if (machine.consommation_gaz_litres_heure !== null && prixMois?.prix_gaz != null) {
-      cout += machine.consommation_gaz_litres_heure * heures * prixMois.prix_gaz;
+    const gaz = prixGaz(prixMois);
+    if (machine.consommation_gaz_litres_heure !== null && gaz !== null) {
+      cout += machine.consommation_gaz_litres_heure * heures * gaz;
     }
     if (machine.consommation_gasoil_litres_heure !== null && prixMois?.prix_gasoil != null) {
       cout += machine.consommation_gasoil_litres_heure * heures * prixMois.prix_gasoil;
@@ -271,6 +271,69 @@ export function computeChargeGeneraleParJourCarton(
     const interval = hhmmToInterval(entry.date_jour, entry.temps_demarage_lot, entry.temps_arret_batch);
     addMachineCout(chaine, minutes / 60, entry.date_jour, interval);
   }
+
+  return machineTotalParMois;
+}
+
+// Gaz : l'ERP ne sait pas ce que la chaudiere brule a chaque heure, mais il sait ce qui est achete. Les
+// litres saisis dans Charges Usine pour le mois sont partages entre les machines au gaz selon leurs
+// heures ; le reglage "litres par heure" ne sert plus qu'a comparer les machines entre elles. Sans
+// litres saisis, le gaz du mois vaut 0.
+export function reglerGazSurLesAchats(
+  rapportsEnergie: RapportEnergieRow[],
+  cartonEntriesEnergieGlobal: CartonEntryTempsRow[],
+  chaineByLigneIdGlobal: Map<number, string | null>,
+  machineByName: Map<string, MachineRow>,
+  energieMachineById: Map<number, MachineRow>,
+  intervalsByEnergie: Map<number, EnergieInterval[]>,
+  prixMoisByKey: Map<string, PrixMoisRow>,
+  chargesByMois: Map<string, ChargeUsineRow>
+): Map<string, PrixMoisRow> {
+  // Gaz a 1 le litre et rien d'autre : le "cout" obtenu est le nombre de litres au reglage des machines.
+  const litresSeuls = new Map(
+    [...prixMoisByKey].map(([mois, p]) => [mois, { ...p, prix_kwh: null, prix_gaz: 1, prix_gasoil: null, facteur_gaz: 1 }])
+  );
+  const litres = totalMachinesParMois(
+    rapportsEnergie,
+    cartonEntriesEnergieGlobal,
+    chaineByLigneIdGlobal,
+    machineByName,
+    energieMachineById,
+    intervalsByEnergie,
+    litresSeuls
+  );
+  return new Map(
+    [...prixMoisByKey].map(([mois, p]) => {
+      const auReglage = litres.get(mois) ?? 0;
+      return [mois, { ...p, facteur_gaz: auReglage > 0 ? (chargesByMois.get(mois)?.gaz ?? 0) / auReglage : 0 }];
+    })
+  );
+}
+
+export function computeChargeGeneraleParJourCarton(
+  moisList: string[],
+  rapportsEnergie: RapportEnergieRow[],
+  cartonEntriesEnergieGlobal: CartonEntryTempsRow[],
+  chaineByLigneIdGlobal: Map<number, string | null>,
+  machineByName: Map<string, MachineRow>,
+  energieMachineById: Map<number, MachineRow>,
+  intervalsByEnergie: Map<number, EnergieInterval[]>,
+  prixMoisByKey: Map<string, PrixMoisRow>,
+  [chargesByMois, cartonsGlobal]: LecturesChargeGenerale,
+  detailMois?: Map<string, MoisCharge>
+): Map<string, number> {
+  const result = new Map<string, number>();
+  if (moisList.length === 0) return result;
+
+  const machineTotalParMois = totalMachinesParMois(
+    rapportsEnergie,
+    cartonEntriesEnergieGlobal,
+    chaineByLigneIdGlobal,
+    machineByName,
+    energieMachineById,
+    intervalsByEnergie,
+    prixMoisByKey
+  );
 
   // Jours travailles + cartons produits par jour, TOUTE l'usine confondue
   // (tous articles) - "jour travaille" = un jour ou du carton a reellement

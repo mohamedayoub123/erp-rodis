@@ -14,7 +14,7 @@ import {
   fetchPrixMoisMap,
   fetchRapportsCout,
 } from "@/lib/cout-reel-lectures";
-import { buildIntervalsByEnergie, computeChargeGeneraleParJourCarton } from "@/lib/cout-reel-energie";
+import { buildIntervalsByEnergie, computeChargeGeneraleParJourCarton, reglerGazSurLesAchats } from "@/lib/cout-reel-energie";
 import { type ContexteCout, coutConditionnement, coutEmballage, coutFabrication, totalPoste } from "@/lib/cout-reel-lignes";
 import { computeCoutTransfereRecuperation } from "@/lib/cout-reel-recuperation";
 import {
@@ -282,19 +282,26 @@ export async function computeCoutReelListe(mois: string[]): Promise<CoutReelList
   const rapportsUsine = rapports.filter((r) => dansLesMois(r.date_fabrication_conditionnement));
   const cartonsTempsUsine = cartonsTemps.filter((e) => dansLesMois(e.date_jour));
 
-  const [prixMoisByKey, chargesByMois, matieresAvecPrix] = await Promise.all([
+  const [prixSaisis, chargesByMois, matieresAvecPrix] = await Promise.all([
     fetchPrixMoisMap(moisUtiles),
     fetchChargesUsineMap(moisUtiles),
     lireMatieresAvecPrix(),
   ]);
 
   const machineByName = new Map(machines.map((m) => [normalizeMachineName(m.nom), m]));
-  const contexte: ContexteCout = {
+  const energieMachineById = new Map(machines.map((m) => [m.id, m]));
+  const intervalsByEnergie = buildIntervalsByEnergie(rapportsUsine, cartonsTempsUsine, chaineByLigneId, machineByName);
+  const prixMoisByKey = reglerGazSurLesAchats(
+    rapportsUsine,
+    cartonsTempsUsine,
+    chaineByLigneId,
     machineByName,
-    energieMachineById: new Map(machines.map((m) => [m.id, m])),
-    intervalsByEnergie: buildIntervalsByEnergie(rapportsUsine, cartonsTempsUsine, chaineByLigneId, machineByName),
-    prixMoisByKey,
-  };
+    energieMachineById,
+    intervalsByEnergie,
+    prixSaisis,
+    chargesByMois
+  );
+  const contexte: ContexteCout = { machineByName, energieMachineById, intervalsByEnergie, prixMoisByKey };
 
   const couts = new Map<number, number>();
   const ajouter = (articleId: number | undefined, montant: number) => {
@@ -332,7 +339,7 @@ export async function computeCoutReelListe(mois: string[]): Promise<CoutReelList
   }
 
   const moisIncomplets = [...new Set(entrees.filter((e) => retenus.has(articleByLigneId.get(e.programme_ligne_id)!)).map((e) => moisDe(e.date_jour)))]
-    .filter((m) => prixMoisByKey.get(m)?.prix_kwh == null || prixMoisByKey.get(m)?.prix_heure_journalier == null || !chargesByMois.has(m))
+    .filter((m) => prixMoisByKey.get(m)?.prix_kwh == null || prixMoisByKey.get(m)?.prix_heure_journalier == null || chargesByMois.get(m)?.gaz == null)
     .sort();
 
   return {

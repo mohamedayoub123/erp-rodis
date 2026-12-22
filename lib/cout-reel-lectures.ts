@@ -38,6 +38,8 @@ export type PrixMoisRow = {
   prix_gaz: number | null;
   prix_gasoil: number | null;
   prix_essence: number | null;
+  // Pas une colonne de la base : voir reglerGazSurLesAchats (cout-reel-energie).
+  facteur_gaz?: number;
 };
 
 export type RapportCoutRow = {

@@ -7,9 +7,15 @@ import { type ContexteCout, type CoutPoste, coutFabrication, coutConditionnement
 import { fetchAllVracEntries, fetchAllCartonEntries } from "@/app/production/suivi/data";
 import { round } from "@/lib/arrondi";
 import { type LigneIncertaine, type CoutReelPeriode, matchesPeriode, matchesCode, moisDe, periodeAvecMarge } from "@/lib/cout-reel-periode";
-import { fetchArticle, fetchProgrammeLignesForArticle, fetchAllProgrammeLignesChaine, type MachineRow, fetchRapportsCout, fetchCartonEntriesTemps, fetchEmballageEntriesTemps, fetchCoutReelTraceParStage, fetchRatiosConditionnement, fetchAllRapportsForEnergie, fetchPrixMoisMap } from "@/lib/cout-reel-lectures";
+import { fetchArticle, fetchProgrammeLignesForArticle, fetchAllProgrammeLignesChaine, type MachineRow, fetchRapportsCout, fetchCartonEntriesTemps, fetchEmballageEntriesTemps, fetchCoutReelTraceParStage, fetchRatiosConditionnement, fetchAllRapportsForEnergie, fetchPrixMoisMap, fetchChargesUsineMap } from "@/lib/cout-reel-lectures";
 import { computeCoutTransfereRecuperation } from "@/lib/cout-reel-recuperation";
-import { buildIntervalsByEnergie, computeChargeGeneraleParJourCarton, lireChargeGenerale, type MoisCharge } from "@/lib/cout-reel-energie";
+import {
+  buildIntervalsByEnergie,
+  computeChargeGeneraleParJourCarton,
+  lireChargeGenerale,
+  reglerGazSurLesAchats,
+  type MoisCharge,
+} from "@/lib/cout-reel-energie";
 
 // Les morceaux de chaque montant, pour ecrire son calcul sous le chiffre.
 export type PartMatiere = {
@@ -202,6 +208,8 @@ export async function computeCoutReelArticle(
     fetchCartonEntriesTemps(undefined, dateRangeGlobal),
     fetchPrixMoisMap(moisUtiles),
     lireChargeGenerale(nature === "fini" ? moisUtiles : [], dateRangeGlobal),
+    // les litres de gaz achetes servent aussi au vrac, qui n'a pas de charge generale
+    fetchChargesUsineMap(moisUtiles),
   ]);
 
   // Cout vrac/conditionnement REEL = ratio de la recette (deja base sur les
@@ -375,12 +383,23 @@ export async function computeCoutReelArticle(
   // code) qui ont reellement produit sur la periode (codeKeys/rapportsPertinents,
   // cartonEntriesPertinents/emballageEntriesPertinentes et allMachines deja
   // calcules tout en haut, en parallele avec le reste).
-  const [rapportsEnergie, cartonEntriesEnergieGlobal, prixMoisByKey, lecturesChargeGenerale] = await lecturesUsine;
+  const [rapportsEnergie, cartonEntriesEnergieGlobal, prixSaisis, lecturesChargeGenerale, chargesByMois] = await lecturesUsine;
   const intervalsByEnergie = buildIntervalsByEnergie(
     rapportsEnergie,
     cartonEntriesEnergieGlobal,
     chaineByLigneIdGlobal,
     machineByName
+  );
+
+  const prixMoisByKey = reglerGazSurLesAchats(
+    rapportsEnergie,
+    cartonEntriesEnergieGlobal,
+    chaineByLigneIdGlobal,
+    machineByName,
+    energieMachineById,
+    intervalsByEnergie,
+    prixSaisis,
+    chargesByMois
   );
 
   let coutElectricite = 0;
