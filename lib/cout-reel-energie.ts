@@ -4,60 +4,138 @@ import { type AbsInterval, ddmmHhmmToInterval, hhmmToInterval, ddmmHhmmDiffMinut
 import {
   type RapportEnergieRow,
   type CartonEntryTempsRow,
+  type EmballageEntryTempsRow,
   type MachineRow,
   type PrixMoisRow,
   type ChargeUsineRow,
-  fetchChargesUsineMap,
 } from "@/lib/cout-reel-lectures";
 import { normalizeMachineName } from "@/lib/machine-match";
-import { fetchAllCartonEntries } from "@/app/production/suivi/data";
 import { moisDe } from "@/lib/cout-reel-periode";
 
-// Pour chaque machine Energie, la liste de TOUS les intervalles de temps
-// absolus (pas juste "quel jour") ou une machine liee a reellement tourne -
-// sert au partage au VRAI chevauchement dans le temps (voir
-// computeEnergieShareCout) plutot qu'a "combien de machines differentes ce
-// jour-la", qui appliquait le meme diviseur meme aux heures ou une seule
-// machine tournait encore (demande explicite : "machine 1 travaille 3h,
-// machine 2 travaille 2h... la 3eme heure ou machine 1 tourne seule doit
-// couter 100% pour elle, pas la moitie"). cartonEntriesGlobal = TOUTES les
-// fournees Conditionnement de l'usine (voir fetchCartonEntriesTemps sans
-// ligneIds), meme portee globale que rapports pour la Fabrication.
+// Qui occupe quoi, et quand : toutes les saisies de l'usine (tous articles).
 type EnergieInterval = { machineId: number; interval: AbsInterval };
+export type Occupation = {
+  // machine d'energie -> intervalles des machines qui y sont reliees, pour la partager au VRAI
+  // chevauchement ("machine 1 travaille 3h, machine 2 travaille 2h : la 3eme heure est a 100% pour la 1")
+  parEnergie: Map<number, EnergieInterval[]>;
+  // machine -> ses saisies de fabrication et de conditionnement
+  parMachine: Map<number, AbsInterval[]>;
+  // "poste:machine" -> saisies d'une meme equipe, pour les journaliers
+  parEquipe: Map<string, AbsInterval[]>;
+  // parEnergie range par jour : une saisie n'est comparee qu'a celles des memes jours
+  energieParJour: Map<number, Map<number, EnergieInterval[]>>;
+  // parts deja calculees, pour ne pas les refaire (gaz, fiche, charge generale)
+  dejaCalcule: Map<string, number>;
+};
 
-export function buildIntervalsByEnergie(
+const UN_JOUR = 86400000;
+
+export const cleEquipe = (poste: "fab" | "cond" | "emb", machine: string) => `${poste}:${normalizeMachineName(machine)}`;
+
+export function buildOccupation(
   rapports: RapportEnergieRow[],
   cartonEntriesGlobal: CartonEntryTempsRow[],
+  emballageEntriesGlobal: EmballageEntryTempsRow[],
   chaineByLigneId: Map<number, string | null>,
   machineByName: Map<string, MachineRow>
-): Map<number, EnergieInterval[]> {
-  const map = new Map<number, EnergieInterval[]>();
+): Occupation {
+  const occupation: Occupation = {
+    parEnergie: new Map(),
+    parMachine: new Map(),
+    parEquipe: new Map(),
+    energieParJour: new Map(),
+    dejaCalcule: new Map(),
+  };
 
-  function markActive(machine: MachineRow | null | undefined, interval: AbsInterval | null) {
-    if (!machine || !interval) return;
+  function ajouter<K>(map: Map<K, AbsInterval[]>, cle: K, interval: AbsInterval) {
+    const liste = map.get(cle);
+    if (liste) liste.push(interval);
+    else map.set(cle, [interval]);
+  }
+
+  function noter(poste: "fab" | "cond", nom: string | null | undefined, interval: AbsInterval | null) {
+    if (!nom || !interval || interval.endMs <= interval.startMs) return;
+    ajouter(occupation.parEquipe, cleEquipe(poste, nom), interval);
+    const machine = machineByName.get(normalizeMachineName(nom));
+    if (!machine) return;
+    ajouter(occupation.parMachine, machine.id, interval);
     for (const energieId of machine.energie_machine_ids ?? []) {
-      const list = map.get(energieId) ?? [];
-      list.push({ machineId: machine.id, interval });
-      map.set(energieId, list);
+      const element = { machineId: machine.id, interval };
+      const list = occupation.parEnergie.get(energieId) ?? [];
+      list.push(element);
+      occupation.parEnergie.set(energieId, list);
+
+      const parJour = occupation.energieParJour.get(energieId) ?? new Map<number, EnergieInterval[]>();
+      occupation.energieParJour.set(energieId, parJour);
+      for (let jour = Math.floor(interval.startMs / UN_JOUR); jour <= Math.floor(interval.endMs / UN_JOUR); jour++) {
+        const duJour = parJour.get(jour);
+        if (duJour) duJour.push(element);
+        else parJour.set(jour, [element]);
+      }
     }
   }
 
   for (const rapport of rapports) {
     if (!rapport.temps_debut_preparation || !rapport.temps_vidange || !rapport.date_fabrication_conditionnement) continue;
     const anneeRef = Number(rapport.date_fabrication_conditionnement.slice(0, 4));
-    const interval = ddmmHhmmToInterval(rapport.temps_debut_preparation, rapport.temps_vidange, anneeRef);
-    const machine = rapport.machine ? machineByName.get(normalizeMachineName(rapport.machine)) : null;
-    markActive(machine, interval);
+    noter("fab", rapport.machine, ddmmHhmmToInterval(rapport.temps_debut_preparation, rapport.temps_vidange, anneeRef));
   }
 
   for (const entry of cartonEntriesGlobal) {
     const interval = hhmmToInterval(entry.date_jour, entry.temps_demarage_lot, entry.temps_arret_batch);
-    const chaine = entry.chaine || chaineByLigneId.get(entry.programme_ligne_id);
-    const machine = chaine ? machineByName.get(normalizeMachineName(chaine)) : null;
-    markActive(machine, interval);
+    noter("cond", entry.chaine || chaineByLigneId.get(entry.programme_ligne_id), interval);
   }
 
-  return map;
+  for (const entry of emballageEntriesGlobal) {
+    const interval = hhmmToInterval(entry.date_jour, entry.emballage_temps_demarrer, entry.emballage_temps_arret);
+    if (entry.emballage_machine && interval && interval.endMs > interval.startMs) {
+      ajouter(occupation.parEquipe, cleEquipe("emb", entry.emballage_machine), interval);
+    }
+  }
+
+  return occupation;
+}
+
+// Combien d'intervalles de la liste sont en cours a l'instant demande (recherche dans les debuts et
+// les fins tries).
+function compteurPresents(intervalles: AbsInterval[]) {
+  const debuts = intervalles.map((i) => i.startMs).sort((a, b) => a - b);
+  const fins = intervalles.map((i) => i.endMs).sort((a, b) => a - b);
+  const jusqua = (liste: number[], instant: number) => {
+    let bas = 0;
+    let haut = liste.length;
+    while (bas < haut) {
+      const milieu = (bas + haut) >> 1;
+      if (liste[milieu] <= instant) bas = milieu + 1;
+      else haut = milieu;
+    }
+    return bas;
+  };
+  return (instant: number) => jusqua(debuts, instant) - jusqua(fins, instant);
+}
+
+const chevauchent = (a: AbsInterval, b: AbsInterval) => a.startMs < b.endMs && a.endMs > b.startMs;
+
+// Une machine (ou une equipe) ne travaille pas deux fois en meme temps : quand plusieurs saisies, une par
+// code, se chevauchent, elles se partagent ce temps a parts egales. Rend les heures qui reviennent a
+// [propre] ; "toutes" contient aussi [propre].
+export function heuresPartagees(propre: AbsInterval, toutes: AbsInterval[] | undefined): number {
+  if (propre.endMs <= propre.startMs) return 0;
+  const presentes = (toutes ?? []).filter((i) => chevauchent(i, propre));
+  if (presentes.length <= 1) return (propre.endMs - propre.startMs) / 3600000;
+
+  const points = new Set<number>([propre.startMs, propre.endMs]);
+  for (const i of presentes) {
+    if (i.startMs > propre.startMs && i.startMs < propre.endMs) points.add(i.startMs);
+    if (i.endMs > propre.startMs && i.endMs < propre.endMs) points.add(i.endMs);
+  }
+  const bornes = [...points].sort((a, b) => a - b);
+  const compter = compteurPresents(presentes);
+  let total = 0;
+  for (let i = 0; i < bornes.length - 1; i++) {
+    total += (bornes[i + 1] - bornes[i]) / Math.max(1, compter((bornes[i] + bornes[i + 1]) / 2));
+  }
+  return total / 3600000;
 }
 
 // Prix du litre de gaz tel qu'il faut l'appliquer aux litres "au reglage des machines" : ajuste pour que
@@ -66,109 +144,102 @@ export function prixGaz(prixMois: PrixMoisRow | undefined): number | null {
   return prixMois?.prix_gaz != null ? prixMois.prix_gaz * (prixMois.facteur_gaz ?? 1) : null;
 }
 
-// Part du cout d'une machine Energie partagee (ex: groupe electrogene
-// alimentant 10 machines) attribuee a CETTE machine pour SON intervalle
-// [ownInterval] : chaque source de consommation qu'elle a (kW electrique,
-// gaz, gasoil - une machine Energie peut cumuler plusieurs, ex: un groupe
-// electrogene tourne au gasoil mais chauffe aussi au gaz) est divisee par le
-// nombre de machines VRAIMENT actives EN MEME TEMPS - pas un diviseur fixe
-// pour toute la duree. Decoupe ownInterval en sous-segments a chaque
-// debut/fin d'intervalle d'une AUTRE machine liee a la meme source (jamais
-// la meme machine que soi-meme - plusieurs codes sur UNE MEME machine se
-// partagent deja sa part au prorata de leurs heures, voir le commentaire sur
-// consommerCartonProportionnel plus haut, pas une 2e fois ici), et somme
-// chaque segment a son propre diviseur. S'AJOUTE au cout electrique propre
-// de la machine (consommation_electrique_kw), ne le remplace pas. Une
-// machine peut dependre de PLUSIEURS machines Energie a la fois (ex: un
-// groupe electrogene general + un compresseur d'air dedie) - chacune
-// contribue sa propre part independamment, sommees ici.
+// Heures d'une machine d'energie qui reviennent a UNE saisie, sans aucun prix : a chaque instant la
+// machine d'energie est divisee par le nombre de machines VRAIMENT actives en meme temps, puis la part de
+// la machine par le nombre de codes qui y sont en meme temps.
+function heuresEnergie(occupation: Occupation, energieId: number, machineId: number, propre: AbsInterval): number {
+  const cle = `${energieId}|${machineId}|${propre.startMs}|${propre.endMs}`;
+  const connu = occupation.dejaCalcule.get(cle);
+  if (connu !== undefined) return connu;
+
+  // Seules les AUTRES machines qui chevauchent la saisie peuvent la decouper.
+  const autres = new Set<EnergieInterval>();
+  const parJour = occupation.energieParJour.get(energieId);
+  for (let jour = Math.floor(propre.startMs / UN_JOUR); jour <= Math.floor(propre.endMs / UN_JOUR); jour++) {
+    for (const element of parJour?.get(jour) ?? []) {
+      if (element.machineId !== machineId && chevauchent(element.interval, propre)) autres.add(element);
+    }
+  }
+  const memeMachine = (occupation.parMachine.get(machineId) ?? []).filter((i) => chevauchent(i, propre));
+  const surLaMachine = compteurPresents(memeMachine);
+
+  // Points de coupure : les 2 bornes de la saisie et toute borne qui tombe dedans.
+  const points = new Set<number>([propre.startMs, propre.endMs]);
+  for (const interval of [...[...autres].map((a) => a.interval), ...memeMachine]) {
+    if (interval.startMs > propre.startMs && interval.startMs < propre.endMs) points.add(interval.startMs);
+    if (interval.endMs > propre.startMs && interval.endMs < propre.endMs) points.add(interval.endMs);
+  }
+  const bornes = [...points].sort((a, b) => a - b);
+
+  // Machines actives segment par segment en UN seul passage dans le temps (debuts et fins tries).
+  const evenements: { instant: number; machineId: number; sens: 1 | -1 }[] = [];
+  for (const { machineId: autre, interval } of autres) {
+    if (interval.endMs <= interval.startMs) continue;
+    evenements.push({ instant: interval.startMs, machineId: autre, sens: 1 }, { instant: interval.endMs, machineId: autre, sens: -1 });
+  }
+  evenements.sort((a, b) => a.instant - b.instant);
+  // machine -> nombre de ses intervalles ouverts a cet instant
+  const actives = new Map<number, number>();
+  let prochain = 0;
+  let heures = 0;
+
+  for (let i = 0; i < bornes.length - 1; i++) {
+    const segStart = bornes[i];
+    const segEnd = bornes[i + 1];
+    if (segEnd <= segStart) continue;
+    const segMid = (segStart + segEnd) / 2;
+
+    for (; prochain < evenements.length && evenements[prochain].instant <= segMid; prochain++) {
+      const { machineId: autre, sens } = evenements[prochain];
+      const ouverts = (actives.get(autre) ?? 0) + sens;
+      if (ouverts > 0) actives.set(autre, ouverts);
+      else actives.delete(autre);
+    }
+    heures += (segEnd - segStart) / 3600000 / Math.max(1, surLaMachine(segMid)) / (1 + actives.size);
+  }
+
+  occupation.dejaCalcule.set(cle, heures);
+  return heures;
+}
+
+// Part du cout d'une machine Energie partagee (ex: chaudiere alimentant 40 machines) attribuee a CETTE
+// machine pour SON intervalle : chaque source de consommation (kW, gaz, gasoil) multipliee par les heures
+// qui lui reviennent (voir heuresEnergie). S'AJOUTE au cout electrique propre de la machine
+// (consommation_electrique_kw), ne le remplace pas. Une machine peut dependre de PLUSIEURS machines
+// Energie a la fois (ex: groupe electrogene + compresseur) : leurs parts sont sommees.
 export function computeEnergieShareCout(
   machine: MachineRow | null | undefined,
   ownInterval: AbsInterval | null,
   prixMois: PrixMoisRow | undefined,
   energieMachineById: Map<number, MachineRow>,
-  intervalsByEnergie: Map<number, EnergieInterval[]>,
+  occupation: Occupation,
   motifs: string[]
 ): number {
   if (!machine || !ownInterval || ownInterval.endMs <= ownInterval.startMs) return 0;
-  const energieIds = machine.energie_machine_ids ?? [];
-  if (energieIds.length === 0) return 0;
 
   let total = 0;
-  for (const energieId of energieIds) {
+  for (const energieId of machine.energie_machine_ids ?? []) {
     const energieMachine = energieMachineById.get(energieId);
     if (!energieMachine) {
       motifs.push(`Machine Energie liee a "${machine.nom}" introuvable.`);
       continue;
     }
 
-    // Seuls les intervalles qui CHEVAUCHENT ownInterval peuvent le decouper ou
-    // compter comme machine active : les autres sont ecartes tout de suite. Sans
-    // ce filtre, chaque fournee de l'usine reparcourait toutes les fournees de la
-    // periode a chaque segment (environ 1 minute pour ouvrir un article).
-    const autresIntervalles = (intervalsByEnergie.get(energieId) ?? []).filter(
-      (e) => e.machineId !== machine.id && e.interval.startMs < ownInterval.endMs && e.interval.endMs > ownInterval.startMs
-    );
-
-    // Points de coupure a l'interieur de ownInterval : ses 2 bornes + toute
-    // borne d'un intervalle d'une autre machine qui tombe dedans.
-    const points = new Set<number>([ownInterval.startMs, ownInterval.endMs]);
-    for (const { interval } of autresIntervalles) {
-      if (interval.startMs > ownInterval.startMs && interval.startMs < ownInterval.endMs) points.add(interval.startMs);
-      if (interval.endMs > ownInterval.startMs && interval.endMs < ownInterval.endMs) points.add(interval.endMs);
-    }
-    const bornes = [...points].sort((a, b) => a - b);
-
-    let uneSourceUtilisee = false;
     const sources: { conso: number | null; prix: number | null; label: string }[] = [
       { conso: energieMachine.consommation_electrique_kw, prix: prixMois?.prix_kwh ?? null, label: "kWh" },
       { conso: energieMachine.consommation_gaz_litres_heure, prix: prixGaz(prixMois), label: "gaz" },
       { conso: energieMachine.consommation_gasoil_litres_heure, prix: prixMois?.prix_gasoil ?? null, label: "gasoil" },
     ];
     const sourcesUtilisables = sources.filter((s) => s.conso !== null);
+    if (sourcesUtilisables.length === 0) {
+      motifs.push(`Machine Energie "${energieMachine.nom}" sans consommation renseignee (kW, gaz ou gasoil).`);
+    }
     for (const source of sourcesUtilisables) {
       if (source.prix === null) {
         motifs.push(`Prix ${source.label} non renseigne pour ce mois (machine Energie "${energieMachine.nom}").`);
+      } else {
+        total += heuresEnergie(occupation, energieId, machine.id, ownInterval) * source.conso! * source.prix;
       }
-    }
-
-    // Machines actives segment par segment en UN seul passage dans le temps
-    // (debuts et fins tries), au lieu de relire tous les intervalles a chaque
-    // segment.
-    const evenements: { instant: number; machineId: number; sens: 1 | -1 }[] = [];
-    for (const { machineId, interval } of autresIntervalles) {
-      if (interval.endMs <= interval.startMs) continue;
-      evenements.push({ instant: interval.startMs, machineId, sens: 1 }, { instant: interval.endMs, machineId, sens: -1 });
-    }
-    evenements.sort((a, b) => a.instant - b.instant);
-    // machine -> nombre de ses intervalles ouverts a cet instant
-    const autresMachinesActives = new Map<number, number>();
-    let prochain = 0;
-
-    for (let i = 0; i < bornes.length - 1; i++) {
-      const segStart = bornes[i];
-      const segEnd = bornes[i + 1];
-      if (segEnd <= segStart) continue;
-      const segMid = (segStart + segEnd) / 2;
-
-      for (; prochain < evenements.length && evenements[prochain].instant <= segMid; prochain++) {
-        const { machineId, sens } = evenements[prochain];
-        const ouverts = (autresMachinesActives.get(machineId) ?? 0) + sens;
-        if (ouverts > 0) autresMachinesActives.set(machineId, ouverts);
-        else autresMachinesActives.delete(machineId);
-      }
-      const activeCount = 1 + autresMachinesActives.size;
-      const heuresSeg = (segEnd - segStart) / 3600000;
-
-      for (const source of sourcesUtilisables) {
-        if (source.prix === null) continue;
-        total += heuresSeg * (source.conso! / activeCount) * source.prix;
-        uneSourceUtilisee = true;
-      }
-    }
-
-    if (!uneSourceUtilisee && sources.every((s) => s.conso === null)) {
-      motifs.push(`Machine Energie "${energieMachine.nom}" sans consommation renseignee (kW, gaz ou gasoil).`);
     }
   }
 
@@ -199,15 +270,6 @@ function factureEnergieMois(charge: ChargeUsineRow | undefined, prixMois: PrixMo
 // ici doublonnerait ce cout.
 export type LecturesChargeGenerale = [Map<string, ChargeUsineRow>, { quantite: number; date_jour: string }[]];
 
-// A part du calcul pour pouvoir etre lancee en meme temps que les autres lectures.
-export function lireChargeGenerale(
-  moisList: string[],
-  dateRange?: { from: string; toExclusive: string }
-): Promise<LecturesChargeGenerale> {
-  if (moisList.length === 0) return Promise.resolve<LecturesChargeGenerale>([new Map(), []]);
-  return Promise.all([fetchChargesUsineMap(moisList), fetchAllCartonEntries(undefined, dateRange)]);
-}
-
 // Ce qui fait la charge d'une journee d'un mois, pour l'ecrire sous le chiffre.
 export type MoisCharge = {
   factureEnergie: number;
@@ -226,16 +288,18 @@ function totalMachinesParMois(
   chaineByLigneIdGlobal: Map<number, string | null>,
   machineByName: Map<string, MachineRow>,
   energieMachineById: Map<number, MachineRow>,
-  intervalsByEnergie: Map<number, EnergieInterval[]>,
+  occupation: Occupation,
   prixMoisByKey: Map<string, PrixMoisRow>
 ): Map<string, number> {
   const machineTotalParMois = new Map<string, number>();
-  function addMachineCout(machineNom: string | null, heures: number, date: string | null, interval: AbsInterval | null) {
+  function addMachineCout(machineNom: string | null, saisies: number, date: string | null, interval: AbsInterval | null) {
     if (!date) return;
     const mois = moisDe(date);
     const prixMois = prixMoisByKey.get(mois);
     const machine = machineNom ? machineByName.get(normalizeMachineName(machineNom)) : null;
     if (!machine) return;
+    // meme partage que sur un article : plusieurs codes en meme temps = une seule fois la machine
+    const heures = interval ? heuresPartagees(interval, occupation.parMachine.get(machine.id)) : saisies;
     let cout = 0;
     if (machine.consommation_electrique_kw !== null && prixMois?.prix_kwh != null) {
       cout += machine.consommation_electrique_kw * heures * prixMois.prix_kwh;
@@ -250,7 +314,7 @@ function totalMachinesParMois(
     if (machine.consommation_gasoil_litres_heure !== null && prixMois?.prix_gasoil != null) {
       cout += machine.consommation_gasoil_litres_heure * heures * prixMois.prix_gasoil;
     }
-    cout += computeEnergieShareCout(machine, interval, prixMois, energieMachineById, intervalsByEnergie, []);
+    cout += computeEnergieShareCout(machine, interval, prixMois, energieMachineById, occupation, []);
     if (cout > 0) {
       machineTotalParMois.set(mois, (machineTotalParMois.get(mois) ?? 0) + cout);
     }
@@ -285,7 +349,7 @@ export function reglerGazSurLesAchats(
   chaineByLigneIdGlobal: Map<number, string | null>,
   machineByName: Map<string, MachineRow>,
   energieMachineById: Map<number, MachineRow>,
-  intervalsByEnergie: Map<number, EnergieInterval[]>,
+  occupation: Occupation,
   prixMoisByKey: Map<string, PrixMoisRow>,
   chargesByMois: Map<string, ChargeUsineRow>
 ): Map<string, PrixMoisRow> {
@@ -299,7 +363,7 @@ export function reglerGazSurLesAchats(
     chaineByLigneIdGlobal,
     machineByName,
     energieMachineById,
-    intervalsByEnergie,
+    occupation,
     litresSeuls
   );
   return new Map(
@@ -317,7 +381,7 @@ export function computeChargeGeneraleParJourCarton(
   chaineByLigneIdGlobal: Map<number, string | null>,
   machineByName: Map<string, MachineRow>,
   energieMachineById: Map<number, MachineRow>,
-  intervalsByEnergie: Map<number, EnergieInterval[]>,
+  occupation: Occupation,
   prixMoisByKey: Map<string, PrixMoisRow>,
   [chargesByMois, cartonsGlobal]: LecturesChargeGenerale,
   detailMois?: Map<string, MoisCharge>
@@ -331,7 +395,7 @@ export function computeChargeGeneraleParJourCarton(
     chaineByLigneIdGlobal,
     machineByName,
     energieMachineById,
-    intervalsByEnergie,
+    occupation,
     prixMoisByKey
   );
 

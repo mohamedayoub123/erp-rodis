@@ -69,10 +69,11 @@ export function lignesCalcul(result: CoutReelResult) {
       e.gazGasoil > 0 ? `Gaz et gasoil des machines : ${fcfa(e.gazGasoil)}` : null,
       e.partagee > 0 ? `Part des machines d'energie partagees (groupe, chaudiere...) : ${fcfa(e.partagee)}` : null,
       "Gaz : les litres achetes dans le mois (Charges Usine), partages selon les heures des machines.",
+      "Plusieurs codes sur la meme machine aux memes heures se partagent le temps.",
       `Heures comptees : ${nombre(e.heuresFabrication, 0)} h en fabrication + ${nombre(e.heuresConditionnement, 0)} h en conditionnement`,
     ],
     journaliers: [
-      "Nombre de journaliers x heures x prix de l'heure.",
+      "Nombre de journaliers x heures x prix de l'heure. Des codes faits en meme temps sur la meme machine se partagent les heures.",
       ligneJournaliers("Fabrication", j.fabrication),
       ligneJournaliers("Conditionnement", j.conditionnement),
       ligneJournaliers("Emballage", j.emballage),

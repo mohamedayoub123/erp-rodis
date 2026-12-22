@@ -10,9 +10,8 @@ import { type LigneIncertaine, type CoutReelPeriode, matchesPeriode, matchesCode
 import { fetchArticle, fetchProgrammeLignesForArticle, fetchAllProgrammeLignesChaine, type MachineRow, fetchRapportsCout, fetchCartonEntriesTemps, fetchEmballageEntriesTemps, fetchCoutReelTraceParStage, fetchRatiosConditionnement, fetchAllRapportsForEnergie, fetchPrixMoisMap, fetchChargesUsineMap } from "@/lib/cout-reel-lectures";
 import { computeCoutTransfereRecuperation } from "@/lib/cout-reel-recuperation";
 import {
-  buildIntervalsByEnergie,
+  buildOccupation,
   computeChargeGeneraleParJourCarton,
-  lireChargeGenerale,
   reglerGazSurLesAchats,
   type MoisCharge,
 } from "@/lib/cout-reel-energie";
@@ -207,9 +206,10 @@ export async function computeCoutReelArticle(
     fetchAllRapportsForEnergie(dateRangeGlobal),
     fetchCartonEntriesTemps(undefined, dateRangeGlobal),
     fetchPrixMoisMap(moisUtiles),
-    lireChargeGenerale(nature === "fini" ? moisUtiles : [], dateRangeGlobal),
-    // les litres de gaz achetes servent aussi au vrac, qui n'a pas de charge generale
+    // charge generale, et litres de gaz achetes (ceux-la servent aussi au vrac)
     fetchChargesUsineMap(moisUtiles),
+    // les autres codes emballes en meme temps sur la meme machine partagent les journaliers
+    fetchEmballageEntriesTemps(undefined, dateRangeGlobal),
   ]);
 
   // Cout vrac/conditionnement REEL = ratio de la recette (deja base sur les
@@ -383,10 +383,15 @@ export async function computeCoutReelArticle(
   // code) qui ont reellement produit sur la periode (codeKeys/rapportsPertinents,
   // cartonEntriesPertinents/emballageEntriesPertinentes et allMachines deja
   // calcules tout en haut, en parallele avec le reste).
-  const [rapportsEnergie, cartonEntriesEnergieGlobal, prixSaisis, lecturesChargeGenerale, chargesByMois] = await lecturesUsine;
-  const intervalsByEnergie = buildIntervalsByEnergie(
+  const [rapportsLus, cartonsLus, prixSaisis, chargesByMois, emballagesLus] = await lecturesUsine;
+  // les lignes marquees "erreur de saisie" ne prennent aucune part
+  const enErreur = new Set(programmeLignesChaineGlobal.filter((l) => l.exclu_rapports).map((l) => l.id));
+  const rapportsEnergie = rapportsLus.filter((r) => !enErreur.has(r.programme_ligne_id));
+  const cartonEntriesEnergieGlobal = cartonsLus.filter((e) => !enErreur.has(e.programme_ligne_id));
+  const occupation = buildOccupation(
     rapportsEnergie,
     cartonEntriesEnergieGlobal,
+    emballagesLus.filter((e) => !enErreur.has(e.programme_ligne_id)),
     chaineByLigneIdGlobal,
     machineByName
   );
@@ -397,7 +402,7 @@ export async function computeCoutReelArticle(
     chaineByLigneIdGlobal,
     machineByName,
     energieMachineById,
-    intervalsByEnergie,
+    occupation,
     prixSaisis,
     chargesByMois
   );
@@ -411,7 +416,7 @@ export async function computeCoutReelArticle(
     emballage: { heures: 0, cout: 0 },
   };
 
-  const contexte: ContexteCout = { machineByName, energieMachineById, intervalsByEnergie, prixMoisByKey };
+  const contexte: ContexteCout = { machineByName, energieMachineById, occupation, prixMoisByKey };
 
   // Range le cout d'une fabrication ou d'une fournee : total, morceaux affiches, mois.
   function compter(p: CoutPoste, journaliers: PartJournaliers, mois: string | null, ligneId: number, code: string) {
@@ -465,9 +470,9 @@ export async function computeCoutReelArticle(
       chaineByLigneIdGlobal,
       machineByName,
       energieMachineById,
-      intervalsByEnergie,
+      occupation,
       prixMoisByKey,
-      lecturesChargeGenerale,
+      [chargesByMois, cartonsLus],
       detailMois
     );
 

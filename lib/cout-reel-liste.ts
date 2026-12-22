@@ -5,7 +5,6 @@
 
 import { supabaseServer } from "@/lib/supabase-server";
 import { normalizeMachineName } from "@/lib/machine-match";
-import { fetchAllCartonEntries } from "@/app/production/suivi/data";
 import {
   fetchCartonEntriesTemps,
   fetchChargesUsineMap,
@@ -13,8 +12,9 @@ import {
   fetchMachinesCout,
   fetchPrixMoisMap,
   fetchRapportsCout,
+  lirePages,
 } from "@/lib/cout-reel-lectures";
-import { buildIntervalsByEnergie, computeChargeGeneraleParJourCarton, reglerGazSurLesAchats } from "@/lib/cout-reel-energie";
+import { buildOccupation, computeChargeGeneraleParJourCarton, reglerGazSurLesAchats } from "@/lib/cout-reel-energie";
 import { type ContexteCout, coutConditionnement, coutEmballage, coutFabrication, totalPoste } from "@/lib/cout-reel-lignes";
 import { computeCoutTransfereRecuperation } from "@/lib/cout-reel-recuperation";
 import {
@@ -52,18 +52,10 @@ export type CoutReelListe = {
 
 type LigneProgramme = { id: number; article_id: number | null; chaine: string | null; exclu_rapports: boolean | null };
 
-async function lireLignesProgramme(): Promise<LigneProgramme[]> {
-  const rows: LigneProgramme[] = [];
-  for (let de = 0; ; de += 1000) {
-    const { data, error } = await supabaseServer
-      .from("programme_lignes")
-      .select("id, article_id, chaine, exclu_rapports")
-      .order("id")
-      .range(de, de + 999);
-    if (error) throw new Error(error.message);
-    rows.push(...((data ?? []) as LigneProgramme[]));
-    if ((data ?? []).length < 1000) return rows;
-  }
+function lireLignesProgramme(): Promise<LigneProgramme[]> {
+  return lirePages<LigneProgramme>((de, a) =>
+    supabaseServer.from("programme_lignes").select("id, article_id, chaine, exclu_rapports").order("id").range(de, a)
+  );
 }
 
 async function lireArticles(ids: number[]): Promise<ArticleListe[]> {
@@ -228,9 +220,9 @@ async function ajouterMatieres(
 
 export async function computeCoutReelListe(mois: string[]): Promise<CoutReelListe> {
   const periode = { months: mois };
-  const [lignes, cartons, cartonsTemps, emballagesTemps, rapports, machines] = await Promise.all([
+  const [lignes, cartons, emballagesTemps, rapports, machines] = await Promise.all([
     lireLignesProgramme(),
-    fetchAllCartonEntries(),
+    // les cartons servent a la fois aux quantites, aux heures et a la charge generale : lus une fois
     fetchCartonEntriesTemps(),
     fetchEmballageEntriesTemps(),
     fetchRapportsCout(),
@@ -256,16 +248,24 @@ export async function computeCoutReelListe(mois: string[]): Promise<CoutReelList
     codes.set(cle, code);
   }
 
-  const articles = (await lireArticles([...quantites.keys()].filter((id) => (quantites.get(id) ?? 0) > 0))).filter(
-    (a) => a.nature !== "vrac"
-  );
+  // Les prix et les charges se lisent par annee entiere : pas besoin d'attendre les articles.
+  const tousLesMois = [...new Set([...cartons.map((e) => e.date_jour), ...rapports.map((r) => r.date_fabrication_conditionnement)])]
+    .filter((d): d is string => !!d)
+    .map(moisDe);
+  const [articlesLus, prixSaisis, chargesByMois, matieresAvecPrix] = await Promise.all([
+    lireArticles([...quantites.keys()].filter((id) => (quantites.get(id) ?? 0) > 0)),
+    fetchPrixMoisMap(tousLesMois),
+    fetchChargesUsineMap(tousLesMois),
+    lireMatieresAvecPrix(),
+  ]);
+  const articles = articlesLus.filter((a) => a.nature !== "vrac");
   const retenus = new Set(articles.map((a) => a.id));
   const liste = [...codes.values()].filter((c) => retenus.has(c.articleId));
 
   const rapportsPertinents = rapports.filter((r) => codes.has(`${r.programme_ligne_id}::${r.code}`));
   const enPeriode = (e: { programme_ligne_id: number; date_jour: string }) =>
     matchesPeriode(e.date_jour, periode) && retenus.has(articleByLigneId.get(e.programme_ligne_id) ?? 0);
-  const conditionnements = cartonsTemps.filter(enPeriode);
+  const conditionnements = cartons.filter(enPeriode);
   const emballages = emballagesTemps.filter(enPeriode);
 
   const moisUtiles = [
@@ -279,29 +279,26 @@ export async function computeCoutReelListe(mois: string[]): Promise<CoutReelList
   ].sort();
   const lecture = periodeAvecMarge(moisUtiles);
   const dansLesMois = (date: string | null) => !!date && !!lecture && date >= lecture.from && date < lecture.toExclusive;
-  const rapportsUsine = rapports.filter((r) => dansLesMois(r.date_fabrication_conditionnement));
-  const cartonsTempsUsine = cartonsTemps.filter((e) => dansLesMois(e.date_jour));
-
-  const [prixSaisis, chargesByMois, matieresAvecPrix] = await Promise.all([
-    fetchPrixMoisMap(moisUtiles),
-    fetchChargesUsineMap(moisUtiles),
-    lireMatieresAvecPrix(),
-  ]);
+  // les lignes marquees "erreur de saisie" ne prennent aucune part
+  const enErreur = new Set(lignes.filter((l) => l.exclu_rapports).map((l) => l.id));
+  const rapportsUsine = rapports.filter((r) => !enErreur.has(r.programme_ligne_id) && dansLesMois(r.date_fabrication_conditionnement));
+  const cartonsTempsUsine = cartons.filter((e) => !enErreur.has(e.programme_ligne_id) && dansLesMois(e.date_jour));
+  const emballagesUsine = emballagesTemps.filter((e) => !enErreur.has(e.programme_ligne_id) && dansLesMois(e.date_jour));
 
   const machineByName = new Map(machines.map((m) => [normalizeMachineName(m.nom), m]));
   const energieMachineById = new Map(machines.map((m) => [m.id, m]));
-  const intervalsByEnergie = buildIntervalsByEnergie(rapportsUsine, cartonsTempsUsine, chaineByLigneId, machineByName);
+  const occupation = buildOccupation(rapportsUsine, cartonsTempsUsine, emballagesUsine, chaineByLigneId, machineByName);
   const prixMoisByKey = reglerGazSurLesAchats(
     rapportsUsine,
     cartonsTempsUsine,
     chaineByLigneId,
     machineByName,
     energieMachineById,
-    intervalsByEnergie,
+    occupation,
     prixSaisis,
     chargesByMois
   );
-  const contexte: ContexteCout = { machineByName, energieMachineById, intervalsByEnergie, prixMoisByKey };
+  const contexte: ContexteCout = { machineByName, energieMachineById, occupation, prixMoisByKey };
 
   const couts = new Map<number, number>();
   const ajouter = (articleId: number | undefined, montant: number) => {
@@ -323,7 +320,7 @@ export async function computeCoutReelListe(mois: string[]): Promise<CoutReelList
     chaineByLigneId,
     machineByName,
     contexte.energieMachineById,
-    contexte.intervalsByEnergie,
+    contexte.occupation,
     prixMoisByKey,
     [chargesByMois, cartons.filter((e) => dansLesMois(e.date_jour))]
   );

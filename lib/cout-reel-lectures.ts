@@ -20,6 +20,27 @@ type ArticleRow = {
 
 type RecetteLigneRow = { article_pf_id: number; article_mp_id: number; quantite: number };
 
+// Lit toutes les pages d'une requete : la premiere seule, puis les suivantes par 8 en meme temps. Une
+// table de plusieurs milliers de lignes coutait un aller-retour par tranche de 1000, l'un apres l'autre.
+export async function lirePages<T>(
+  page: (de: number, a: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>
+): Promise<T[]> {
+  const taille = 1000;
+  const lire = async (numero: number) => {
+    const { data, error } = await page(numero * taille, (numero + 1) * taille - 1);
+    // un montant calcule sur une lecture coupee serait faux sans le dire
+    if (error) throw new Error(error.message);
+    return (data ?? []) as T[];
+  };
+  const rows = await lire(0);
+  for (let debut = 1, encore = rows.length === taille; encore; debut += 8) {
+    const pages = await Promise.all(Array.from({ length: 8 }, (_, i) => lire(debut + i)));
+    for (const p of pages) rows.push(...p);
+    encore = pages[pages.length - 1].length === taille;
+  }
+  return rows;
+}
+
 export type MachineRow = {
   id: number;
   nom: string;
@@ -65,6 +86,7 @@ export type CartonEntryTempsRow = {
   programme_ligne_id: number;
   code: string;
   date_jour: string;
+  quantite: number;
   temps_demarage_lot: string | null;
   temps_arret_batch: string | null;
   nb_journaliers_conditionnement: number | null;
@@ -89,32 +111,23 @@ export type EmballageEntryTempsRow = {
   emballage_temps_demarrer: string | null;
   emballage_temps_arret: string | null;
   nb_journaliers_emballage: number | null;
+  emballage_machine: string | null;
 };
 
-export async function fetchEmballageEntriesTemps(ligneIds?: number[]): Promise<EmballageEntryTempsRow[]> {
+export async function fetchEmballageEntriesTemps(
+  ligneIds?: number[],
+  dateRange?: { from: string; toExclusive: string }
+): Promise<EmballageEntryTempsRow[]> {
   if (ligneIds && ligneIds.length === 0) return [];
 
-  const rows: EmballageEntryTempsRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
+  return lirePages<EmballageEntryTempsRow>((de, a) => {
     let query = supabaseServer
       .from("production_emballage_entries")
-      .select("programme_ligne_id, code, date_jour, emballage_temps_demarrer, emballage_temps_arret, nb_journaliers_emballage");
-    if (ligneIds) {
-      query = query.in("programme_ligne_id", ligneIds);
-    }
-    const { data, error } = await query.order("id").range(from, from + pageSize - 1);
-
-    if (error) break;
-    const chunk = (data ?? []) as EmballageEntryTempsRow[];
-    rows.push(...chunk);
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return rows;
+      .select("programme_ligne_id, code, date_jour, emballage_temps_demarrer, emballage_temps_arret, nb_journaliers_emballage, emballage_machine");
+    if (ligneIds) query = query.in("programme_ligne_id", ligneIds);
+    if (dateRange) query = query.gte("date_jour", dateRange.from).lt("date_jour", dateRange.toExclusive);
+    return query.order("id").range(de, a);
+  });
 }
 
 export async function fetchProgrammeLignesForArticle(articleId: number): Promise<ProgrammeLigneRow[]> {
@@ -166,27 +179,15 @@ async function fetchRecettesPfLignes(articlePfId: number): Promise<RecetteLigneR
 export async function fetchRapportsCout(ligneIds?: number[]): Promise<RapportCoutRow[]> {
   if (ligneIds && ligneIds.length === 0) return [];
 
-  const rows: RapportCoutRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
+  return lirePages<RapportCoutRow>((de, a) => {
     let query = supabaseServer
       .from("production_rapports")
       .select(
         "programme_ligne_id, code, machine, temps_debut_preparation, temps_vidange, nb_journaliers_fabrication, date_fabrication_conditionnement, qt_vrac_recupere, code_vrac_recupere"
       );
     if (ligneIds) query = query.in("programme_ligne_id", ligneIds);
-    const { data, error } = await query.order("id").range(from, from + pageSize - 1);
-
-    if (error) break;
-    const chunk = (data ?? []) as RapportCoutRow[];
-    rows.push(...chunk);
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return rows;
+    return query.order("id").range(de, a);
+  });
 }
 
 // ligneIds optionnel : omis pour une portee GLOBALE (toute l'usine, utilise
@@ -198,35 +199,16 @@ export async function fetchCartonEntriesTemps(
 ): Promise<CartonEntryTempsRow[]> {
   if (ligneIds && ligneIds.length === 0) return [];
 
-  const rows: CartonEntryTempsRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
+  return lirePages<CartonEntryTempsRow>((de, a) => {
     let query = supabaseServer
       .from("production_carton_entries")
-      .select("programme_ligne_id, code, date_jour, temps_demarage_lot, temps_arret_batch, nb_journaliers_conditionnement, chaine");
-    if (ligneIds) {
-      query = query.in("programme_ligne_id", ligneIds);
-    }
-    // Appel "global usine" (sans ligneIds, voir activeMachinesByEnergieAndDate)
-    // limite a la periode utile de l'article demande quand fournie - sans
-    // ca, calculer le cout reel d'UN SEUL article rapatriait l'historique
-    // COMPLET de production_carton_entries de toute l'usine a chaque fois
-    // (bug reel confirme : 30+ sec de chargement).
-    if (dateRange) {
-      query = query.gte("date_jour", dateRange.from).lt("date_jour", dateRange.toExclusive);
-    }
-    const { data, error } = await query.order("id").range(from, from + pageSize - 1);
-
-    if (error) break;
-    const chunk = (data ?? []) as CartonEntryTempsRow[];
-    rows.push(...chunk);
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return rows;
+      .select("programme_ligne_id, code, date_jour, quantite, temps_demarage_lot, temps_arret_batch, nb_journaliers_conditionnement, chaine");
+    if (ligneIds) query = query.in("programme_ligne_id", ligneIds);
+    // Appel "global usine" limite a la periode utile quand elle est fournie : sans ca, le cout d'UN seul
+    // article rapatriait tout l'historique de l'usine (30+ sec).
+    if (dateRange) query = query.gte("date_jour", dateRange.from).lt("date_jour", dateRange.toExclusive);
+    return query.order("id").range(de, a);
+  });
 }
 
 // Cout REEL trace (production_mp_reserve, jamais une estimation FEFO sur une
@@ -357,27 +339,12 @@ export async function fetchPrixMoisMap(mois: string[]): Promise<Map<string, Prix
   return map;
 }
 
-type ProgrammeLigneChaineRow = { id: number; chaine: string | null };
+type ProgrammeLigneChaineRow = { id: number; chaine: string | null; exclu_rapports: boolean | null };
 
 export async function fetchAllProgrammeLignesChaine(): Promise<ProgrammeLigneChaineRow[]> {
-  const rows: ProgrammeLigneChaineRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
-    const { data, error } = await supabaseServer
-      .from("programme_lignes")
-      .select("id, chaine")
-      .range(from, from + pageSize - 1);
-
-    if (error) break;
-    const chunk = (data ?? []) as ProgrammeLigneChaineRow[];
-    rows.push(...chunk);
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return rows;
+  return lirePages<ProgrammeLigneChaineRow>((de, a) =>
+    supabaseServer.from("programme_lignes").select("id, chaine, exclu_rapports").order("id").range(de, a)
+  );
 }
 
 export type RapportEnergieRow = {
@@ -394,29 +361,16 @@ export type RapportEnergieRow = {
 // les machines de l'usine ce jour-la, pas seulement celles de l'article en
 // cours de calcul.
 export async function fetchAllRapportsForEnergie(dateRange?: { from: string; toExclusive: string }): Promise<RapportEnergieRow[]> {
-  const rows: RapportEnergieRow[] = [];
-  let from = 0;
-  const pageSize = 1000;
-
-  while (true) {
+  return lirePages<RapportEnergieRow>((de, a) => {
     let query = supabaseServer
       .from("production_rapports")
       .select("programme_ligne_id, machine, temps_debut_preparation, temps_vidange, date_fabrication_conditionnement");
-    // Meme raison que fetchCartonEntriesTemps : limite l'historique complet
-    // de l'usine a la periode utile de l'article demande quand fournie.
+    // meme raison que fetchCartonEntriesTemps : seulement la periode utile
     if (dateRange) {
       query = query.gte("date_fabrication_conditionnement", dateRange.from).lt("date_fabrication_conditionnement", dateRange.toExclusive);
     }
-    const { data, error } = await query.range(from, from + pageSize - 1);
-
-    if (error) break;
-    const chunk = (data ?? []) as RapportEnergieRow[];
-    rows.push(...chunk);
-    if (chunk.length < pageSize) break;
-    from += pageSize;
-  }
-
-  return rows;
+    return query.order("id").range(de, a);
+  });
 }
 
 export type ChargeUsineRow = {

@@ -4,14 +4,14 @@
 
 import { normalizeMachineName } from "@/lib/machine-match";
 import { hhmmDiffMinutes, ddmmHhmmDiffMinutes, ddmmHhmmToInterval, hhmmToInterval } from "@/lib/suivi-tirage-time";
-import { type buildIntervalsByEnergie, computeEnergieShareCout, prixGaz } from "@/lib/cout-reel-energie";
+import { type Occupation, cleEquipe, computeEnergieShareCout, heuresPartagees, prixGaz } from "@/lib/cout-reel-energie";
 import type { MachineRow, PrixMoisRow, RapportCoutRow, CartonEntryTempsRow, EmballageEntryTempsRow } from "@/lib/cout-reel-lectures";
 import { moisDe } from "@/lib/cout-reel-periode";
 
 export type ContexteCout = {
   machineByName: Map<string, MachineRow>;
   energieMachineById: Map<number, MachineRow>;
-  intervalsByEnergie: ReturnType<typeof buildIntervalsByEnergie>;
+  occupation: Occupation;
   prixMoisByKey: Map<string, PrixMoisRow>;
 };
 
@@ -76,19 +76,21 @@ export function coutFabrication(rapport: RapportCoutRow, ctx: ContexteCout): Cou
   }
 
   const heures = minutes / 60;
+  const intervalle = ddmmHhmmToInterval(rapport.temps_debut_preparation, rapport.temps_vidange, anneeRef);
   const machine = rapport.machine ? ctx.machineByName.get(normalizeMachineName(rapport.machine)) : null;
   if (!machine) {
     p.motifs.push(`Machine de fabrication "${rapport.machine || "-"}" introuvable.`);
   } else {
-    ajouterMachine(p, machine, `Machine de fabrication "${rapport.machine}"`, heures, prixMois);
+    const occupees = intervalle ? heuresPartagees(intervalle, ctx.occupation.parMachine.get(machine.id)) : heures;
+    ajouterMachine(p, machine, `Machine de fabrication "${rapport.machine}"`, occupees, prixMois);
   }
 
   // Part de machine Energie partagee (voir computeEnergieShareCout), en plus du kW propre.
-  const intervalle = ddmmHhmmToInterval(rapport.temps_debut_preparation, rapport.temps_vidange, anneeRef);
-  const partage = computeEnergieShareCout(machine, intervalle, prixMois, ctx.energieMachineById, ctx.intervalsByEnergie, p.motifs);
+  const partage = computeEnergieShareCout(machine, intervalle, prixMois, ctx.energieMachineById, ctx.occupation, p.motifs);
   if (partage > 0) p.partagee += partage;
 
-  ajouterJournaliers(p, rapport.nb_journaliers_fabrication, "Fabrication", heures, prixMois);
+  const equipe = intervalle && rapport.machine ? heuresPartagees(intervalle, ctx.occupation.parEquipe.get(cleEquipe("fab", rapport.machine))) : heures;
+  ajouterJournaliers(p, rapport.nb_journaliers_fabrication, "Fabrication", equipe, prixMois);
   return p;
 }
 
@@ -101,18 +103,20 @@ export function coutConditionnement(entry: CartonEntryTempsRow, chaineDeLaLigne:
   const prixMois = ctx.prixMoisByKey.get(moisDe(entry.date_jour));
   const heures = hhmmDiffMinutes(entry.temps_demarage_lot, entry.temps_arret_batch) / 60;
   const chaine = entry.chaine || chaineDeLaLigne;
+  const intervalle = hhmmToInterval(entry.date_jour, entry.temps_demarage_lot, entry.temps_arret_batch);
   const machine = chaine ? ctx.machineByName.get(normalizeMachineName(chaine)) : null;
   if (!machine) {
     p.motifs.push(`Machine de conditionnement "${chaine || "-"}" introuvable.`);
   } else {
-    ajouterMachine(p, machine, `Machine de conditionnement "${chaine}"`, heures, prixMois);
+    const occupees = intervalle ? heuresPartagees(intervalle, ctx.occupation.parMachine.get(machine.id)) : heures;
+    ajouterMachine(p, machine, `Machine de conditionnement "${chaine}"`, occupees, prixMois);
   }
 
-  const intervalle = hhmmToInterval(entry.date_jour, entry.temps_demarage_lot, entry.temps_arret_batch);
-  const partage = computeEnergieShareCout(machine, intervalle, prixMois, ctx.energieMachineById, ctx.intervalsByEnergie, p.motifs);
+  const partage = computeEnergieShareCout(machine, intervalle, prixMois, ctx.energieMachineById, ctx.occupation, p.motifs);
   if (partage > 0) p.partagee += partage;
 
-  ajouterJournaliers(p, entry.nb_journaliers_conditionnement, "Conditionnement", heures, prixMois);
+  const equipe = intervalle && chaine ? heuresPartagees(intervalle, ctx.occupation.parEquipe.get(cleEquipe("cond", chaine))) : heures;
+  ajouterJournaliers(p, entry.nb_journaliers_conditionnement, "Conditionnement", equipe, prixMois);
   return p;
 }
 
@@ -123,6 +127,11 @@ export function coutEmballage(entry: EmballageEntryTempsRow, ctx: ContexteCout):
 
   const prixMois = ctx.prixMoisByKey.get(moisDe(entry.date_jour));
   const heures = hhmmDiffMinutes(entry.emballage_temps_demarrer, entry.emballage_temps_arret) / 60;
-  ajouterJournaliers(p, entry.nb_journaliers_emballage, "Emballage", heures, prixMois);
+  const intervalle = hhmmToInterval(entry.date_jour, entry.emballage_temps_demarrer, entry.emballage_temps_arret);
+  const equipe =
+    intervalle && entry.emballage_machine
+      ? heuresPartagees(intervalle, ctx.occupation.parEquipe.get(cleEquipe("emb", entry.emballage_machine)))
+      : heures;
+  ajouterJournaliers(p, entry.nb_journaliers_emballage, "Emballage", equipe, prixMois);
   return p;
 }
