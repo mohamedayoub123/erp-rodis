@@ -2,11 +2,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { unstable_noStore as noStore } from "next/cache";
 import { supabaseServer } from "@/lib/supabase-server";
-import { canVoirPrixUser, getCurrentStockUser } from "@/lib/stock-auth";
+import { canViewPageUser, canVoirPrixUser, getCurrentStockUser } from "@/lib/stock-auth";
 import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { computeCoutReelArticle } from "@/lib/cout-production-reel";
 import { MonthPicker } from "./month-picker";
+import { Calcul, ChargeGeneraleParMois, lignesCalcul } from "./calcul";
 import { fetchAllVracEntries, fetchAllCartonEntries } from "@/app/production/suivi/data";
 import { monthLabel } from "@/lib/mois";
 import { formaterFcfaOuTiret as formatFcfa } from "@/lib/formats";
@@ -58,6 +59,7 @@ export default async function CoutReelArticlePage({
 
   const currentUser = await getCurrentStockUser();
   const canVoirPrix = await canVoirPrixUser(currentUser);
+  const voirCharges = canVoirPrix && (await canViewPageUser(currentUser, "chargesHub"));
 
   const { data: articleData } = await supabaseServer
     .from("articles")
@@ -96,6 +98,7 @@ export default async function CoutReelArticlePage({
   ]);
   const availableMonths = [...new Set(entriesAll.map((e) => e.date_jour.slice(0, 7)))].sort();
   const availableCodes = [...new Set(entriesAll.map((e) => e.code))].sort();
+  const calculs = result ? lignesCalcul(result) : null;
 
   return (
     <main className="min-h-screen bg-[linear-gradient(180deg,#edf8ff_0%,#f8fcff_48%,#ffffff_100%)] px-4 py-6 text-slate-900 lg:px-8">
@@ -189,11 +192,13 @@ export default async function CoutReelArticlePage({
                   <p className="mt-1 text-xl font-black text-slate-900">
                     {formatQuantite(result.quantiteTotaleProduite, result.uniteQuantite)}
                   </p>
+                  {calculs ? <Calcul lignes={calculs.quantite} /> : null}
                 </div>
                 {result.nature === "fini" ? (
                   <div>
                     <p className="text-xs font-semibold text-slate-500">Cout vrac reel</p>
                     <p className="mt-1 text-xl font-black text-slate-900">{formatFcfa(result.coutVracReel)}</p>
+                    {calculs ? <Calcul lignes={calculs.vrac} /> : null}
                   </div>
                 ) : null}
                 {result.nature === "fini" ? (
@@ -202,30 +207,36 @@ export default async function CoutReelArticlePage({
                     <p className="mt-1 text-xl font-black text-slate-900">
                       {formatFcfa(result.coutConditionnementReel)}
                     </p>
+                  {calculs ? <Calcul lignes={calculs.conditionnement} /> : null}
                   </div>
                 ) : (
                   <div>
                     <p className="text-xs font-semibold text-slate-500">Cout vrac reel</p>
                     <p className="mt-1 text-xl font-black text-slate-900">{formatFcfa(result.coutVracReel)}</p>
+                    {calculs ? <Calcul lignes={calculs.vrac} /> : null}
                   </div>
                 )}
                 <div>
                   <p className="text-xs font-semibold text-slate-500">Cout electricite</p>
                   <p className="mt-1 text-xl font-black text-slate-900">{formatFcfa(result.coutElectricite)}</p>
+                  {calculs ? <Calcul lignes={calculs.electricite} /> : null}
                 </div>
                 <div>
                   <p className="text-xs font-semibold text-slate-500">Cout journaliers</p>
                   <p className="mt-1 text-xl font-black text-slate-900">{formatFcfa(result.coutJournaliers)}</p>
+                  {calculs ? <Calcul lignes={calculs.journaliers} /> : null}
                 </div>
                 {result.nature === "fini" ? (
                   <div>
                     <p className="text-xs font-semibold text-slate-500">Charge generale (usine, par jour/carton)</p>
                     <p className="mt-1 text-xl font-black text-slate-900">{formatFcfa(result.coutChargeGenerale)}</p>
+                  {calculs ? <Calcul lignes={calculs.chargeGenerale} /> : null}
                   </div>
                 ) : null}
                 <div>
                   <p className="text-xs font-semibold text-slate-500">Cout total</p>
                   <p className="mt-1 text-xl font-black text-slate-900">{formatFcfa(result.coutTotal)}</p>
+                  {calculs ? <Calcul lignes={calculs.total} /> : null}
                 </div>
                 {result.nature === "fini" ? (
                   <div>
@@ -235,6 +246,7 @@ export default async function CoutReelArticlePage({
                         ? `${result.coutParCarton.toLocaleString("fr-FR", { maximumFractionDigits: 2 })} FCFA`
                         : "-"}
                     </p>
+                  {calculs ? <Calcul lignes={calculs.parCarton} /> : null}
                   </div>
                 ) : null}
                 {result.nature === "fini" ? (
@@ -245,6 +257,7 @@ export default async function CoutReelArticlePage({
                         ? `${result.coutParPiece.toLocaleString("fr-FR", { maximumFractionDigits: 2 })} FCFA`
                         : "-"}
                     </p>
+                  {calculs ? <Calcul lignes={calculs.parPiece} /> : null}
                   </div>
                 ) : null}
                 <div>
@@ -254,6 +267,7 @@ export default async function CoutReelArticlePage({
                       ? `${result.coutParGramme.toLocaleString("fr-FR", { maximumFractionDigits: 2 })} FCFA`
                       : "-"}
                   </p>
+                  {calculs ? <Calcul lignes={calculs.parGramme} /> : null}
                 </div>
                 {result.nature === "fini" ? (
                   <div>
@@ -263,6 +277,7 @@ export default async function CoutReelArticlePage({
                         ? `${result.prixVenteParGramme.toLocaleString("fr-FR", { maximumFractionDigits: 2 })} FCFA`
                         : "-"}
                     </p>
+                  {calculs ? <Calcul lignes={calculs.venteParGramme} /> : null}
                   </div>
                 ) : null}
                 {result.nature === "fini" ? (
@@ -279,6 +294,7 @@ export default async function CoutReelArticlePage({
                         ? `${result.margeParGramme.toLocaleString("fr-FR", { maximumFractionDigits: 2, signDisplay: "always" })} FCFA`
                         : "-"}
                     </p>
+                  {calculs ? <Calcul lignes={calculs.margeParGramme} /> : null}
                   </div>
                 ) : null}
                 {result.nature === "fini" ? (
@@ -293,9 +309,11 @@ export default async function CoutReelArticlePage({
                     >
                       {result.margeTotale !== null ? formatFcfa(Math.abs(result.margeTotale)) : "-"}
                     </p>
+                  {calculs ? <Calcul lignes={calculs.margeTotale} /> : null}
                   </div>
                 ) : null}
               </div>
+              {voirCharges ? <ChargeGeneraleParMois result={result} /> : null}
             </section>
 
             {result.detailParMois.length > 0 ? (

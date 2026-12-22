@@ -202,6 +202,15 @@ export function lireChargeGenerale(
   return Promise.all([fetchChargesUsineMap(moisList), fetchAllCartonEntries(undefined, dateRange)]);
 }
 
+// Ce qui fait la charge d'une journee d'un mois, pour l'ecrire sous le chiffre.
+export type MoisCharge = {
+  factureEnergie: number;
+  dejaAuxMachines: number;
+  chargesFixes: number;
+  joursTravail: number;
+  parJour: number;
+};
+
 export function computeChargeGeneraleParJourCarton(
   moisList: string[],
   rapportsEnergie: RapportEnergieRow[],
@@ -211,7 +220,8 @@ export function computeChargeGeneraleParJourCarton(
   energieMachineById: Map<number, MachineRow>,
   intervalsByEnergie: Map<number, EnergieInterval[]>,
   prixMoisByKey: Map<string, PrixMoisRow>,
-  [chargesByMois, cartonsGlobal]: LecturesChargeGenerale
+  [chargesByMois, cartonsGlobal]: LecturesChargeGenerale,
+  detailMois?: Map<string, MoisCharge>
 ): Map<string, number> {
   const result = new Map<string, number>();
   if (moisList.length === 0) return result;
@@ -290,6 +300,13 @@ export function computeChargeGeneraleParJourCarton(
     if (joursTravail > 0 && totalGeneral > 0) {
       chargeParJourParMois.set(mois, totalGeneral / joursTravail);
     }
+    detailMois?.set(mois, {
+      factureEnergie,
+      dejaAuxMachines: machineTotal,
+      chargesFixes,
+      joursTravail,
+      parJour: chargeParJourParMois.get(mois) ?? 0,
+    });
   }
 
   for (const [date, nbCarton] of cartonsParJour.entries()) {

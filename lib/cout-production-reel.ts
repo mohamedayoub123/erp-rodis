@@ -14,9 +14,43 @@ import { round } from "@/lib/arrondi";
 import { type LigneIncertaine, type CoutReelPeriode, matchesPeriode, matchesCode, moisDe, nextMonthFirstDay } from "@/lib/cout-reel-periode";
 import { fetchArticle, fetchProgrammeLignesForArticle, fetchAllProgrammeLignesChaine, type MachineRow, fetchRapportsCout, fetchCartonEntriesTemps, fetchEmballageEntriesTemps, fetchCoutReelTraceParStage, fetchRatiosConditionnement, fetchAllRapportsForEnergie, fetchPrixMoisMap } from "@/lib/cout-reel-lectures";
 import { computeCoutTransfereRecuperation } from "@/lib/cout-reel-recuperation";
-import { buildIntervalsByEnergie, computeEnergieShareCout, computeChargeGeneraleParJourCarton, lireChargeGenerale } from "@/lib/cout-reel-energie";
+import { buildIntervalsByEnergie, computeEnergieShareCout, computeChargeGeneraleParJourCarton, lireChargeGenerale, type MoisCharge } from "@/lib/cout-reel-energie";
+
+// Les morceaux de chaque montant, pour ecrire son calcul sous le chiffre.
+export type PartMatiere = {
+  // en kg pour un vrac, en cartons pour un produit fini
+  quantiteTracee: number;
+  coutTrace: number;
+  quantiteEstimee: number;
+  coutEstime: number | null;
+  coutRecupere: number;
+  sansPrix: boolean;
+};
+// heures = heures x nombre de journaliers
+export type PartJournaliers = { heures: number; cout: number };
+export type MoisChargeGenerale = MoisCharge & { mois: string; cartons: number; cout: number };
+export type DetailCalcul = {
+  saisies: number;
+  premierJour: string | null;
+  dernierJour: string | null;
+  piecesParCarton: number | null;
+  grammesParPiece: number | null;
+  prixVenteCarton: number | null;
+  vrac: PartMatiere | null;
+  conditionnement: PartMatiere | null;
+  electricite: {
+    courant: number;
+    gazGasoil: number;
+    partagee: number;
+    heuresFabrication: number;
+    heuresConditionnement: number;
+  };
+  journaliers: { fabrication: PartJournaliers; conditionnement: PartJournaliers; emballage: PartJournaliers };
+  chargeGenerale: MoisChargeGenerale[];
+};
 
 export type CoutReelResult = {
+  detailCalcul: DetailCalcul | null;
   articleId: number;
   nomArticle: string;
   nature: "vrac" | "fini";
@@ -138,6 +172,7 @@ export async function computeCoutReelArticle(
       margeTotale: null,
       detailParMois: [],
       lignesIncertaines: [],
+      detailCalcul: null,
     };
   }
 
@@ -217,6 +252,8 @@ export async function computeCoutReelArticle(
   let coutVracReel: number | null = null;
   let coutConditionnementReel: number | null = null;
   let coutParUnite: number | null = null;
+  let partVrac: PartMatiere | null = null;
+  let partConditionnement: PartMatiere | null = null;
 
   const entriesPourTrace = entries.map((e) => ({
     programme_ligne_id: e.programme_ligne_id,
@@ -245,6 +282,14 @@ export async function computeCoutReelArticle(
         ? trace.coutTotal + (coutVracFallback ?? 0) + coutTransfereTotal
         : null;
     coutParUnite = coutVracReel !== null && quantiteTotaleProduite > 0 ? coutVracReel / quantiteTotaleProduite : null;
+    partVrac = {
+      quantiteTracee: trace.quantiteTracee,
+      coutTrace: trace.coutTotal,
+      quantiteEstimee: trace.quantiteNonTracee,
+      coutEstime: coutVracFallback,
+      coutRecupere: coutTransfereTotal,
+      sansPrix: trace.certainesSansPrix,
+    };
     if (trace.quantiteNonTracee > 0 && coutVrac.coutParKg === null) {
       lignesIncertaines.push({
         ligneId: 0,
@@ -277,6 +322,14 @@ export async function computeCoutReelArticle(
       traceConditionnement.quantiteTracee > 0 || coutConditionnementFallback !== null
         ? traceConditionnement.coutTotal + (coutConditionnementFallback ?? 0)
         : null;
+    partConditionnement = {
+      quantiteTracee: traceConditionnement.quantiteTracee,
+      coutTrace: traceConditionnement.coutTotal,
+      quantiteEstimee: traceConditionnement.quantiteNonTracee,
+      coutEstime: coutConditionnementFallback,
+      coutRecupere: 0,
+      sansPrix: traceConditionnement.certainesSansPrix || lignesSansPrixConditionnement,
+    };
     if (traceConditionnement.quantiteNonTracee > 0 && coutConditionnementParCarton === null) {
       lignesIncertaines.push({
         ligneId: 0,
@@ -322,6 +375,14 @@ export async function computeCoutReelArticle(
           : null;
       coutVracParCarton =
         coutVracReel !== null && quantiteTotaleProduite > 0 ? coutVracReel / quantiteTotaleProduite : null;
+      partVrac = {
+        quantiteTracee: traceVracPrecurseur.quantiteTracee,
+        coutTrace: traceVracPrecurseur.coutTotal,
+        quantiteEstimee: traceVracPrecurseur.quantiteNonTracee,
+        coutEstime: coutVracFallback,
+        coutRecupere: coutTransfereTotal,
+        sansPrix: traceVracPrecurseur.certainesSansPrix,
+      };
       if (traceVracPrecurseur.quantiteNonTracee > 0 && (coutVrac.coutParKg === null || qtVracParCarton === null)) {
         lignesIncertaines.push({
           ligneId: 0,
@@ -363,6 +424,12 @@ export async function computeCoutReelArticle(
 
   let coutElectricite = 0;
   let coutJournaliers = 0;
+  const partElectricite = { courant: 0, gazGasoil: 0, partagee: 0, heuresFabrication: 0, heuresConditionnement: 0 };
+  const partJournaliers = {
+    fabrication: { heures: 0, cout: 0 },
+    conditionnement: { heures: 0, cout: 0 },
+    emballage: { heures: 0, cout: 0 },
+  };
 
   for (const rapport of rapportsPertinents) {
     const anneeRef = rapport.date_fabrication_conditionnement
@@ -387,6 +454,7 @@ export async function computeCoutReelArticle(
         if (!machine) {
           motifs.push(`Machine de fabrication "${rapport.machine || "-"}" introuvable.`);
         } else {
+          partElectricite.heuresFabrication += heures;
           if (machine.consommation_electrique_kw === null) {
             motifs.push(`Machine de fabrication "${rapport.machine}" sans kW renseigne.`);
           } else if (!prixMois || prixMois.prix_kwh === null) {
@@ -395,6 +463,7 @@ export async function computeCoutReelArticle(
             const cout = machine.consommation_electrique_kw * heures * prixMois.prix_kwh;
             coutElectricite += cout;
             coutRapportCourant += cout;
+            partElectricite.courant += cout;
           }
           // Conso gaz/gasoil PROPRE a la machine (independante d'une machine
           // Energie liee, voir computeEnergieShareCout plus bas).
@@ -402,11 +471,13 @@ export async function computeCoutReelArticle(
             const cout = machine.consommation_gaz_litres_heure * heures * prixMois.prix_gaz;
             coutElectricite += cout;
             coutRapportCourant += cout;
+            partElectricite.gazGasoil += cout;
           }
           if (machine.consommation_gasoil_litres_heure !== null && prixMois?.prix_gasoil != null) {
             const cout = machine.consommation_gasoil_litres_heure * heures * prixMois.prix_gasoil;
             coutElectricite += cout;
             coutRapportCourant += cout;
+            partElectricite.gazGasoil += cout;
           }
         }
 
@@ -424,6 +495,7 @@ export async function computeCoutReelArticle(
         if (energieCoutFab > 0) {
           coutElectricite += energieCoutFab;
           coutRapportCourant += energieCoutFab;
+          partElectricite.partagee += energieCoutFab;
         }
 
         if (rapport.nb_journaliers_fabrication === null) {
@@ -434,6 +506,8 @@ export async function computeCoutReelArticle(
           const cout = rapport.nb_journaliers_fabrication * heures * prixMois.prix_heure_journalier;
           coutJournaliers += cout;
           coutRapportCourant += cout;
+          partJournaliers.fabrication.heures += rapport.nb_journaliers_fabrication * heures;
+          partJournaliers.fabrication.cout += cout;
         }
       }
     }
@@ -469,6 +543,7 @@ export async function computeCoutReelArticle(
     if (!machine) {
       motifs.push(`Machine de conditionnement "${chaine || "-"}" introuvable.`);
     } else {
+      partElectricite.heuresConditionnement += heures;
       if (machine.consommation_electrique_kw === null) {
         motifs.push(`Machine de conditionnement "${chaine}" sans kW renseigne.`);
       } else if (!prixMois || prixMois.prix_kwh === null) {
@@ -477,6 +552,7 @@ export async function computeCoutReelArticle(
         const cout = machine.consommation_electrique_kw * heures * prixMois.prix_kwh;
         coutElectricite += cout;
         coutEntreeCourant += cout;
+        partElectricite.courant += cout;
       }
       // Conso gaz/gasoil PROPRE a la machine (independante d'une machine
       // Energie liee, voir computeEnergieShareCout plus bas).
@@ -484,11 +560,13 @@ export async function computeCoutReelArticle(
         const cout = machine.consommation_gaz_litres_heure * heures * prixMois.prix_gaz;
         coutElectricite += cout;
         coutEntreeCourant += cout;
+        partElectricite.gazGasoil += cout;
       }
       if (machine.consommation_gasoil_litres_heure !== null && prixMois?.prix_gasoil != null) {
         const cout = machine.consommation_gasoil_litres_heure * heures * prixMois.prix_gasoil;
         coutElectricite += cout;
         coutEntreeCourant += cout;
+        partElectricite.gazGasoil += cout;
       }
     }
 
@@ -506,6 +584,7 @@ export async function computeCoutReelArticle(
     if (energieCoutCond > 0) {
       coutElectricite += energieCoutCond;
       coutEntreeCourant += energieCoutCond;
+      partElectricite.partagee += energieCoutCond;
     }
 
     if (entry.nb_journaliers_conditionnement === null) {
@@ -516,6 +595,8 @@ export async function computeCoutReelArticle(
       const cout = entry.nb_journaliers_conditionnement * heures * prixMois.prix_heure_journalier;
       coutJournaliers += cout;
       coutEntreeCourant += cout;
+      partJournaliers.conditionnement.heures += entry.nb_journaliers_conditionnement * heures;
+      partJournaliers.conditionnement.cout += cout;
     }
 
     if (motifs.length > 0) {
@@ -551,6 +632,8 @@ export async function computeCoutReelArticle(
       const cout = entry.nb_journaliers_emballage * heures * prixMois.prix_heure_journalier;
       coutJournaliers += cout;
       coutEntreeCourant += cout;
+      partJournaliers.emballage.heures += entry.nb_journaliers_emballage * heures;
+      partJournaliers.emballage.cout += cout;
     }
 
     if (motifs.length > 0) {
@@ -571,7 +654,9 @@ export async function computeCoutReelArticle(
   // finis (le vrac n'a pas de notion de "carton"). Voir
   // computeChargeGeneraleParJourCarton pour le detail du calcul.
   let coutChargeGenerale = 0;
+  const chargeParMois = new Map<string, MoisChargeGenerale>();
   if (nature === "fini") {
+    const detailMois = new Map<string, MoisCharge>();
     const chargeGeneraleParJourCarton = computeChargeGeneraleParJourCarton(
       moisUtiles,
       rapportsEnergie,
@@ -581,16 +666,26 @@ export async function computeCoutReelArticle(
       energieMachineById,
       intervalsByEnergie,
       prixMoisByKey,
-      lecturesChargeGenerale
+      lecturesChargeGenerale,
+      detailMois
     );
 
     for (const entry of entries) {
       const quantite = Number(entry.quantite ?? 0);
+      const mois = moisDe(entry.date_jour);
+      const ligneMois = chargeParMois.get(mois) ?? {
+        ...(detailMois.get(mois) ?? { factureEnergie: 0, dejaAuxMachines: 0, chargesFixes: 0, joursTravail: 0, parJour: 0 }),
+        mois,
+        cartons: 0,
+        cout: 0,
+      };
+      ligneMois.cartons += quantite;
+      chargeParMois.set(mois, ligneMois);
       const tauxJour = chargeGeneraleParJourCarton.get(entry.date_jour);
       if (tauxJour === undefined) continue;
       const cout = tauxJour * quantite;
       coutChargeGenerale += cout;
-      const mois = moisDe(entry.date_jour);
+      ligneMois.cout += cout;
       const current = detailParMoisMap.get(mois) ?? { quantite: 0, coutTotal: 0 };
       current.coutTotal += cout;
       detailParMoisMap.set(mois, current);
@@ -658,7 +753,23 @@ export async function computeCoutReelArticle(
     })
     .sort((a, b) => a.mois.localeCompare(b.mois));
 
+  const jours = entries.map((e) => e.date_jour).sort();
+  const detailCalcul: DetailCalcul = {
+    saisies: entries.length,
+    premierJour: jours[0] ?? null,
+    dernierJour: jours[jours.length - 1] ?? null,
+    piecesParCarton: article.piece_par_carton || null,
+    grammesParPiece: article.contenance ? article.contenance * 1000 : null,
+    prixVenteCarton: article.prix_vente || null,
+    vrac: partVrac,
+    conditionnement: partConditionnement,
+    electricite: partElectricite,
+    journaliers: partJournaliers,
+    chargeGenerale: [...chargeParMois.values()].sort((a, b) => a.mois.localeCompare(b.mois)),
+  };
+
   return {
+    detailCalcul,
     articleId,
     nomArticle: article.nom_article,
     nature,
