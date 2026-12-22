@@ -13,8 +13,9 @@ import {
 import { groupCartonEntriesByLigne } from "../../../../production/suivi/calcul";
 import { fetchDechetsByLigneCode, fetchPoidsReelByLigneCode } from "../../../../production/rapport/lectures";
 import { CHAMPS_ARRET } from "@/lib/arrets";
-import { calculerBasesBalance, cartonEnKg, etapesBalance } from "@/lib/balance-matiere";
-import { cartonParCode, clesCodesTermines, ligneOwnCodes } from "@/lib/repartition-par-code";
+import { calculerBalanceMatiere } from "@/app/production/rapport/balance-matiere/calcul";
+import { lireVracsDonnes } from "@/lib/cartons-par-code-vrac";
+import { cartonParCode, clesCodesTermines } from "@/lib/repartition-par-code";
 
 // ---------------------------------------------------------------------
 // Indicateurs 1 & 2 : carton fabrique / carton commande par mois - meme
@@ -165,41 +166,35 @@ export async function fetchBalanceMatiereMonthly(): Promise<Map<string, { vracCo
   const codeTermineRows = await fetchAllCodeTermineRows(lignes.map((ligne) => ligne.id));
   const terminatedCodes = clesCodesTermines(codeTermineRows);
 
-  const lignesWithLot = lignes.filter((ligne) => ligne.numero_lot);
-  const baseByKey = calculerBasesBalance(lignesWithLot, {
-    vrac: vracEntries,
-    carton: cartonEntries,
-    emballage: emballageEntries,
+  // Les lignes du Rapport Balance Matiere elles-memes (memes codes, memes statuts) : le total du mois est exactement celui de ses KPI
+  const lignesDuRapport = calculerBalanceMatiere({
+    lignes,
+    vracEntries,
+    cartonEntries,
+    emballageEntries,
+    pdLabelByCode: new Map(),
+    terminatedCodes,
+    articleFactors,
+    poidsReelByKey,
+    vracsDonnes: await lireVracsDonnes(),
   });
 
   const byMonth = new Map<string, { vracCommande: number; cartonFabriqueKg: number }>();
-  // Memes lignes, dans le meme ordre et avec les memes repetitions que le Rapport Balance Matiere
-  // (un code liste 2 fois dans numero_lot donne 2 lignes dans le rapport) : le total du mois est
-  // ainsi exactement celui des KPI du rapport.
-  const basesDuRapport = lignesWithLot.flatMap((ligne) =>
-    ligneOwnCodes(ligne).flatMap((code) => {
-      const base = baseByKey.get(`${ligne.id}::${code}`);
-      return base ? [base] : [];
-    })
-  );
-  for (const base of basesDuRapport) {
-    const mois = (base.ligne.date_jour || "").slice(0, 7);
+  for (const row of lignesDuRapport) {
+    const mois = (row.date || "").slice(0, 7);
     if (mois.length !== 7) continue;
 
-    if (base.vracDemande <= 0 && base.vracFabrique <= 0 && base.cartonFabrique <= 0) continue;
+    if (row.vracDemande <= 0 && row.vracFabrique <= 0 && row.cartonFabrique <= 0) continue;
 
     // Uniquement les codes dont le vrac, le carton ET l'emballage sont termines (naturellement
     // ou via "Fin programme") - EXACTEMENT comme les KPI du Rapport Balance Matiere. Avec les
     // codes pas finis, le vrac commande etait compte sans que le carton ait ete tire, ce qui
     // donnait un ecart de plusieurs % (ex. 6,1 % au lieu de 0,22 % en septembre 2026).
-    const { vracOk, cartonOk, emballageOk } = etapesBalance(base, terminatedCodes);
-    if (!(vracOk && cartonOk && emballageOk)) continue;
-
-    const cartonFabriqueKg = cartonEnKg(base, articleFactors, poidsReelByKey) ?? 0;
+    if (row.statut !== "Termine" && row.statut !== "Termine Manuel") continue;
 
     const current = byMonth.get(mois) ?? { vracCommande: 0, cartonFabriqueKg: 0 };
-    current.vracCommande += base.vracDemande;
-    current.cartonFabriqueKg += cartonFabriqueKg;
+    current.vracCommande += row.vracDemande;
+    current.cartonFabriqueKg += row.cartonFabriqueKg ?? 0;
     byMonth.set(mois, current);
   }
 

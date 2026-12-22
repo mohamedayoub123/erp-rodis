@@ -15,6 +15,7 @@ import {
   type VracEntryRow,
 } from "@/app/production/suivi/data";
 import { famillesDeLignes, ligneOwnCodes, residualCascade, sumEntries } from "@/lib/repartition-par-code";
+import { portionsCartons, vracDonne, type VracsDonnes } from "@/lib/cartons-par-code-vrac";
 
 export type CodeRowBase = {
   ligne: ProgrammeLigneRow;
@@ -191,6 +192,75 @@ export function etapesBalance(base: CodeRowBase, terminatedCodes: Set<string>) {
     ) || emballageNaturel;
 
   return { vracNaturel, cartonNaturel, emballageNaturel, vracOk, cartonOk, emballageOk };
+}
+
+// Une partie d'une ligne de rapport : les quantites d'un (ligne, code du programme). Quand ses cartons ont ete faits avec un autre code
+// vrac, elle est coupee en deux : "vrac" (reste sous son code) et "cartons" (sous le code du vrac utilise).
+export type PartieCode = CodeRowBase & { codeProgramme: string; seulement?: "vrac" | "cartons" };
+
+export const porteDesCartons = (p: CodeRowBase) => p.cartonDemande > 0 || p.cartonFabrique > 0 || p.cartonEmballe > 0;
+
+// "deplaces" : les codes touches par un echange de vrac.
+export function rangerBasesParCodeVrac(bases: CodeRowBase[], vracs: VracsDonnes) {
+  const parties: PartieCode[] = [];
+  const deplaces = new Set<string>();
+  for (const base of bases) {
+    const portions = portionsCartons(base.code, base, vracDonne(vracs, base.ligne.id, base.code));
+    if (portions.length === 1 && portions[0].code === base.code) {
+      parties.push({ ...base, codeProgramme: base.code });
+      continue;
+    }
+    deplaces.add(base.code);
+    if (base.vracDemande > 0 || base.vracFabrique > 0) {
+      parties.push({ ...base, codeProgramme: base.code, seulement: "vrac", cartonDemande: 0, cartonFabrique: 0, cartonEmballe: 0 });
+    }
+    for (const { code, cartonDemande, cartonFabrique, cartonEmballe } of portions) {
+      deplaces.add(code);
+      parties.push({
+        ...base,
+        code,
+        codeProgramme: base.code,
+        seulement: "cartons",
+        vracDemande: 0,
+        vracFabrique: 0,
+        cartonDemande,
+        cartonFabrique,
+        cartonEmballe,
+      });
+    }
+  }
+  return { parties, deplaces };
+}
+
+// Les parties de chaque ligne de rapport : un code touche par un echange de vrac tient sur une seule ligne, les autres restent groupes
+// comme avant (cleHabituelle). Les parties qui portent les cartons passent devant : c'est le produit qui a ete conditionne.
+export function grouperParties(
+  parties: PartieCode[],
+  deplaces: Set<string>,
+  cleHabituelle: (partie: PartieCode, rang: number) => string
+): PartieCode[][] {
+  const groupes = new Map<string, PartieCode[]>();
+  parties.forEach((partie, rang) => {
+    const cle = deplaces.has(partie.code) ? `echange::${partie.code}` : cleHabituelle(partie, rang);
+    groupes.set(cle, [...(groupes.get(cle) ?? []), partie]);
+  });
+  return [...groupes.values()].map((liste) => [...liste].sort((a, b) => Number(porteDesCartons(b)) - Number(porteDesCartons(a))));
+}
+
+// Les kg de cartons d'une ligne de rapport, chaque partie convertie avec son propre produit. null des qu'un facteur manque.
+export function cartonEnKgDesParties(
+  parties: PartieCode[],
+  articleFactors: Map<number, ArticleKgFactor>,
+  poidsReelByKey: Map<string, number>
+): number | null {
+  const faites = parties.filter((p) => p.cartonFabrique > 0);
+  let total = 0;
+  for (const partie of faites.length > 0 ? faites : [parties[0]]) {
+    const kg = cartonEnKg({ ...partie, code: partie.codeProgramme }, articleFactors, poidsReelByKey);
+    if (kg === null) return null;
+    total += kg;
+  }
+  return total;
 }
 
 // Carton fabrique (unites) -> kg : cartons x pieces par carton x contenance (deja en kg par piece). Le poids reel releve

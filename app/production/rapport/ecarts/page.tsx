@@ -18,6 +18,7 @@ import { formatDate, formatQty } from "../../suivi/calcul";
 import { StatutBadge } from "@/app/_components/statut-production-badge";
 import { ilYaTroisMois } from "@/lib/dates";
 import { clesCodesTermines, type Statut } from "@/lib/repartition-par-code";
+import { lireVracsDonnes } from "@/lib/cartons-par-code-vrac";
 import { deleteProgrammeLigneRapportAction } from "./actions";
 import { calculerEcarts } from "./calcul";
 
@@ -107,6 +108,7 @@ export default async function RapportEcartsPage({
     emballageEntries,
     pdLabelByCode,
     terminatedCodes: clesCodesTermines(codeTermineRows),
+    vracsDonnes: await lireVracsDonnes(),
   });
 
   const codeOptions = [...new Set(allRows.map((row) => row.code))]
@@ -360,7 +362,9 @@ export default async function RapportEcartsPage({
                       <td className="px-4 py-3 text-slate-600">{formatDate(row.date)}</td>
                       <td className="px-4 py-3 font-medium text-slate-900">
                         {row.code}
-                        {row.nbLignes > 1 ? (
+                        {row.programmes ? (
+                          <span className="block text-xs font-normal text-slate-400">cartons du programme {row.programmes}</span>
+                        ) : row.nbLignes > 1 ? (
                           <span
                             className="block text-xs font-normal text-slate-400"
                             title="Ce code est sur plusieurs lignes de programme : les quantites sont additionnees."

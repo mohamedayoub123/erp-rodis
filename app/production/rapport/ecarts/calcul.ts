@@ -12,7 +12,8 @@ import {
   type ProgrammeLigneRow,
   type VracEntryRow,
 } from "../../suivi/data";
-import type { CodeRowBase } from "@/lib/balance-matiere";
+import { grouperParties, porteDesCartons, rangerBasesParCodeVrac, type CodeRowBase, type PartieCode } from "@/lib/balance-matiere";
+import type { VracsDonnes } from "@/lib/cartons-par-code-vrac";
 import { famillesDeLignes, ligneOwnCodes, residualCascade, statutEtape, sumEntries, type Statut } from "@/lib/repartition-par-code";
 
 export function calculerEcarts({
@@ -22,7 +23,9 @@ export function calculerEcarts({
   emballageEntries,
   pdLabelByCode,
   terminatedCodes,
+  vracsDonnes,
 }: {
+  vracsDonnes: VracsDonnes;
   lignes: ProgrammeLigneRow[];
   vracEntries: VracEntryRow[];
   cartonEntries: CartonEntryRow[];
@@ -206,7 +209,7 @@ export function calculerEcarts({
   // quantites des lignes sont ADDITIONNEES sur une seule ligne. Deux produits
   // differents qui partagent un code gardent chacun leur ligne (leurs cartons
   // ne se melangent pas).
-  function buildEcartRow(parts: CodeRowBase[]) {
+  function buildEcartRow(parts: PartieCode[], echange: boolean) {
     const { ligne, code } = parts[0];
     const somme = (champ: "vracDemande" | "vracFabrique" | "cartonDemande" | "cartonFabrique" | "cartonEmballe") =>
       parts.reduce((total, part) => total + part[champ], 0);
@@ -230,7 +233,7 @@ export function calculerEcarts({
     // "manuel" demande qu'AU MOINS une ligne ait le bouton ET que chaque
     // autre ligne soit finie (bouton ou quantite atteinte) - une moitie pas
     // finie garde l'etape "En cours".
-    const manuelDe = (etape: "vrac" | "carton" | "emballage", part: CodeRowBase) =>
+    const manuelDe = (etape: "vrac" | "carton" | "emballage", part: PartieCode) =>
       Boolean(
         part.ligne.programme_termine ||
           (etape === "vrac"
@@ -238,7 +241,7 @@ export function calculerEcarts({
             : etape === "carton"
               ? part.ligne.carton_termine
               : part.ligne.emballage_termine) ||
-          terminatedCodes.has(`${part.ligne.id}::${part.code}::${etape}`)
+          terminatedCodes.has(`${part.ligne.id}::${part.codeProgramme}::${etape}`)
       );
     // cartonDemande <= 0 : rien a emballer pour ce code, trivialement fait.
     // Sinon il faut que le conditionnement ait REELLEMENT produit quelque
@@ -255,18 +258,25 @@ export function calculerEcarts({
         : etape === "carton"
           ? part.cartonDemande <= 0 || part.cartonFabrique >= part.cartonDemande
           : part.cartonDemande <= 0 || (part.cartonFabrique > 0 && part.cartonFabrique - part.cartonEmballe < 1);
-    const manuelGroupe = (etape: "vrac" | "carton" | "emballage") =>
-      parts.some((part) => manuelDe(etape, part)) &&
-      parts.every((part) => manuelDe(etape, part) || naturelDe(etape, part));
+    const manuelGroupe = (etape: "vrac" | "carton" | "emballage") => {
+      const concernees = parts.filter((part) => part.seulement !== (etape === "vrac" ? "cartons" : "vrac"));
+      return (
+        concernees.some((part) => manuelDe(etape, part)) &&
+        concernees.every((part) => manuelDe(etape, part) || naturelDe(etape, part))
+      );
+    };
+    // Vrac fait mais pas encore de cartons avec (ceux de son programme ont pris un autre vrac) : rien n'est termine cote carton
+    const attendCartons = echange && !parts.some(porteDesCartons) && (vracDemande > 0 || vracFabrique > 0);
 
     const vracManuel = manuelGroupe("vrac");
     const vracNaturel = vracDemande <= 0 || vracFabrique >= vracDemande;
     const vracOk = vracManuel || vracNaturel;
-    const cartonManuel = manuelGroupe("carton");
-    const cartonNaturel = cartonDemande <= 0 || cartonFabrique >= cartonDemande;
+    const cartonManuel = !attendCartons && manuelGroupe("carton");
+    const cartonNaturel = !attendCartons && (cartonDemande <= 0 || cartonFabrique >= cartonDemande);
     const cartonOk = cartonManuel || cartonNaturel;
-    const emballageManuel = manuelGroupe("emballage");
-    const emballageNaturel = cartonDemande <= 0 || (cartonFabrique > 0 && cartonFabrique - cartonEmballe < 1);
+    const emballageManuel = !attendCartons && manuelGroupe("emballage");
+    const emballageNaturel =
+      !attendCartons && (cartonDemande <= 0 || (cartonFabrique > 0 && cartonFabrique - cartonEmballe < 1));
     const emballageOk = emballageManuel || emballageNaturel;
     const hasStarted = vracFabrique > 0 || cartonFabrique > 0 || cartonEmballe > 0;
     // "Termine Manuel" seulement si au moins une etape depend du bouton
@@ -283,18 +293,23 @@ export function calculerEcarts({
           ? "En cours"
           : "Pas commence";
 
+    const nbLignes = new Set(parts.map((part) => part.ligne.id)).size;
+    const entiere = parts.length === 1 && !parts[0].seulement;
     return {
       statut,
+      // les programmes dont les cartons ont ete faits avec ce vrac
+      programmes: [...new Set(parts.filter(porteDesCartons).map((p) => p.codeProgramme).filter((autre) => autre !== code))].join(", "),
       statutFabrication: statutEtape(vracManuel, vracNaturel, vracFabrique > 0),
       statutConditionnement: statutEtape(cartonManuel, cartonNaturel, cartonFabrique > 0),
       statutEmballage: statutEtape(emballageManuel, emballageNaturel, cartonEmballe > 0),
       // Une seule ligne de programme : son numero (bouton Supprimer). Plusieurs
       // lignes additionnees : pas de numero, donc pas de bouton Supprimer (il
       // effacerait une seule des lignes au hasard).
-      id: parts.length === 1 ? ligne.id : null,
-      nbLignes: parts.length,
+      id: entiere ? ligne.id : null,
+      nbLignes,
       key: parts.length === 1 ? `${ligne.id}::${code}` : `${code}::${parts.map((part) => part.ligne.id).join("+")}`,
-      date: parts.map((part) => part.ligne.date_jour).sort()[0],
+      // code echange : la date de la ligne qui a fabrique son vrac
+      date: (echange && parts.find((part) => part.vracFabrique > 0)?.ligne.date_jour) || parts.map((part) => part.ligne.date_jour).sort()[0],
       code,
       pd: pdLabelsForNumeroLot(code, pdLabelByCode),
       produit: ligne.produit || "-",
@@ -314,7 +329,7 @@ export function calculerEcarts({
 
   // Regroupe par code ET produit (article), dans l'ordre d'apparition ; un
   // meme (ligne, code) n'est jamais compte deux fois.
-  const groupesParCode = new Map<string, CodeRowBase[]>();
+  const bases: CodeRowBase[] = [];
   const dejaVus = new Set<string>();
   for (const ligne of lignesWithLot) {
     for (const code of ligneOwnCodes(ligne)) {
@@ -323,13 +338,14 @@ export function calculerEcarts({
       if (!base || dejaVus.has(cleBase)) continue;
       dejaVus.add(cleBase);
       if (brouillonsIgnores.has(cleBase)) continue;
-      const cleGroupe = cleGroupeDe(ligne, code);
-      const liste = groupesParCode.get(cleGroupe) ?? [];
-      liste.push(base);
-      groupesParCode.set(cleGroupe, liste);
+      bases.push(base);
     }
   }
-  const allRows = [...groupesParCode.values()].map((parts) => buildEcartRow(parts));
+  // les cartons passent sous le code du vrac utilise (Conditionnement du Dashboard), comme dans Suivi Production
+  const { parties, deplaces } = rangerBasesParCodeVrac(bases, vracsDonnes);
+  const allRows = grouperParties(parties, deplaces, (partie) => cleGroupeDe(partie.ligne, partie.code)).map((parts) =>
+    buildEcartRow(parts, deplaces.has(parts[0].code))
+  );
 
   return allRows;
 }

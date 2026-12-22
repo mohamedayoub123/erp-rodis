@@ -17,6 +17,7 @@ import {
 import { StatutBadge } from "@/app/_components/statut-production-badge";
 import { ilYaTroisMois } from "@/lib/dates";
 import { cartonParCode, clesCodesTermines, statutEtape } from "@/lib/repartition-par-code";
+import { lireVracsDonnes, portionsCartons, vracDonne } from "@/lib/cartons-par-code-vrac";
 
 // Rapport Carton : par code, carton COMMANDE (prevu) vs carton REELLEMENT
 // fabrique, avec des KPI globaux sur toute la selection filtree. Copie
@@ -69,6 +70,8 @@ export default async function RapportCartonPage({ searchParams }: { searchParams
   const terminatedCodes = clesCodesTermines(codeTermineRows);
 
   const cartonByLigne = groupCartonEntriesByLigne(cartonEntries);
+  // les cartons se lisent sous le code du vrac utilise (Conditionnement du Dashboard)
+  const vracsDonnes = await lireVracsDonnes();
 
   // Qui a termine chaque code a la main ("Fin programme" Conditionnement du Dashboard) et quand
   const finCartonParCode = new Map(
@@ -85,9 +88,12 @@ export default async function RapportCartonPage({ searchParams }: { searchParams
       (cartonByLigne.get(ligne.id) ?? []) as { code: string; quantite: number }[]
     );
 
-    return codes.map((code) => {
-      const cartonDemande = cartonDemandeByCode.get(code) ?? 0;
-      const cartonFabrique = cartonFabriqueByCode.get(code) ?? 0;
+    return codes.flatMap((code) => portionsCartons(
+      code,
+      { cartonDemande: cartonDemandeByCode.get(code) ?? 0, cartonFabrique: cartonFabriqueByCode.get(code) ?? 0, cartonEmballe: 0 },
+      vracDonne(vracsDonnes, ligne.id, code)
+    ).map((portion) => {
+      const { cartonDemande, cartonFabrique } = portion;
 
       const cartonManuel = Boolean(
         ligne.programme_termine || ligne.carton_termine || terminatedCodes.has(`${ligne.id}::${code}::carton`)
@@ -111,16 +117,16 @@ export default async function RapportCartonPage({ searchParams }: { searchParams
         statut,
         termineePar,
         id: ligne.id,
-        key: `${ligne.id}::${code}`,
+        key: `${ligne.id}::${code}::${portion.code}`,
         date: ligne.date_jour,
-        code,
+        code: portion.code,
         pd: pdLabelsForNumeroLot(code, pdLabelByCode),
         produit: ligne.produit || "-",
         cartonDemande,
         cartonFabrique,
         cartonDiff: cartonFabrique - cartonDemande,
       };
-    });
+    }));
   });
 
   const produitOptions = [...new Set(allRows.map((row) => row.produit).filter((p) => p && p !== "-"))]
@@ -180,7 +186,7 @@ export default async function RapportCartonPage({ searchParams }: { searchParams
               <p className="text-sm font-semibold uppercase tracking-[0.16em] text-sky-700">ERP Rodis</p>
               <h1 className="mt-2 text-3xl font-black tracking-tight text-slate-900">Rapport de Conditionnement</h1>
               <p className="mt-2 text-sm text-slate-600">
-                Par code : carton commande (prevu) vs carton reellement fabrique.
+                Par code : carton commande (prevu) vs carton reellement fabrique. Le code est celui du vrac utilise.
               </p>
               {sinceDate ? (
                 <p className="mt-1 text-xs text-slate-400">

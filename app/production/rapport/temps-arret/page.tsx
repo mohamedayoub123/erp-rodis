@@ -10,6 +10,7 @@ import { formatMinutes, hhmmDiffMinutes } from "@/lib/suivi-tirage-time";
 // reutilise ici tel quel malgre son nom de fichier.
 import { TestLaboLineChart } from "../../../qualite/rapport/test-labo-line-chart";
 import { currentMonthRange } from "@/lib/dates";
+import { lireVracsDonnes, vracDonne } from "@/lib/cartons-par-code-vrac";
 
 const ARRET_FIELDS = [
   { key: "arret_depot", label: "Depot" },
@@ -166,6 +167,14 @@ export default async function RapportTempsArretPage({
       produitByLigneId.set(ligne.id, ligne.produit);
     }
   }
+
+  // le code affiche est celui du vrac utilise (Conditionnement du Dashboard)
+  const vracsDonnes = await lireVracsDonnes();
+  entries = entries.map((entry) => {
+    const donne = vracDonne(vracsDonnes, entry.programme_ligne_id, entry.code ?? "");
+    const code = donne?.codes.length === 1 ? donne.codes[0] : donne?.repartition?.parCarton.get(entry.id)?.codeVrac;
+    return code ? { ...entry, code } : entry;
+  });
 
   const enriched = entries.map((entry) => {
     // arret_* sont deja en minutes (formulaire Rapport Conditionnement).

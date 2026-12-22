@@ -16,6 +16,7 @@ import { formatDate, formatQty } from "../../suivi/calcul";
 import { StatutBadge } from "@/app/_components/statut-production-badge";
 import { ilYaTroisMois } from "@/lib/dates";
 import { clesCodesTermines } from "@/lib/repartition-par-code";
+import { lireVracsDonnes } from "@/lib/cartons-par-code-vrac";
 import { fetchPoidsReelByLigneCode } from "../lectures";
 import { calculerBalanceMatiere } from "./calcul";
 
@@ -104,6 +105,7 @@ export default async function RapportBalanceMatierePage({
   const poidsReelByKey = await fetchPoidsReelByLigneCode(lignes.map((ligne) => ligne.id));
 
   const allRows = calculerBalanceMatiere({
+    vracsDonnes: await lireVracsDonnes(),
     lignes,
     vracEntries,
     cartonEntries,
@@ -331,7 +333,12 @@ export default async function RapportBalanceMatierePage({
                         <StatutBadge statut={row.statut} />
                       </td>
                       <td className="px-4 py-3 text-slate-600">{formatDate(row.date)}</td>
-                      <td className="px-4 py-3 font-medium text-slate-900">{row.code}</td>
+                      <td className="px-4 py-3 font-medium text-slate-900">
+                        {row.code}
+                        {row.programmes ? (
+                          <span className="block text-xs font-normal text-slate-400">cartons du programme {row.programmes}</span>
+                        ) : null}
+                      </td>
                       <td className="px-4 py-3 text-slate-600">{row.pd}</td>
                       <td className="px-4 py-3 text-slate-600">{row.produit}</td>
                       <td className="bg-amber-50/30 px-4 py-3 text-slate-600">{formatQty(row.vracDemande)}</td>

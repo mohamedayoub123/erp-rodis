@@ -19,6 +19,7 @@ import {
 import { StatutBadge } from "@/app/_components/statut-production-badge";
 import { ilYaTroisMois } from "@/lib/dates";
 import { cartonParCode, clesCodesTermines, statutEtape } from "@/lib/repartition-par-code";
+import { lireVracsDonnes, portionsCartons, vracDonne } from "@/lib/cartons-par-code-vrac";
 import { fetchDechetsByLigneCode } from "../lectures";
 import { colonnesVracEtCodePaysPresentes } from "@/lib/conditionnement-vrac-code-pays";
 
@@ -83,6 +84,8 @@ export default async function RapportDechetsPage({ searchParams }: { searchParam
   );
 
   const cartonByLigne = groupCartonEntriesByLigne(cartonEntries);
+  // les cartons et leurs dechets se lisent sous le code du vrac utilise (Conditionnement du Dashboard)
+  const vracsDonnes = await lireVracsDonnes();
 
   const lignesWithLot = lignes.filter((ligne) => ligne.numero_lot);
 
@@ -95,9 +98,12 @@ export default async function RapportDechetsPage({ searchParams }: { searchParam
     const factor = ligne.article_id ? articleFactors.get(ligne.article_id) : undefined;
     const pieceParCarton = factor?.pieceParCarton ?? null;
 
-    return codes.map((code) => {
-      const cartonDemande = cartonDemandeByCode.get(code) ?? 0;
-      const cartonFabrique = cartonFabriqueByCode.get(code) ?? 0;
+    return codes.flatMap((code) => portionsCartons(
+      code,
+      { cartonDemande: cartonDemandeByCode.get(code) ?? 0, cartonFabrique: cartonFabriqueByCode.get(code) ?? 0, cartonEmballe: 0 },
+      vracDonne(vracsDonnes, ligne.id, code)
+    ).map((portion) => {
+      const { cartonDemande, cartonFabrique } = portion;
 
       const cartonManuel = Boolean(
         ligne.programme_termine || ligne.carton_termine || terminatedCodes.has(`${ligne.id}::${code}::carton`)
@@ -109,16 +115,16 @@ export default async function RapportDechetsPage({ searchParams }: { searchParam
       // Pieces reellement fabriquees (carton x piece_par_carton) - "-" si
       // le facteur manque, plutot que d'afficher 0 (trompeur).
       const pieces = pieceParCarton !== null && pieceParCarton > 0 ? cartonFabrique * pieceParCarton : null;
-      const dechet = dechetByKey.get(`${ligne.id}::${code}`)?.pieces ?? 0;
-      const vracKg = dechetByKey.get(`${ligne.id}::${code}`)?.vracKg ?? 0;
+      const dechet = (dechetByKey.get(`${ligne.id}::${code}`)?.pieces ?? 0) * portion.part;
+      const vracKg = (dechetByKey.get(`${ligne.id}::${code}`)?.vracKg ?? 0) * portion.part;
       const pct = pieces !== null && pieces + dechet > 0 ? (dechet / (pieces + dechet)) * 100 : null;
 
       return {
         statut,
         id: ligne.id,
-        key: `${ligne.id}::${code}`,
+        key: `${ligne.id}::${code}::${portion.code}`,
         date: ligne.date_jour,
-        code,
+        code: portion.code,
         pd: pdLabelsForNumeroLot(code, pdLabelByCode),
         produit: ligne.produit || "-",
         pieces,
@@ -126,7 +132,7 @@ export default async function RapportDechetsPage({ searchParams }: { searchParam
         vracKg,
         pct,
       };
-    });
+    }));
   });
 
   const produitOptions = [...new Set(allRows.map((row) => row.produit).filter((p) => p && p !== "-"))]
