@@ -4,6 +4,7 @@ import Link from "next/link";
 import { TYPES_COMPOSANTS, type ComposantArticle } from "@/lib/composants-types";
 import { LienColonnesConditionnement, WHITE_SECRET_TURQUOISE, formatDateCell, formatTruckCount, getStatusCellClass, renderCellulesComposants } from "./cellules";
 import { getStatusLabel, type CommandColumn } from "./family-data";
+import { BanniereProduits, ChampFiltreProduit, FiltreProduitProvider } from "./filtre-produit";
 import { FAMILY_BUTTON_STYLES } from "./family-lib";
 import { HighlightableRow } from "./highlightable-row";
 import { LienParType } from "./lien-par-type";
@@ -122,6 +123,8 @@ export function renderArticleManquantInsideTableau(
   });
 
   return (
+    // key : la recherche repart a vide quand on change de famille
+    <FiltreProduitProvider key={`manquant-${selectedFamille}`}>
     <main className="min-h-screen bg-[#f4f6f8] px-4 py-6 text-slate-900 lg:px-6">
       <div className="mx-auto w-full space-y-5">
         {/* Carte d'en-tete : w-fit = elle prend seulement la largeur de son contenu (au lieu de toute la largeur de l'ecran) ; les boutons sont a cote du titre, sur la meme ligne (sous le titre seulement sur petit ecran) */}
@@ -290,6 +293,10 @@ export function renderArticleManquantInsideTableau(
               Aucun article manquant pour le filtre actuel.
             </div>
           ) : (
+            <>
+            <div className="mb-4">
+              <ChampFiltreProduit produits={visibleSections.flatMap((section) => section.rows.map((row) => row.article))} />
+            </div>
             <div className="overflow-hidden rounded-[1.35rem] border border-slate-300 bg-white shadow-[0_8px_24px_rgba(15,23,42,0.05)]">
               <div className="max-h-[75vh] overflow-auto">
                 <table
@@ -473,14 +480,14 @@ export function renderArticleManquantInsideTableau(
                   </thead>
                   <tbody>
                     {visibleSections.flatMap(({ family, rows }) => [
-                      <tr key={`banner-${family}`}>
+                      <BanniereProduits key={`banner-${family}`} produits={rows.map((row) => row.article)}>
                         <td
                           colSpan={1 + visibleCommandColumns.length + 5 + nbColComposants}
                           className={`border border-slate-700 ${WHITE_SECRET_TURQUOISE} px-4 py-2 text-left text-lg font-medium text-slate-950`}
                         >
                           {family}
                         </td>
-                      </tr>,
+                      </BanniereProduits>,
                       ...rows.map((row) => {
                         const { totalCommande, reste, resteApresConditionnement } = row;
                         const qtEnCoursConditionnement = Number(
@@ -505,7 +512,7 @@ export function renderArticleManquantInsideTableau(
                           reste < 0 ? "bg-[#fff59d] text-red-700" : `${WHITE_SECRET_TURQUOISE} text-slate-950`;
 
                         return (
-                          <HighlightableRow key={`${family}-${row.article}`}>
+                          <HighlightableRow key={`${family}-${row.article}`} produit={row.article}>
                             <td
                               className={`sticky left-0 z-20 border border-slate-300 px-2 py-1 text-left text-[16px] font-medium leading-tight whitespace-nowrap ${articleCellClass}`}
                             >
@@ -550,9 +557,11 @@ export function renderArticleManquantInsideTableau(
                 </table>
               </div>
             </div>
+            </>
           )}
         </section>
       </div>
     </main>
+    </FiltreProduitProvider>
   );
 }

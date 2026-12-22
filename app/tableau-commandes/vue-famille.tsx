@@ -7,6 +7,7 @@ import { TYPES_COMPOSANTS, type ComposantArticle } from "@/lib/composants-types"
 import { LienColonnesConditionnement, WHITE_SECRET_TURQUOISE, formatDateCell, formatTruckCount, getStatusCellClass, renderCellulesComposants } from "./cellules";
 import { ToutesFamillesExportButton } from "./export-toutes-familles-button";
 import { getStatusLabel, type CommandColumn } from "./family-data";
+import { BanniereProduits, ChampFiltreProduit, FiltreProduitProvider } from "./filtre-produit";
 import { FAMILY_BUTTON_STYLES } from "./family-lib";
 import { buildFamilyView } from "./family-view";
 import { HighlightableRow } from "./highlightable-row";
@@ -91,6 +92,8 @@ export function renderGenericFamilyTemplate(
     [column.client || "-", column.numero_proforma ? `#${column.numero_proforma}` : ""].filter(Boolean).join(" ");
 
   return (
+    // key : la recherche repart a vide quand on change de famille
+    <FiltreProduitProvider key={selectedFamille}>
     <main className="min-h-screen bg-[#f4f6f8] px-4 py-6 text-slate-900 lg:px-6">
       <div className="mx-auto w-full space-y-4">
         <section className="rounded-[1.5rem] border border-slate-200 bg-white px-5 py-4 shadow-[0_12px_30px_rgba(15,23,42,0.06)]">
@@ -241,6 +244,8 @@ export function renderGenericFamilyTemplate(
             </div>
           </section>
         ) : null}
+
+        <ChampFiltreProduit produits={rowsWithSubGamme.map((ligne) => ligne.article)} />
 
         <section className="overflow-hidden rounded-[1.5rem] border border-slate-300 bg-white shadow-[0_12px_30px_rgba(15,23,42,0.06)]">
           <div className="max-h-[75vh] overflow-auto">
@@ -523,7 +528,7 @@ export function renderGenericFamilyTemplate(
                 </tr>
               </thead>
               <tbody>
-                {rowsWithSubGamme.flatMap(({ article, subGamme, showSubGammeBanner }) => {
+                {rowsWithSubGamme.flatMap(({ article, subGamme, showSubGammeBanner }, index) => {
                   const articleKey = normalizeArticle(article);
                   const articleQuantities = quantitiesByArticle.get(articleKey);
                   const totalCommande = visibleCommandColumns.reduce(
@@ -556,20 +561,23 @@ export function renderGenericFamilyTemplate(
                   const rows: React.ReactNode[] = [];
 
                   if (showSubGammeBanner && subGamme) {
+                    const suite = rowsWithSubGamme.slice(index);
+                    const fin = suite.findIndex((ligne) => ligne.subGamme?.label !== subGamme.label);
+                    const produitsDuBandeau = (fin === -1 ? suite : suite.slice(0, fin)).map((ligne) => ligne.article);
                     rows.push(
-                      <tr key={`subgamme-${subGamme.label}`}>
+                      <BanniereProduits key={`subgamme-${subGamme.label}`} produits={produitsDuBandeau}>
                         <td
                           colSpan={1 + visibleCommandColumns.length + 5 + nbColComposants}
                           className={`border border-slate-700 px-4 py-2 text-center text-base font-bold uppercase italic ${subGamme.bannerClass}`}
                         >
                           {subGamme.label}
                         </td>
-                      </tr>
+                      </BanniereProduits>
                     );
                   }
 
                   rows.push(
-                    <HighlightableRow key={article}>
+                    <HighlightableRow key={article} produit={article}>
                       <td
                         className={`sticky left-0 z-20 border border-slate-300 px-2 py-1 text-left text-[16px] font-medium leading-tight whitespace-nowrap ${articleCellClass}`}
                       >
@@ -620,5 +628,6 @@ export function renderGenericFamilyTemplate(
         </section>
       </div>
     </main>
+    </FiltreProduitProvider>
   );
 }

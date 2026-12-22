@@ -2,6 +2,7 @@
 
 import ExcelJS from "exceljs";
 import { TYPES_COMPOSANTS, type ComposantArticle } from "@/lib/composants-types";
+import { useProduitVisible } from "./filtre-produit";
 
 // Meme approche que les autres exports du projet (Statistique MP, Capacite
 // Conditionnement) : exceljs cote client, a partir de donnees deja
@@ -390,6 +391,22 @@ export async function downloadWorkbook(workbook: ExcelJS.Workbook, fileName: str
   URL.revokeObjectURL(url);
 }
 
+// Comme a l'ecran avec "Chercher un produit" : seulement les produits trouves, et un bandeau seulement s'il lui en reste.
+function garderProduits(rows: ExportDataRow[], visible: (produit: string) => boolean): ExportDataRow[] {
+  const gardees: ExportDataRow[] = [];
+  let bandeau: ExportDataRow | null = null;
+  for (const row of rows) {
+    if (row.kind === "banner") {
+      bandeau = row;
+    } else if (visible(row.article)) {
+      if (bandeau) gardees.push(bandeau);
+      bandeau = null;
+      gardees.push(row);
+    }
+  }
+  return gardees;
+}
+
 export function TableauExportButton({
   title,
   commandColumns,
@@ -401,9 +418,11 @@ export function TableauExportButton({
   rows: ExportDataRow[];
   fileName: string;
 }) {
+  const visible = useProduitVisible();
+
   async function handleExport() {
     const workbook = new ExcelJS.Workbook();
-    addTableauSheet(workbook, title, commandColumns, rows);
+    addTableauSheet(workbook, title, commandColumns, garderProduits(rows, visible));
     await downloadWorkbook(workbook, fileName);
   }
 
