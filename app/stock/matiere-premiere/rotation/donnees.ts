@@ -12,6 +12,7 @@ type ArticleMpRow = {
   // Gamme de l'article (champ Gamme des Articles Matiere Premiere), distincte de la gamme statistique
   gamme: string | null;
   gamme_statistique: string | null;
+  utilisation: string | null;
 };
 
 type AgregatMp = {
@@ -31,6 +32,8 @@ export type RotationRow = {
   gamme: string | null;
   gamme_statistique: string | null;
   unite: string | null;
+  // Champ "Utilisation" de l'article (Articles Matiere Premiere) : les produits auxquels il sert, un par element
+  utilisations: string[];
   stock_actuel: number;
   stock_avant_12_mois: number;
   stock_moyen: number;
@@ -41,7 +44,7 @@ export type RotationRow = {
   niveau: NiveauRotation | null;
 };
 
-export const fetchAllArticlesMp = () => lireArticlesMp<ArticleMpRow>("id, nom_article, categorie, unite, gamme, gamme_statistique", "id");
+export const fetchAllArticlesMp = () => lireArticlesMp<ArticleMpRow>("id, nom_article, categorie, unite, gamme, gamme_statistique, utilisation", "id");
 
 // Les 4 sommes par article (stock, stock d'il y a 12 mois, sorties 12 mois,
 // sorties 1 mois) sont calculees directement par la base (voir

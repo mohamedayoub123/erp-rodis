@@ -9,6 +9,7 @@ import {
   SEUIL_ROTATION_FAIBLE,
 } from "@/lib/rotation-mp-article";
 import { matchesArticleSearch } from "@/lib/article-search";
+import { separerUtilisations } from "@/lib/utilisation-article";
 
 // Classification par la rotation par an (seuils dans lib/rotation-mp-article.ts, les memes que la carte Entree / Sortie MP) :
 // Forte = 2 ou plus ; Moyenne = de 1 a moins de 2 ; Faible = de 0,5 a moins de 1 ; Dormant = moins de 0,5 (0 compris).
@@ -82,6 +83,7 @@ export async function preparerRotation({ articleFilter, categorieFilter, gammeFi
         gamme: article.gamme,
         gamme_statistique: article.gamme_statistique,
         unite: article.unite,
+        utilisations: separerUtilisations(article.utilisation),
         stock_actuel: stockActuel,
         stock_avant_12_mois: stockAvant12Mois,
         stock_moyen: stockMoyen,

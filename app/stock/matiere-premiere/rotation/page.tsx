@@ -131,6 +131,7 @@ export default async function RotationStockMpPage({ searchParams }: { searchPara
     { label: "Categorie", key: "categorie" },
     { label: "Gamme", key: "gamme" },
     { label: "Gamme statistique", key: "gammeStatistique" },
+    { label: "Utilisation", key: "utilisation" },
     { label: "Unite", key: "unite" },
     { label: "Stock actuel", key: "stockActuel" },
     { label: "Stock il y a 12 mois", key: "stockAvant12Mois" },
@@ -147,6 +148,8 @@ export default async function RotationStockMpPage({ searchParams }: { searchPara
     categorie: row.categorie || "-",
     gamme: row.gamme || "-",
     gammeStatistique: row.gamme_statistique || "-",
+    // une utilisation par ligne dans la cellule Excel (classeur mis en forme : texte a la ligne)
+    utilisation: row.utilisations.length > 0 ? row.utilisations.join("\n") : "-",
     unite: row.unite || "-",
     stockActuel: row.stock_actuel,
     stockAvant12Mois: row.stock_avant_12_mois,
@@ -185,6 +188,7 @@ export default async function RotationStockMpPage({ searchParams }: { searchPara
             <BackButton href="/stock/matiere-premiere/rapport" label="Retour rapport" />
             <ExportExcelButton
               rows={exportRows}
+              sheets={[{ name: "Export", rows: exportRows }]}
               columns={exportColumns}
               filename={`rotation-stock-mp-${new Date().toISOString().slice(0, 10)}.xlsx`}
             />
@@ -355,6 +359,7 @@ export default async function RotationStockMpPage({ searchParams }: { searchPara
                     <th className="sticky top-0 z-10 bg-slate-50 px-6 py-4 font-semibold">Categorie</th>
                     <th className="sticky top-0 z-10 bg-slate-50 px-6 py-4 font-semibold">Gamme</th>
                     <th className="sticky top-0 z-10 bg-slate-50 px-6 py-4 font-semibold">Gamme statistique</th>
+                    <th className="sticky top-0 z-10 bg-slate-50 px-6 py-4 font-semibold">Utilisation</th>
                     <th className="sticky top-0 z-10 bg-slate-50 px-6 py-4 font-semibold">Unite</th>
                     <th className="sticky top-0 z-10 bg-slate-50 px-6 py-4 font-semibold">
                       <a href={hrefTri("stock")} className="underline decoration-dotted">Stock actuel{fleche("stock")}</a>
@@ -381,6 +386,23 @@ export default async function RotationStockMpPage({ searchParams }: { searchPara
                       <td className="px-6 py-4 text-slate-600">{row.categorie || "-"}</td>
                       <td className="px-6 py-4 text-slate-600">{row.gamme || "-"}</td>
                       <td className="px-6 py-4 text-slate-600">{row.gamme_statistique || "-"}</td>
+                      {/* Une utilisation par ligne, chacune dans son cadre (jamais collees les unes aux autres) */}
+                      <td className="min-w-[14rem] max-w-xs px-6 py-4 text-slate-600">
+                        {row.utilisations.length === 0 ? (
+                          "-"
+                        ) : (
+                          <ul className="space-y-1">
+                            {row.utilisations.map((utilisation, index) => (
+                              <li
+                                key={`${index}-${utilisation}`}
+                                className="rounded-md border border-slate-300 px-2 py-0.5 text-xs text-slate-700"
+                              >
+                                {utilisation}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </td>
                       <td className="px-6 py-4 text-slate-600">{row.unite || "-"}</td>
                       <td className="px-6 py-4 text-slate-600">{formaterNombre(row.stock_actuel)}</td>
                       <td className="px-6 py-4 text-slate-600">{formaterNombre(row.stock_avant_12_mois)}</td>
