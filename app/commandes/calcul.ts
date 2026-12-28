@@ -1,6 +1,7 @@
 // Les lignes de la liste des commandes (calculs seuls).
 
-import { getBaseProforma } from "@/lib/commandes";
+import { extractTransitionDate, getBaseProforma } from "@/lib/commandes";
+import { getMonthKey } from "@/lib/dates";
 import { volumeCartonM3, type DimensionsArticle } from "@/lib/dimensions-produit";
 import { extractPretStock } from "./marqueurs-statut";
 
@@ -102,6 +103,54 @@ export function calculerLignesListe(
     poids_total: poidsTotalByCommande.has(commande.id) ? (poidsTotalByCommande.get(commande.id) as number) : null,
     dimensions_incomplet: dimensionsIncompletByCommande.get(commande.id) ?? false,
   }));
+}
+
+export type CommandeLivree = CommandeListRow & {
+  commande_lignes: { article_id: number | null; quantite_demandee: number | null }[] | null;
+  fifo_resultats: { quantite_chargee: number | null }[] | null;
+};
+
+// "aaaa-mm" de la livraison ("" si pas de date) : meme regle que les statistiques de livraison.
+export function moisDeLivraison(commentaire: string | null) {
+  return getMonthKey(extractTransitionDate(commentaire, "ENCOURS_LIVREE"));
+}
+
+// Total de commandes livrees (une commande = un camion). Qt livree = cartons charges, comme dans les statistiques de livraison ; les autres
+// totaux sont ceux des colonnes de la liste (sur les quantites commandees). Les "part..." disent pour combien de cartons l'information existe
+// sur la fiche article : en dessous de 100, le total est partiel.
+export function totauxLivrees(
+  livrees: CommandeLivree[],
+  prixVenteByArticle: Map<number, number | null>,
+  dimensionsParArticle: Map<number, DimensionsArticle>
+) {
+  const lignes = livrees.flatMap((commande) => (commande.commande_lignes ?? []).map((ligne) => ({ ...ligne, commande_id: commande.id })));
+  const commandes = calculerLignesListe(livrees, lignes, prixVenteByArticle, dimensionsParArticle);
+  const somme = (valeur: (commande: CommandeRow) => number | null) => commandes.reduce((total, commande) => total + (valeur(commande) ?? 0), 0);
+  const qtCommandee = somme((commande) => commande.carton_total);
+  const partConnue = (connu: (articleId: number) => boolean) => {
+    if (qtCommandee <= 0) return 100;
+    const cartons = lignes.reduce(
+      (total, ligne) => total + (ligne.article_id !== null && connu(ligne.article_id) ? Number(ligne.quantite_demandee ?? 0) : 0),
+      0
+    );
+    return Math.floor((cartons / qtCommandee) * 100);
+  };
+
+  return {
+    commandes: livrees.length,
+    proformas: new Set(livrees.map((commande) => getBaseProforma(commande.numero_proforma))).size,
+    qtLivree: livrees.reduce(
+      (total, commande) => total + (commande.fifo_resultats ?? []).reduce((s, ligne) => s + Number(ligne.quantite_chargee ?? 0), 0),
+      0
+    ),
+    qtCommandee,
+    prix: somme((commande) => commande.prix_total),
+    volume: somme((commande) => commande.volume_total),
+    poids: somme((commande) => commande.poids_total),
+    partPrix: partConnue((id) => (prixVenteByArticle.get(id) ?? null) !== null),
+    partVolume: partConnue((id) => volumeCartonM3(dimensionsParArticle.get(id)) !== null),
+    partPoids: partConnue((id) => (dimensionsParArticle.get(id)?.poidsBrut ?? null) !== null),
+  };
 }
 
 export function regrouperParProforma(commandes: CommandeRow[]): ProformaGroup[] {

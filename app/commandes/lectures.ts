@@ -2,7 +2,8 @@
 
 import { supabaseServer } from "@/lib/supabase-server";
 import { moisPlanifieDisponible } from "@/lib/mois-planifie-commande";
-import type { CommandeListRow } from "./calcul";
+import { lireToutesLesLignes } from "@/lib/lire-toutes-les-lignes";
+import type { CommandeListRow, CommandeLivree } from "./calcul";
 
 // Pour savoir sur quelles commandes montrer "Annuler dispatch" directement
 // depuis la liste (sans devoir ouvrir chaque commande) - une commande est
@@ -90,6 +91,25 @@ export async function lireCommandes(q: string, statut: string) {
 
   const { data, error } = await commandesQuery.limit(300);
   return { data: data as unknown as CommandeListRow[] | null, error };
+}
+
+// TOUTES les commandes livrees (pas seulement les 300 dernieres), filtrees par la recherche, avec leurs lignes et la quantite chargee :
+// pour le filtre "mois de livraison" et le total des livraisons.
+export async function lireCommandesLivrees(q: string) {
+  const avecMois = await moisPlanifieDisponible();
+  return lireToutesLesLignes<CommandeLivree>((from, to) => {
+    let query = supabaseServer
+      .from("commandes")
+      .select(
+        `id, numero_proforma, client, statut, commentaire, mode_chargement, type_tc, created_at${
+          avecMois ? ", mois_planifie" : ""
+        }, commande_lignes(article_id, quantite_demandee), fifo_resultats(quantite_chargee)`
+      )
+      .eq("statut", "LIVREE")
+      .order("id", { ascending: false });
+    if (q) query = query.or(`numero_proforma.ilike.%${q}%,client.ilike.%${q}%`);
+    return query.range(from, to);
+  });
 }
 
 export async function lirePrixVente(articleIds: number[]) {

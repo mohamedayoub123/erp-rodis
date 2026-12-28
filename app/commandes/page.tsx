@@ -18,19 +18,22 @@ import { lireValeursDistinctes } from "@/lib/lire-valeurs-distinctes";
 import { fetchDimensionsProduitsFinis } from "@/lib/dimensions-produit";
 import { cancelFifoBatchAction } from "./actions-dispatch";
 import { changeCommandeStatusAction, deleteProformaGroupAction, togglePretStockAction } from "./actions-statut";
-import { calculerLignesListe, regrouperParProforma } from "./calcul";
+import { calculerLignesListe, moisDeLivraison, regrouperParProforma, totauxLivrees } from "./calcul";
 import { peutEcrireNumeroBl } from "./commun";
 import { guerirEcrituresVente } from "./guerir-ecritures-vente";
-import { fetchAllCommandeLignes, fetchDispatchedCommandeIds, lireCommandes, lirePrixVente } from "./lectures";
+import { fetchAllCommandeLignes, fetchDispatchedCommandeIds, lireCommandes, lireCommandesLivrees, lirePrixVente } from "./lectures";
 import { PretStockToggle } from "./pret-stock-toggle";
 import { MoisPlanifieCell } from "./mois-planifie-cell";
 import { NumeroBlCell } from "./numero-bl-cell";
 import { moisPlanifieDisponible } from "@/lib/mois-planifie-commande";
 import { listeDesMois, moisDeLaDate } from "@/lib/pdp-calcul";
+import { formaterNombre } from "@/lib/formats";
+import { moisLabel } from "@/lib/mois";
 
 type SearchParams = Promise<{
   q?: string;
   statut?: string;
+  mois_livraison?: string;
   avertissement?: string;
 }>;
 
@@ -75,17 +78,26 @@ export default async function CommandesPage({
   const q = (params.q || "").trim();
   const statut = (params.statut || "").trim().toUpperCase();
   const avertissement = params.avertissement || "";
+  const moisLivraison = /^\d{4}-\d{2}$/.test(params.mois_livraison || "") ? String(params.mois_livraison) : "";
 
-  const [{ data, error }, { values: proformaValues }, { values: clientValues }] = await Promise.all([
-    lireCommandes(q, statut),
+  const [liste, lectureLivrees, { values: proformaValues }, { values: clientValues }] = await Promise.all([
+    // Avec un mois de livraison, la liste vient des commandes livrees (toutes, pas seulement les 300 dernieres)
+    moisLivraison ? Promise.resolve(null) : lireCommandes(q, statut),
+    lireCommandesLivrees(q),
     lireValeursDistinctes("commandes", "numero_proforma"),
     lireValeursDistinctes("commandes", "client"),
   ]);
+  const livrees = lectureLivrees.rows;
+  const livreesDuMois = moisLivraison ? livrees.filter((commande) => moisDeLivraison(commande.commentaire) === moisLivraison) : livrees;
+  const moisLivraisonOptions = [...new Set([...livrees.map((commande) => moisDeLivraison(commande.commentaire)), moisLivraison].filter(Boolean))]
+    .sort()
+    .reverse();
+  const error = liste ? liste.error : lectureLivrees.error;
   const searchOptions = [...new Set([...proformaValues, ...clientValues])].map((label, index) => ({
     id: index,
     label,
   }));
-  const commandeListRows = data ?? [];
+  const commandeListRows = liste ? (liste.data ?? []) : livreesDuMois;
   const commandeIds = commandeListRows.map((commande) => commande.id);
 
   // Recree l'ecriture Vente des commandes livrees qui n'en ont pas (voir guerir-ecritures-vente.ts).
@@ -95,12 +107,25 @@ export default async function CommandesPage({
   // commande - il faut donc aussi l'article_id de chaque ligne (pas juste
   // quantite_demandee) pour chiffrer le prix (cout par carton, voir
   // lib/prix-revient.ts) par article commande.
-  const [lignesRows, dispatchedCommandeIds] = await Promise.all([
-    fetchAllCommandeLignes(commandeIds),
+  // Les lignes des commandes livrees sont deja lues avec elles : on ne relit que celles des autres
+  const listees = new Set(commandeIds);
+  const dejaLues = new Set(livrees.map((commande) => commande.id));
+  const lignesDejaLues = livrees
+    .filter((commande) => listees.has(commande.id))
+    .flatMap((commande) => (commande.commande_lignes ?? []).map((ligne) => ({ ...ligne, commande_id: commande.id })));
+  const [autresLignes, dispatchedCommandeIds] = await Promise.all([
+    fetchAllCommandeLignes(commandeIds.filter((id) => !dejaLues.has(id))),
     fetchDispatchedCommandeIds(commandeIds),
   ]);
+  const lignesRows = [...autresLignes, ...lignesDejaLues];
 
-  const articleIdsPourLignes = lignesRows.map((row) => row.article_id).filter((id): id is number => id !== null);
+  const articleIdsPourLignes = [
+    ...new Set(
+      [...lignesRows, ...livreesDuMois.flatMap((commande) => commande.commande_lignes ?? [])]
+        .map((row) => row.article_id)
+        .filter((id): id is number => id !== null)
+    ),
+  ];
   // Le cout de revient (FEFO + recette, voir fetchCoutsParCartonProduitsFinis)
   // est trop couteux pour cette liste - demande explicite : cette page doit
   // ouvrir en quelques secondes, pas en 28s. A la place : le prix de VENTE
@@ -114,6 +139,19 @@ export default async function CommandesPage({
 
   const commandes = calculerLignesListe(commandeListRows, lignesRows, prixVenteByArticle, dimensionsParArticle);
   const proformaGroups = regrouperParProforma(commandes);
+  const totaux = totauxLivrees(livreesDuMois, prixVenteByArticle, dimensionsParArticle);
+  const montrerTotaux = Boolean(moisLivraison) || statut === "" || statut === "LIVREE";
+  const partiel = (part: number) => (part < 100 ? `Partiel : connu pour ${part} % des cartons` : "");
+  const cartesTotaux = [
+    { libelle: "Commandes livrees", valeur: formaterNombre(totaux.commandes), note: `camions / conteneurs, ${totaux.proformas} proforma${totaux.proformas > 1 ? "s" : ""}` },
+    { libelle: "Qt livree", valeur: formaterNombre(totaux.qtLivree), note: "cartons charges" },
+    { libelle: "Qt commandee", valeur: formaterNombre(totaux.qtCommandee), note: "cartons" },
+    ...(canVoirPrix && totaux.prix > 0
+      ? [{ libelle: "Prix de vente", valeur: `${totaux.prix.toLocaleString("fr-FR", { maximumFractionDigits: 0 })} FCFA`, note: partiel(totaux.partPrix) }]
+      : []),
+    { libelle: "Volume (m3)", valeur: totaux.volume.toLocaleString("fr-FR", { maximumFractionDigits: 3 }), note: partiel(totaux.partVolume) },
+    { libelle: "Poids brut (kg)", valeur: totaux.poids.toLocaleString("fr-FR", { maximumFractionDigits: 1 }), note: partiel(totaux.partPoids) },
+  ];
 
   return (
     <main className="min-h-screen bg-[linear-gradient(180deg,#eef6ff_0%,#f8fbff_48%,#ffffff_100%)] px-6 py-8 text-slate-900 lg:px-10">
@@ -154,7 +192,7 @@ export default async function CommandesPage({
         ) : null}
 
         <section className="rounded-[2rem] border border-black/5 bg-white p-6 shadow-[0_18px_50px_rgba(15,23,42,0.08)]">
-          <form className="grid gap-3 md:grid-cols-[2fr_1fr_auto_auto]">
+          <form className="grid gap-3 md:grid-cols-[2fr_1fr_1fr_auto_auto]">
             <SearchableFilterInput
               name="q"
               defaultValue={q}
@@ -163,7 +201,7 @@ export default async function CommandesPage({
             />
             <select
               name="statut"
-              defaultValue={statut}
+              defaultValue={moisLivraison ? "LIVREE" : statut}
               className="rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none"
             >
               <option value="">Tous statuts</option>
@@ -171,6 +209,19 @@ export default async function CommandesPage({
               <option value="STAND">Stand</option>
               <option value="BL_TRANSFORME">BL transforme</option>
               <option value="LIVREE">Livree</option>
+            </select>
+            <select
+              name="mois_livraison"
+              defaultValue={moisLivraison}
+              aria-label="Mois de livraison"
+              className="rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none"
+            >
+              <option value="">Mois de livraison (tous)</option>
+              {moisLivraisonOptions.map((cle) => (
+                <option key={cle} value={cle}>
+                  Livre en {moisLabel(cle)}
+                </option>
+              ))}
             </select>
             <button
               type="submit"
@@ -186,6 +237,28 @@ export default async function CommandesPage({
             </Link>
           </form>
         </section>
+
+        {montrerTotaux ? (
+          <section className="rounded-[2rem] border border-black/5 bg-white p-6 shadow-[0_18px_50px_rgba(15,23,42,0.08)]">
+            <h2 className="text-xl font-bold text-slate-900">
+              Total des commandes livrees{moisLivraison ? ` - ${moisLabel(moisLivraison)}` : " - tous les mois"}
+              {q ? <span className="font-normal text-slate-500"> (recherche : {q})</span> : null}
+            </h2>
+            {lectureLivrees.error ? (
+              <p className="mt-3 rounded-2xl bg-red-50 px-4 py-3 text-sm font-medium text-red-700">{lectureLivrees.error.message}</p>
+            ) : (
+              <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+                {cartesTotaux.map((carte) => (
+                  <div key={carte.libelle} className="rounded-2xl border border-emerald-100 bg-emerald-50/60 px-4 py-3">
+                    <p className="text-xs font-semibold uppercase tracking-[0.1em] text-emerald-800">{carte.libelle}</p>
+                    <p className="mt-1 text-2xl font-black tabular-nums text-slate-900">{carte.valeur}</p>
+                    {carte.note ? <p className="mt-1 text-xs text-slate-500">{carte.note}</p> : null}
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        ) : null}
 
         <section className="overflow-hidden rounded-[2rem] border border-black/5 bg-white shadow-[0_18px_50px_rgba(15,23,42,0.08)]">
           <div className="border-b border-slate-100 px-6 py-5">
@@ -383,7 +456,7 @@ export default async function CommandesPage({
                         </div>
                       </td>
                       <td className="px-4 py-3 text-slate-600">
-                        {group.rows.length > 1
+                        {moisLivraison || group.rows.length > 1
                           ? group.rows.length
                           : Number(group.rows[0]?.type_tc) || group.rows[0]?.type_tc || "-"}
                       </td>
@@ -457,7 +530,8 @@ export default async function CommandesPage({
                           >
                             Ouvrir
                           </Link>
-                          {canDeleteCommandes ? (
+                          {/* Pas de suppression avec un mois choisi : la ligne ne montre que les camions de ce mois, la suppression les efface tous */}
+                          {canDeleteCommandes && !moisLivraison ? (
                             <form action={deleteProformaGroupAction}>
                               <input type="hidden" name="numero_proforma" value={group.numeroProforma} />
                               <DeleteIconButton
