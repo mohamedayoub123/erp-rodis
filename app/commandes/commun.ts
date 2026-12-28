@@ -20,6 +20,7 @@ export function revalidateCommandeDependentPages(commandeId?: number) {
   revalidatePath("/stock-dormant-sans-commande");
   revalidatePath("/statistique-livraison");
   revalidatePath("/statistique-livraison-client");
+  revalidatePath("/statistique-chargements");
   revalidatePath("/admin");
   revalidatePath("/");
 }

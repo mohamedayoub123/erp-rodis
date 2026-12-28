@@ -1060,6 +1060,13 @@ export const PAGE_REGISTRY: PageDefinition[] = [
     pathPrefixes: ["/statistique-livraison-client"],
     hasWrite: false,
   },
+  {
+    key: "statistiqueChargements",
+    module: "Statistique",
+    label: "Camions et conteneurs",
+    pathPrefixes: ["/statistique-chargements"],
+    hasWrite: false,
+  },
 
   // Clients
   {

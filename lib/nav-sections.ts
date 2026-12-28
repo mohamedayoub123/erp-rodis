@@ -33,6 +33,7 @@ export const navItems: NavItem[] = [
       "/statistique",
       "/statistique-livraison",
       "/statistique-livraison-client",
+      "/statistique-chargements",
     ],
     subLinks: [
       { href: "/stock", label: "Stock", pageKey: "stock" },

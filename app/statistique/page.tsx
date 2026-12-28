@@ -70,6 +70,21 @@ export default async function StatistiquePage() {
               </p>
             </Link>
           ) : null}
+
+          {pageViewMap.statistiqueChargements ? (
+            <Link
+              href="/statistique-chargements"
+              className="rounded-[1.75rem] border border-amber-200 bg-[linear-gradient(160deg,#fffbeb_0%,#ffffff_100%)] p-6 shadow-[0_18px_40px_rgba(245,158,11,0.12)] transition hover:-translate-y-0.5 hover:shadow-[0_22px_46px_rgba(245,158,11,0.22)]"
+            >
+              <span className="text-4xl">{"\u{1F69B}"}</span>
+              <p className="mt-4 text-sm font-semibold uppercase tracking-[0.16em] text-amber-700">
+                Camions et conteneurs
+              </p>
+              <p className="mt-2 text-lg font-bold text-slate-900">
+                Camions, TC 20 et TC 40 livres par mois
+              </p>
+            </Link>
+          ) : null}
         </section>
       </div>
     </main>
