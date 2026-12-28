@@ -3,6 +3,7 @@ import { BackButton } from "@/app/_components/back-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { getMonthKey, formatMoisLong } from "@/lib/dates";
 import { extractTransitionDate } from "@/lib/commandes";
+import { formaterNombre } from "@/lib/formats";
 
 type CommandeRow = {
   id: number;
@@ -11,6 +12,7 @@ type CommandeRow = {
   statut: string | null;
   commentaire: string | null;
   created_at: string | null;
+  fifo_resultats: { quantite_chargee: number | null }[] | null;
 };
 
 type MonthStat = {
@@ -18,6 +20,8 @@ type MonthStat = {
   cree: number;
   livree: number;
   livreeMoisPrecedent: number;
+  // cartons charges sur les commandes livrees ce mois
+  qtLivree: number;
 };
 
 async function fetchAllCommandesForStatistiqueLivraison() {
@@ -31,13 +35,14 @@ async function fetchAllCommandesForStatistiqueLivraison() {
   while (true) {
     const { data, error } = await supabaseServer
       .from("commandes")
-      .select("id, numero_proforma, client, statut, commentaire, created_at")
+      .select("id, numero_proforma, client, statut, commentaire, created_at, fifo_resultats(quantite_chargee)")
       .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
       .range(from, from + pageSize - 1);
 
     if (error) return { data: rows, error };
 
-    const chunk = (data as CommandeRow[] | null) ?? [];
+    const chunk = (data as unknown as CommandeRow[] | null) ?? [];
     rows.push(...chunk);
 
     if (chunk.length < pageSize) break;
@@ -60,6 +65,7 @@ export default async function StatistiqueLivraisonPage() {
       cree: 0,
       livree: 0,
       livreeMoisPrecedent: 0,
+      qtLivree: 0,
     };
     statsByMonth.set(monthKey, current);
     return current;
@@ -80,6 +86,7 @@ export default async function StatistiqueLivraisonPage() {
 
     const monthStat = getMonthStat(livreeMonth);
     monthStat.livree += 1;
+    monthStat.qtLivree += (commande.fifo_resultats ?? []).reduce((somme, ligne) => somme + Number(ligne.quantite_chargee ?? 0), 0);
 
     if (createdMonth && createdMonth !== livreeMonth) {
       monthStat.livreeMoisPrecedent += 1;
@@ -87,6 +94,10 @@ export default async function StatistiqueLivraisonPage() {
   }
 
   const months = [...statsByMonth.values()].sort((a, b) => b.monthKey.localeCompare(a.monthKey));
+  const total = months.reduce(
+    (somme, month) => ({ cree: somme.cree + month.cree, livree: somme.livree + month.livree, qtLivree: somme.qtLivree + month.qtLivree }),
+    { cree: 0, livree: 0, qtLivree: 0 }
+  );
 
   return (
     <main className="min-h-screen bg-[linear-gradient(180deg,#f5f9ff_0%,#fbfdff_50%,#ffffff_100%)] px-4 py-6 text-slate-900 lg:px-8">
@@ -126,6 +137,7 @@ export default async function StatistiqueLivraisonPage() {
                     <th className="px-4 py-3 font-semibold">Mois</th>
                     <th className="px-4 py-3 font-semibold">Commandes ecrites</th>
                     <th className="px-4 py-3 font-semibold">Commandes livrees</th>
+                    <th className="px-4 py-3 text-right font-semibold">Qt livree</th>
                     <th className="px-4 py-3 font-semibold">Livrees / ecrites</th>
                     <th className="px-4 py-3 font-semibold">Dont commandes d&apos;un mois precedent</th>
                   </tr>
@@ -142,6 +154,7 @@ export default async function StatistiqueLivraisonPage() {
                         </td>
                         <td className="px-4 py-3 text-slate-900">{month.cree}</td>
                         <td className="px-4 py-3 font-semibold text-emerald-700">{month.livree}</td>
+                        <td className="px-4 py-3 text-right font-semibold tabular-nums text-emerald-700">{formaterNombre(month.qtLivree)}</td>
                         <td className="px-4 py-3 text-slate-600">
                           {ratio === null ? "-" : `${ratio}%`}
                         </td>
@@ -152,6 +165,16 @@ export default async function StatistiqueLivraisonPage() {
                     );
                   })}
                 </tbody>
+                <tfoot>
+                  <tr className="border-t-2 border-slate-200 bg-slate-50 font-bold text-slate-900">
+                    <td className="px-4 py-3">Total</td>
+                    <td className="px-4 py-3">{total.cree}</td>
+                    <td className="px-4 py-3 text-emerald-700">{total.livree}</td>
+                    <td className="px-4 py-3 text-right tabular-nums text-emerald-700">{formaterNombre(total.qtLivree)}</td>
+                    <td className="px-4 py-3 text-slate-600">{total.cree > 0 ? `${Math.round((total.livree / total.cree) * 100)}%` : "-"}</td>
+                    <td className="px-4 py-3" />
+                  </tr>
+                </tfoot>
               </table>
             </div>
           )}

@@ -6,6 +6,7 @@ import { SearchableFilterInput } from "@/app/_components/searchable-filter-input
 import { lireListeParam } from "@/lib/filtre-multiple";
 import { formaterNombre } from "@/lib/formats";
 import { extractTransitionDate } from "@/lib/commandes";
+import { getMonthKey } from "@/lib/dates";
 
 type SearchParams = Promise<{
   client?: string;
@@ -91,23 +92,24 @@ export default async function StatistiqueLivraisonClientPage({
 
   const allCommandes = (data as CommandeRow[] | null) ?? [];
 
-  // Mois proposes : tous ceux ou une commande a ete ecrite (du plus ancien au plus recent), plus ceux deja coches
+  // Une commande compte comme ecrite au mois de sa creation, et comme livree au mois de sa livraison (meme regle que Statistique livraison
+  // par mois : sinon les quantites livrees d'un mois ne sont pas les memes sur les 2 pages)
+  const moisEcrit = (commande: CommandeRow) => String(commande.created_at || "").slice(0, 7);
+  const estLivree = (commande: CommandeRow) => String(commande.statut || "").toUpperCase() === "LIVREE";
+  const moisLivre = (commande: CommandeRow) => (estLivree(commande) ? getMonthKey(extractTransitionDate(commande.commentaire, "ENCOURS_LIVREE")) : "");
+  const dansLesMois = (cle: string) => moisChoisisSet.size === 0 || moisChoisisSet.has(cle);
+
+  // Mois proposes : tous ceux ou une commande a ete ecrite ou livree (du plus ancien au plus recent), plus ceux deja coches
   const moisOptions = [
     ...new Set([
-      ...allCommandes.map((commande) => String(commande.created_at || "").slice(0, 7)).filter((cle) => /^\d{4}-\d{2}$/.test(cle)),
+      ...allCommandes.flatMap((commande) => [moisEcrit(commande), moisLivre(commande)]).filter((cle) => /^\d{4}-\d{2}$/.test(cle)),
       ...moisChoisis,
     ]),
   ].sort();
 
-  const commandes = allCommandes.filter((commande) => {
-    if (clientQuery && !String(commande.client || "").toLowerCase().includes(clientQuery.toLowerCase())) {
-      return false;
-    }
-    if (moisChoisisSet.size > 0 && !moisChoisisSet.has(String(commande.created_at || "").slice(0, 7))) {
-      return false;
-    }
-    return true;
-  });
+  const commandes = allCommandes.filter(
+    (commande) => !clientQuery || String(commande.client || "").toLowerCase().includes(clientQuery.toLowerCase())
+  );
 
   const statsByClient = new Map<string, ClientStat>();
 
@@ -125,13 +127,17 @@ export default async function StatistiqueLivraisonClientPage({
   }
 
   for (const commande of commandes) {
+    const ecrite = dansLesMois(moisEcrit(commande));
+    const livree = estLivree(commande) && dansLesMois(moisLivre(commande));
+    if (!ecrite && !livree) continue;
+
     const client = String(commande.client || "").trim() || "Sans nom";
     const stat = getClientStat(client);
-    stat.cree += 1;
-    stat.qtCommandee += (commande.commande_lignes ?? []).reduce((somme, ligne) => somme + Number(ligne.quantite_demandee ?? 0), 0);
-
-    const statut = String(commande.statut || "").toUpperCase();
-    if (statut !== "LIVREE") continue;
+    if (ecrite) {
+      stat.cree += 1;
+      stat.qtCommandee += (commande.commande_lignes ?? []).reduce((somme, ligne) => somme + Number(ligne.quantite_demandee ?? 0), 0);
+    }
+    if (!livree) continue;
 
     stat.livree += 1;
     stat.qtLivree += (commande.fifo_resultats ?? []).reduce((somme, ligne) => somme + Number(ligne.quantite_chargee ?? 0), 0);
@@ -147,7 +153,7 @@ export default async function StatistiqueLivraisonClientPage({
     }
   }
 
-  const clients = [...statsByClient.values()].sort((a, b) => b.cree - a.cree);
+  const clients = [...statsByClient.values()].sort((a, b) => b.cree - a.cree || b.livree - a.livree);
   const total = clients.reduce(
     (somme, client) => ({
       cree: somme.cree + client.cree,
@@ -176,8 +182,9 @@ export default async function StatistiqueLivraisonClientPage({
               </h1>
               <p className="mt-2 text-sm text-slate-600">
                 Commandes ecrites, livrees et livrees rapidement (moins de 10 jours hors stand), par
-                client, avec la quantite commandee et la quantite livree. Coche un ou plusieurs mois : tout est calcule sur les commandes ecrites
-                dans ces mois (quantite livree = ce qui a ete charge sur celles qui sont livrees).
+                client, avec la quantite commandee et la quantite livree. Coche un ou plusieurs mois : les commandes ecrites et la quantite
+                commandee sont celles ecrites dans ces mois ; les commandes livrees et la quantite livree sont ce qui a ete livre dans ces mois,
+                comme dans Statistique livraison par mois.
               </p>
             </div>
 
