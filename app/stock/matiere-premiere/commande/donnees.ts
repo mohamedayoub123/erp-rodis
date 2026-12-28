@@ -39,6 +39,9 @@ export type DossierGroup = {
   statut: string;
   datePrevueReception: string | null;
   modeTransport: string | null;
+  // Depart prevu / arrivee prevue : "aaaa-mm-01" (seuls le mois et l'annee comptent)
+  etd: string | null;
+  eta: string | null;
   codes: string[];
   articles: string[];
 };
@@ -89,6 +92,18 @@ export async function lireModesTransport() {
   const parDossier = new Map<string, string>();
   for (const row of rows) {
     if (row.mode_transport) parDossier.set(dossierKey(row.n_doss_4d, row.n_doss_erp), row.mode_transport);
+  }
+  return { parDossier, erreur: error ? error.message : null };
+}
+
+// ETD / ETA de chaque dossier, lus a part pour la meme raison (add_etd_eta_dossiers_import_mp.sql).
+export async function lireMoisPrevus() {
+  const { rows, error } = await lireToutesLesLignes<{ n_doss_4d: string | null; n_doss_erp: string | null; etd: string | null; eta: string | null }>(
+    (from, to) => supabaseServer.from("dossiers_import_mp_statut").select("n_doss_4d, n_doss_erp, etd, eta").order("id").range(from, to)
+  );
+  const parDossier = new Map<string, { etd: string | null; eta: string | null }>();
+  for (const row of rows) {
+    if (row.etd || row.eta) parDossier.set(dossierKey(row.n_doss_4d, row.n_doss_erp), { etd: row.etd, eta: row.eta });
   }
   return { parDossier, erreur: error ? error.message : null };
 }

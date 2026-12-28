@@ -4,6 +4,7 @@ import ExcelJS from "exceljs";
 import { formatDate } from "@/lib/format-date";
 import type { DossierGroup } from "./donnees";
 import { ALL_BORDERS } from "@/lib/bordures-excel";
+import { moisLabel } from "@/lib/mois";
 
 // exceljs (pas le xlsx deja dans le projet, dont l'edition gratuite n'ecrit
 // aucun style) - meme choix que StatistiqueExportButton, pour la meme raison.
@@ -21,6 +22,8 @@ export function ImportMpExportButton({ groups, todayIso }: { groups: DossierGrou
       "Date recente",
       "Statut",
       "Date prevue reception",
+      "ETD",
+      "ETA",
     ];
 
     const headerRow = sheet.addRow(headerLabels);
@@ -42,6 +45,8 @@ export function ImportMpExportButton({ groups, todayIso }: { groups: DossierGrou
         formatDate(group.dateRecente),
         group.statut,
         group.datePrevueReception ? formatDate(group.datePrevueReception) : "-",
+        group.etd ? moisLabel(group.etd.slice(0, 7)) : "-",
+        group.eta ? moisLabel(group.eta.slice(0, 7)) : "-",
       ]);
       row.eachCell((cell) => {
         cell.border = ALL_BORDERS;

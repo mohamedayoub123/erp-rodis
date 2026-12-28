@@ -33,11 +33,13 @@ import {
   fetchAllDossierStatuts,
   fetchAllBcLigneInfo,
   lireModesTransport,
+  lireMoisPrevus,
   type ImportRow,
   type DossierGroup,
   type BcLigneInfo,
   doss4dSortValue,
 } from "./donnees";
+import { SaisieMoisPrevu } from "./saisie-mois-prevu";
 
 type SearchParams = Promise<{
   statut?: string | string[];
@@ -80,12 +82,13 @@ export default async function CommandeMpPage({ searchParams }: { searchParams: S
   const canDelete = await canDeletePageUser(currentUser, "commandeMp");
   const canViewSuivi = await canViewPageUser(currentUser, CLE_PAGE_SUIVI_CONTENEURS);
 
-  const [{ rows, error }, { rows: statutRows }, bcLigneRows, suivi, transport] = await Promise.all([
+  const [{ rows, error }, { rows: statutRows }, bcLigneRows, suivi, transport, moisPrevus] = await Promise.all([
     fetchAllImports(),
     fetchAllDossierStatuts(),
     fetchAllBcLigneInfo(),
     lireLignesSuivi(),
     lireModesTransport(),
+    lireMoisPrevus(),
   ]);
 
   // Conteneurs suivis, regroupes par dossier (meme cle que les groupes ci-dessous)
@@ -147,6 +150,8 @@ export default async function CommandeMpPage({ searchParams }: { searchParams: S
         statut: statutInfo?.statut ?? STATUT_DOSSIER_MP_OPTIONS[0],
         datePrevueReception: statutInfo?.datePrevueReception ?? null,
         modeTransport: transport.parDossier.get(key) ?? null,
+        etd: moisPrevus.parDossier.get(key)?.etd ?? null,
+        eta: moisPrevus.parDossier.get(key)?.eta ?? null,
         codes: [...new Set(bcLignes.map((ligne) => ligne.code))],
         articles: [...new Set(bcLignes.map((ligne) => ligne.article_label).filter((label): label is string => Boolean(label)))],
       };
@@ -264,6 +269,19 @@ export default async function CommandeMpPage({ searchParams }: { searchParams: S
           </div>
         ) : null}
 
+        {canEdit && moisPrevus.erreur ? (
+          <div className="no-print rounded-[1.75rem] border border-amber-200 bg-amber-50 px-6 py-4 text-sm font-semibold text-amber-900">
+            {/\b(etd|eta)\b/.test(moisPrevus.erreur) ? (
+              <>
+                ETD / ETA pas encore actives : lance le SQL <span className="font-mono">add_etd_eta_dossiers_import_mp.sql</span> dans Supabase
+                (SQL Editor).
+              </>
+            ) : (
+              <>Les colonnes ETD / ETA n&apos;ont pas pu etre lues ({moisPrevus.erreur}). Recharge la page.</>
+            )}
+          </div>
+        ) : null}
+
         <section className="no-print rounded-[2rem] border border-black/5 bg-white p-6 shadow-[0_18px_50px_rgba(15,23,42,0.08)]">
           <form className="grid gap-3 sm:grid-cols-3">
             <SearchableFilterInput
@@ -369,6 +387,8 @@ export default async function CommandeMpPage({ searchParams }: { searchParams: S
                     <th className="sticky top-0 z-10 bg-slate-50 px-6 py-4 font-semibold">Date recente</th>
                     <th className="sticky top-0 z-10 bg-slate-50 px-6 py-4 font-semibold">Statut</th>
                     <th className="sticky top-0 z-10 bg-slate-50 px-6 py-4 font-semibold">Date prevue reception</th>
+                    <th className="sticky top-0 z-10 bg-slate-50 px-6 py-4 font-semibold" title="Depart prevu">ETD</th>
+                    <th className="sticky top-0 z-10 bg-slate-50 px-6 py-4 font-semibold" title="Arrivee prevue">ETA</th>
                     <th className="sticky top-0 z-10 bg-slate-50 px-6 py-4 font-semibold">Conteneurs (suivi)</th>
                     {canEdit || canDelete ? (
                       <th className="no-print sticky top-0 z-10 bg-slate-50 px-6 py-4 font-semibold">Action</th>
@@ -533,6 +553,17 @@ export default async function CommandeMpPage({ searchParams }: { searchParams: S
                             <span className="text-slate-600">{formatDate(group.datePrevueReception)}</span>
                           )}
                         </td>
+                        {(["etd", "eta"] as const).map((champ) => (
+                          <td key={champ} className="px-6 py-4">
+                            <SaisieMoisPrevu
+                              champ={champ}
+                              valeur={group[champ]}
+                              nDoss4d={group.nDoss4d}
+                              nDossErp={group.nDossErp}
+                              modifiable={canEdit && dossierNomme && !moisPrevus.erreur}
+                            />
+                          </td>
+                        ))}
                         <td className="px-6 py-4 align-top">
                           <div className="grid min-w-[17rem] gap-2">
                             {conteneurs.map((ligne) => (

@@ -37,7 +37,7 @@ export async function suivreDossierApresChangement(ancien: PaireDossier, nouveau
       if (error) throw new Error(error.message);
     }
     if (ancienVide && ligneAncien) {
-      await reprendreModeTransport(ligneAncien.id, ligneNouveau.id);
+      await reprendreSaisies(ligneAncien.id, ligneNouveau.id);
       const { error } = await supabaseServer.from("dossiers_import_mp_statut").delete().eq("id", ligneAncien.id);
       if (error) throw new Error(error.message);
     }
@@ -66,16 +66,18 @@ export async function suivreDossierApresChangement(ancien: PaireDossier, nouveau
   }
 }
 
-// L'ancienne ligne de suivi va disparaitre : son mode de transport passe au dossier d'arrivee s'il n'en a pas.
-// Jamais bloquant : la colonne peut ne pas exister (SQL pas lance).
-async function reprendreModeTransport(ancienneLigne: number, nouvelleLigne: number) {
-  const { data } = await supabaseServer.from("dossiers_import_mp_statut").select("mode_transport").eq("id", ancienneLigne).maybeSingle();
-  const mode = (data as { mode_transport: string | null } | null)?.mode_transport;
-  if (!mode) return;
-  const { error } = await supabaseServer
-    .from("dossiers_import_mp_statut")
-    .update({ mode_transport: mode })
-    .eq("id", nouvelleLigne)
-    .is("mode_transport", null);
-  if (error) console.error("Reprise du mode de transport echouee:", error.message);
+// L'ancienne ligne de suivi va disparaitre : ce qui y a ete saisi a la main (mode de transport, ETD, ETA) passe au dossier d'arrivee
+// quand il ne l'a pas. Colonne par colonne et jamais bloquant : une colonne peut ne pas exister (SQL pas lance).
+async function reprendreSaisies(ancienneLigne: number, nouvelleLigne: number) {
+  for (const colonne of ["mode_transport", "etd", "eta"]) {
+    const { data } = await supabaseServer.from("dossiers_import_mp_statut").select(colonne).eq("id", ancienneLigne).maybeSingle();
+    const valeur = (data as unknown as Record<string, string | null> | null)?.[colonne];
+    if (!valeur) continue;
+    const { error } = await supabaseServer
+      .from("dossiers_import_mp_statut")
+      .update({ [colonne]: valeur })
+      .eq("id", nouvelleLigne)
+      .is(colonne, null);
+    if (error) console.error(`Reprise de la colonne ${colonne} echouee:`, error.message);
+  }
 }

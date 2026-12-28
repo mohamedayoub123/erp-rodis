@@ -419,3 +419,42 @@ export async function updateDossierMpTransportAction(formData: FormData) {
 
   revalidateCommandeMpPages();
 }
+
+// ETD (depart prevu) ou ETA (arrivee prevue) d'un dossier : mois + annee saisis a la main, enregistres au 1er du mois.
+// Modifiable a tout statut. Mois non choisi = on efface.
+export async function updateDossierMpMoisPrevuAction(formData: FormData) {
+  await requireEditAccess();
+
+  const nDoss4d = parseOptionalText(formData, "n_doss_4d");
+  const nDossErp = parseOptionalText(formData, "n_doss_erp");
+  const champ = String(formData.get("champ") || "");
+  const mois = Number(String(formData.get("mois") || "0"));
+  const annee = Number(String(formData.get("annee") || "0"));
+
+  if (!nDoss4d && !nDossErp) throw new Error("Dossier invalide.");
+  if (champ !== "etd" && champ !== "eta") throw new Error("Colonne invalide.");
+  if (mois && !(Number.isInteger(mois) && mois >= 1 && mois <= 12 && Number.isInteger(annee) && annee >= 2000 && annee <= 2100)) {
+    throw new Error("Mois ou annee invalide.");
+  }
+
+  const valeur = mois ? `${annee}-${String(mois).padStart(2, "0")}-01` : null;
+
+  let query = supabaseServer.from("dossiers_import_mp_statut").select("id");
+  query = nDoss4d ? query.eq("n_doss_4d", nDoss4d) : query.is("n_doss_4d", null);
+  query = nDossErp ? query.eq("n_doss_erp", nDossErp) : query.is("n_doss_erp", null);
+  const { data: existing, error: lectureError } = await query.maybeSingle();
+  if (lectureError) throw new Error(lectureError.message);
+
+  const { error } = existing
+    ? await supabaseServer
+        .from("dossiers_import_mp_statut")
+        .update({ [champ]: valeur, updated_at: new Date().toISOString() })
+        .eq("id", (existing as { id: number }).id)
+    : await supabaseServer
+        .from("dossiers_import_mp_statut")
+        .insert([{ n_doss_4d: nDoss4d, n_doss_erp: nDossErp, statut: STATUT_DOSSIER_MP_OPTIONS[0], [champ]: valeur }]);
+
+  if (error) throw new Error(error.message);
+
+  revalidateCommandeMpPages();
+}
