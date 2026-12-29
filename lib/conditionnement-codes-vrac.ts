@@ -169,8 +169,16 @@ export function codeEffectifEntree(codeEntree: string | null, numeroLotLigne: st
   return codes.length === 0 ? "-" : "";
 }
 
+// Les choix d'une ligne pour un code, avec les kg consommes. A la difference de lireTousLesChoix, une lecture en erreur est JETEE : sert a
+// decider si un code peut etre retire, un "0 kg" du a une panne ne doit pas passer pour "pas utilise".
+export async function lireChoixAvecKgSurs(ligneId: number, code: string): Promise<ChoixCodeVrac[]> {
+  const brut = await lireChoixBruts();
+  if (!brut.ok) throw new Error(brut.erreur);
+  return (await calculerQuantitesDesChoix(brut.choix, true)).filter((c) => c.ligneId === ligneId && c.code === code);
+}
+
 // Les kg de vrac consommes par chaque choix, calcules avec les cartons des lignes concernees et le vrac fabrique sur chaque code vrac choisi
-async function calculerQuantitesDesChoix(choix: ChoixCodeVrac[]): Promise<ChoixCodeVrac[]> {
+async function calculerQuantitesDesChoix(choix: ChoixCodeVrac[], lectureStricte = false): Promise<ChoixCodeVrac[]> {
   if (choix.length === 0) return choix;
   const ligneIds = [...new Set(choix.map((c) => c.ligneId))];
   const codesVrac = [...new Set(choix.map((c) => c.codeVrac))];
@@ -226,11 +234,14 @@ async function calculerQuantitesDesChoix(choix: ChoixCodeVrac[]): Promise<ChoixC
     demandes,
     recents: cartonsRecents,
     fabriqueParCodeVrac,
-    // affichage seulement : une lecture en erreur ne doit pas casser le Dashboard
+    // a l'affichage, une lecture en erreur ne doit pas casser le Dashboard
     stock:
       cartonsRecents.length === 0
         ? new Map()
-        : await lireStockRecupere(ligneIds.map(articleVracDeLigne).filter((id): id is number => id !== null)).catch(() => new Map<string, StockRecupere>()),
+        : await lireStockRecupere(ligneIds.map(articleVracDeLigne).filter((id): id is number => id !== null)).catch((erreur) => {
+            if (lectureStricte) throw erreur;
+            return new Map<string, StockRecupere>();
+          }),
     articleVracDeLigne,
   });
   const resultat = calculerConsommationVrac({ choix: choixMoteur, demandes: demandesSansRecupere(demandes, recupere), fabriqueParCodeVrac });

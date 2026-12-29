@@ -9,9 +9,11 @@ import { AIDE_AUTORISATION, peutDemanderAutorisation } from "@/lib/autorisations
 import { planifierSynchroVrac } from "@/lib/vrac-stock-depot-b";
 import {
   QUANTITE_VRAC_IGNOREE,
+  lireChoixAvecKgSurs,
   lireCodesVracPrets,
   type CodeVracDisponible,
 } from "@/lib/conditionnement-codes-vrac";
+import { emballageParCodeVracDisponible } from "@/lib/emballage-par-code-vrac-lecture";
 import { formaterQuantite } from "@/lib/formats";
 
 // Dashboard > Conditionnement > colonne N Lot : choix du ou des codes vrac. Chaque action renvoie {ok, message} : Next.js efface le message
@@ -146,8 +148,9 @@ export async function ajouterCodeVracConditionnementAction(ligneId: number, code
   }
 }
 
-// Retire un choix (le vrac redevient disponible). Refuse quand des cartons sont deja saisis sur cette ligne : le numero de lot des
-// cartons deja conditionnes ne doit pas changer apres coup.
+// Retire un choix (le vrac redevient disponible). Quand des cartons sont deja saisis sur cette ligne, seul un code qui n'a PAS servi peut
+// partir (0 kg consomme, aucun emballage note dessus) et il doit en rester un autre : le numero de lot des cartons deja conditionnes ne
+// doit pas changer apres coup.
 export async function retirerCodeVracConditionnementAction(choixId: number): Promise<Reponse> {
   try {
     const utilisateur = await getCurrentStockUser();
@@ -173,7 +176,26 @@ export async function retirerCodeVracConditionnementAction(choixId: number): Pro
       .limit(1);
     if (cartonsErreur) return { ok: false, message: cartonsErreur.message };
     if ((cartons ?? []).length > 0) {
-      return { ok: false, message: "Des cartons sont deja saisis sur cette ligne : le code vrac ne peut plus etre retire." };
+      const surLaLigne = await lireChoixAvecKgSurs(choix.programme_ligne_id, choix.code);
+      if (surLaLigne.length < 2) {
+        return { ok: false, message: "Des cartons sont deja saisis sur cette ligne : son seul code vrac ne peut pas etre retire." };
+      }
+      const cible = surLaLigne.find((c) => c.id === choix.id);
+      // Meme seuil que la mention "kg utilises" de la colonne N Lot
+      if (!cible || cible.quantite > 0.0015) {
+        return { ok: false, message: `${choix.code_vrac} a deja servi pour des cartons de cette ligne : il ne peut plus etre retire.` };
+      }
+      if (await emballageParCodeVracDisponible()) {
+        const { data: emballes, error: emballesErreur } = await supabaseServer
+          .from("production_emballage_entries")
+          .select("id")
+          .eq("choix_vrac_id", choix.id)
+          .limit(1);
+        if (emballesErreur) return { ok: false, message: emballesErreur.message };
+        if ((emballes ?? []).length > 0) {
+          return { ok: false, message: `Un emballage est saisi sous le code ${choix.code_vrac} : il ne peut plus etre retire.` };
+        }
+      }
     }
 
     const { error: suppressionErreur } = await supabaseServer.from("conditionnement_codes_vrac").delete().eq("id", choixId);
