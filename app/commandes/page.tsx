@@ -81,7 +81,7 @@ export default async function CommandesPage({
   const moisLivraison = /^\d{4}-\d{2}$/.test(params.mois_livraison || "") ? String(params.mois_livraison) : "";
 
   const [liste, lectureLivrees, { values: proformaValues }, { values: clientValues }] = await Promise.all([
-    // Avec un mois de livraison, la liste vient des commandes livrees (toutes, pas seulement les 300 dernieres)
+    // Avec un mois de livraison, la liste vient des commandes livrees
     moisLivraison ? Promise.resolve(null) : lireCommandes(q, statut),
     lireCommandesLivrees(q),
     lireValeursDistinctes("commandes", "numero_proforma"),
@@ -101,7 +101,8 @@ export default async function CommandesPage({
   const commandeIds = commandeListRows.map((commande) => commande.id);
 
   // Recree l'ecriture Vente des commandes livrees qui n'en ont pas (voir guerir-ecritures-vente.ts).
-  await guerirEcrituresVente(commandeListRows, currentStockUser);
+  // Limitee aux 300 plus recentes : elle ecrit en comptabilite et ne lit que 1000 lignes a la fois.
+  await guerirEcrituresVente(commandeListRows.slice(0, 300), currentStockUser);
 
   // La liste affiche compte de lignes + total carton + prix total par
   // commande - il faut donc aussi l'article_id de chaque ligne (pas juste
