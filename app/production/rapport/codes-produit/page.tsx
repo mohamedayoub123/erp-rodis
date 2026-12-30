@@ -12,8 +12,8 @@ import { lireVracsDonnesDesLignes } from "@/lib/cartons-par-code-vrac";
 import { decouper } from "@/lib/decouper";
 import { formatDate } from "@/lib/format-date";
 import { formaterNombre, formaterQuantite } from "@/lib/formats";
-import { fetchAllCartonEntries, fetchAllVracEntries } from "../../suivi/data";
-import { calculerCodesProduit, type ArticleProduit, type LigneProduit, type LotStock } from "./calcul";
+import { fetchAllVracEntries } from "../../suivi/data";
+import { calculerCodesProduit, type ArticleProduit, type LigneProduit, type LotStock, type SaisieCartons } from "./calcul";
 
 // Au-dela, la recherche est trop vague pour etre utile (et la page trop lourde)
 const MAX_PRODUITS = 40;
@@ -27,7 +27,7 @@ async function lireLignes(produits: ArticleProduit[], articlesDuVrac: ArticlePro
     const lecture = await lireToutesLesLignes<LigneProduit>((from, to) =>
       supabaseServer
         .from("programme_lignes")
-        .select("id, article_id, numero_lot")
+        .select("id, article_id, numero_lot, zone, chaine")
         .in("article_id", ids)
         .eq("exclu_rapports", false)
         .order("id", { ascending: true })
@@ -41,7 +41,7 @@ async function lireLignes(produits: ArticleProduit[], articlesDuVrac: ArticlePro
   const sansArticle = await lireToutesLesLignes<LigneProduit & { produit: string }>((from, to) =>
     supabaseServer
       .from("programme_lignes")
-      .select("id, article_id, numero_lot, produit")
+      .select("id, article_id, numero_lot, zone, chaine, produit")
       .is("article_id", null)
       .in("produit", [...idParNom.keys()])
       .eq("exclu_rapports", false)
@@ -51,6 +51,23 @@ async function lireLignes(produits: ArticleProduit[], articlesDuVrac: ArticlePro
   if (sansArticle.error) throw new Error(sansArticle.error.message);
   lignes.push(...sansArticle.rows.map((l) => ({ ...l, article_id: idParNom.get(l.produit) ?? null })));
   return lignes;
+}
+
+async function lireCartons(ligneIds: number[]): Promise<SaisieCartons[]> {
+  const saisies: SaisieCartons[] = [];
+  for (const ids of decouper(ligneIds, 200)) {
+    const lecture = await lireToutesLesLignes<SaisieCartons>((from, to) =>
+      supabaseServer
+        .from("production_carton_entries")
+        .select("id, programme_ligne_id, code, quantite, date_jour, zone, chaine")
+        .in("programme_ligne_id", ids)
+        .order("id", { ascending: true })
+        .range(from, to)
+    );
+    if (lecture.error) throw new Error(lecture.error.message);
+    saisies.push(...lecture.rows);
+  }
+  return saisies;
 }
 
 async function lireLots(articleIds: number[]): Promise<LotStock[]> {
@@ -102,7 +119,7 @@ export default async function CodesParProduitPage({ searchParams }: { searchPara
       const idsLignesProduits = lignes.filter((l) => l.article_id !== null && idsProduits.has(l.article_id)).map((l) => l.id);
       const [vrac, cartons, lots, vracsDonnes] = await Promise.all([
         fetchAllVracEntries(lignes.map((l) => l.id)),
-        fetchAllCartonEntries(idsLignesProduits),
+        lireCartons(idsLignesProduits),
         lireLots([...idsProduits]),
         lireVracsDonnesDesLignes(idsLignesProduits),
       ]);
@@ -141,7 +158,7 @@ export default async function CodesParProduitPage({ searchParams }: { searchPara
               <p className="text-sm font-semibold uppercase tracking-[0.16em] text-sky-700">ERP Rodis</p>
               <h1 className="mt-2 text-3xl font-black tracking-tight text-slate-900">Codes par Produit</h1>
               <p className="mt-2 text-sm text-slate-600">
-                Ecris un produit : tous ses codes avec le vrac fabrique, les cartons fabriques et ce qui reste en stock.
+                Ecris un produit : tous ses codes avec la chaine, le vrac fabrique, les cartons fabriques et ce qui reste en stock.
               </p>
               <p className="mt-1 text-xs text-slate-400">
                 La date est celle de la fabrication du code ; les quantites sont celles du code entier. Le vrac est celui fabrique sous le
@@ -200,7 +217,7 @@ export default async function CodesParProduitPage({ searchParams }: { searchPara
                 <table className="min-w-full text-left text-sm">
                   <thead className="text-slate-700">
                     <tr>
-                      {["Produit", "Code", "Date", "Vrac fabrique (kg)", "Cartons fabriques", "Reste en stock (cartons)"].map((titre) => (
+                      {["Produit", "Code", "Chaine", "Date", "Vrac fabrique (kg)", "Cartons fabriques", "Reste en stock (cartons)"].map((titre) => (
                         <th key={titre} className="sticky top-0 z-10 bg-slate-50 px-4 py-3 font-semibold">
                           {titre}
                         </th>
@@ -212,6 +229,9 @@ export default async function CodesParProduitPage({ searchParams }: { searchPara
                       <tr key={row.cle} className="border-t border-slate-100">
                         <td className="px-4 py-3 text-slate-600">{row.produit}</td>
                         <td className="px-4 py-3 font-semibold text-slate-900">{row.code === "-" ? "(sans code)" : row.code}</td>
+                        <td className="whitespace-nowrap px-4 py-3 text-slate-600">
+                          {row.chaines.length === 0 ? "-" : row.chaines.map((chaine) => <div key={chaine}>{chaine}</div>)}
+                        </td>
                         <td className="px-4 py-3 text-slate-600">{formatDate(row.date)}</td>
                         <td className="px-4 py-3 tabular-nums text-slate-600">{nombreOuVide(row.vracKg)}</td>
                         <td className="px-4 py-3 tabular-nums text-slate-600">{nombreOuVide(row.cartons)}</td>
