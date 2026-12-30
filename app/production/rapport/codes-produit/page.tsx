@@ -2,6 +2,7 @@ import Link from "next/link";
 import { unstable_noStore as noStore } from "next/cache";
 import { redirect } from "next/navigation";
 import { BackButton } from "@/app/_components/back-button";
+import { ExportExcelButton } from "@/app/_components/export-excel-button";
 import { RefreshButton } from "@/app/_components/refresh-button";
 import { SearchableFilterInput } from "@/app/_components/searchable-filter-input";
 import { supabaseServer } from "@/lib/supabase-server";
@@ -10,7 +11,7 @@ import { lireToutesLesLignes } from "@/lib/lire-toutes-les-lignes";
 import { matchesArticleSearch } from "@/lib/article-search";
 import { lireVracsDonnesDesLignes } from "@/lib/cartons-par-code-vrac";
 import { decouper } from "@/lib/decouper";
-import { formatDate } from "@/lib/format-date";
+import { dateDuJour, formatDate } from "@/lib/format-date";
 import { formaterNombre, formaterQuantite } from "@/lib/formats";
 import { fetchAllVracEntries } from "../../suivi/data";
 import { calculerCodesProduit, type ArticleProduit, type LigneProduit, type LotStock, type SaisieCartons } from "./calcul";
@@ -141,12 +142,41 @@ export default async function CodesParProduitPage({ searchParams }: { searchPara
   const affichees = toutAfficher ? rows : rows.slice(0, LIGNES_AFFICHEES);
   const lienTout = `/production/rapport/codes-produit?${new URLSearchParams({ produit, du, au, tout: "1" }).toString()}`;
 
+  // Le vrac d'un code commun a 2 contenances ne compte qu'une fois
+  const totalVrac = [...new Map(rows.map((r) => [r.cleVrac, r.vracKg])).values()].reduce((s, kg) => s + kg, 0);
+  const totalCartons = rows.reduce((s, r) => s + r.cartons, 0);
+  const totalStock = rows.reduce((s, r) => s + r.stock, 0);
   const cartes = [
     { libelle: "Codes", valeur: formaterNombre(rows.length) },
-    { libelle: "Vrac fabrique (kg)", valeur: formaterQuantite([...new Map(rows.map((r) => [r.cleVrac, r.vracKg])).values()].reduce((s, kg) => s + kg, 0)) },
-    { libelle: "Cartons fabriques", valeur: formaterQuantite(rows.reduce((s, r) => s + r.cartons, 0)) },
-    { libelle: "Reste en stock (cartons)", valeur: formaterQuantite(rows.reduce((s, r) => s + r.stock, 0)) },
+    { libelle: "Vrac fabrique (kg)", valeur: formaterQuantite(totalVrac) },
+    { libelle: "Cartons fabriques", valeur: formaterQuantite(totalCartons) },
+    { libelle: "Reste en stock (cartons)", valeur: formaterQuantite(totalStock) },
   ];
+
+  // Excel : tous les codes filtres (pas seulement ceux affiches), les quantites restent des nombres pour pouvoir les additionner
+  const colonnesExport = [
+    { key: "produit", label: "Produit" },
+    { key: "code", label: "Code" },
+    { key: "chaine", label: "Chaine" },
+    { key: "date", label: "Date" },
+    { key: "vrac", label: "Vrac fabrique (kg)" },
+    { key: "cartons", label: "Cartons fabriques" },
+    { key: "stock", label: "Reste en stock (cartons)" },
+  ];
+  const arrondi = (valeur: number) => Math.round(valeur * 1000) / 1000;
+  const lignesExport = [
+    ...rows.map((row) => ({
+      produit: row.produit,
+      code: row.code === "-" ? "(sans code)" : row.code,
+      chaine: row.chaines.join("\n"),
+      date: row.date ? formatDate(row.date) : "",
+      vrac: row.vracKg || null,
+      cartons: row.cartons || null,
+      stock: row.stock || null,
+    })),
+    { produit: "TOTAL", code: `${rows.length} codes`, chaine: "", date: "", vrac: arrondi(totalVrac), cartons: arrondi(totalCartons), stock: arrondi(totalStock) },
+  ];
+  const nomFichier = `codes-${produit.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "")}-${dateDuJour()}.xlsx`;
   const nombreOuVide = (valeur: number) => (valeur === 0 ? "-" : formaterQuantite(valeur));
 
   return (
@@ -166,6 +196,7 @@ export default async function CodesParProduitPage({ searchParams }: { searchPara
               </p>
             </div>
             <div className="flex items-center gap-3">
+              {rows.length > 0 ? <ExportExcelButton rows={lignesExport} columns={colonnesExport} sheets={[{ name: "Codes", rows: lignesExport }]} filename={nomFichier} /> : null}
               <BackButton href="/production/rapport" label="Retour rapports" />
               <RefreshButton />
             </div>
