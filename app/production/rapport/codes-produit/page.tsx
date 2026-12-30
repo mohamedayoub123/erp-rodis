@@ -130,12 +130,14 @@ export default async function CodesParProduitPage({ searchParams }: { searchPara
     }
   }
 
+  // Le filtre et le tri portent sur la date de fabrication ; un code sans carton n'en a pas, sa date de vrac sert alors
+  const datesDe = (row: (typeof lignesCodes)[number]) => (row.datesFabrication.length > 0 ? row.datesFabrication : row.dateVrac ? [row.dateVrac] : []);
   const rows = lignesCodes
-    .filter((row) => (!du || (row.date !== null && row.date >= du)) && (!au || (row.date !== null && row.date <= au)))
+    .filter((row) => (!du && !au) || datesDe(row).some((date) => (!du || date >= du) && (!au || date <= au)))
     .sort(
       (a, b) =>
         a.produit.localeCompare(b.produit, "fr", { sensitivity: "base" }) ||
-        (b.date ?? "").localeCompare(a.date ?? "") ||
+        (datesDe(b)[0] ?? "").localeCompare(datesDe(a)[0] ?? "") ||
         b.code.localeCompare(a.code, "fr", { numeric: true })
     );
   const toutAfficher = params.tout === "1";
@@ -158,7 +160,8 @@ export default async function CodesParProduitPage({ searchParams }: { searchPara
     { key: "produit", label: "Produit" },
     { key: "code", label: "Code" },
     { key: "chaine", label: "Chaine" },
-    { key: "date", label: "Date" },
+    { key: "dateVrac", label: "Date vrac" },
+    { key: "dateFabrication", label: "Date fabrication" },
     { key: "vrac", label: "Vrac fabrique (kg)" },
     { key: "cartons", label: "Cartons fabriques" },
     { key: "stock", label: "Reste en stock (cartons)" },
@@ -169,12 +172,13 @@ export default async function CodesParProduitPage({ searchParams }: { searchPara
       produit: row.produit,
       code: row.code === "-" ? "(sans code)" : row.code,
       chaine: row.chaines.join("\n"),
-      date: row.date ? formatDate(row.date) : "",
+      dateVrac: row.dateVrac ? formatDate(row.dateVrac) : "",
+      dateFabrication: row.datesFabrication.map((date) => formatDate(date)).join("\n"),
       vrac: row.vracKg || null,
       cartons: row.cartons || null,
       stock: row.stock || null,
     })),
-    { produit: "TOTAL", code: `${rows.length} codes`, chaine: "", date: "", vrac: arrondi(totalVrac), cartons: arrondi(totalCartons), stock: arrondi(totalStock) },
+    { produit: "TOTAL", code: `${rows.length} codes`, chaine: "", dateVrac: "", dateFabrication: "", vrac: arrondi(totalVrac), cartons: arrondi(totalCartons), stock: arrondi(totalStock) },
   ];
   const nomFichier = `codes-${produit.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "")}-${dateDuJour()}.xlsx`;
   const nombreOuVide = (valeur: number) => (valeur === 0 ? "-" : formaterQuantite(valeur));
@@ -191,8 +195,8 @@ export default async function CodesParProduitPage({ searchParams }: { searchPara
                 Ecris un produit : tous ses codes avec la chaine, le vrac fabrique, les cartons fabriques et ce qui reste en stock.
               </p>
               <p className="mt-1 text-xs text-slate-400">
-                La date est celle de la fabrication du code ; les quantites sont celles du code entier. Le vrac est celui fabrique sous le
-                code, toutes contenances confondues.
+                Date fabrication : celle du produit en stock (pas encore entre en stock : le jour des cartons), le filtre Du / Au porte sur elle.
+                Les quantites sont celles du code entier ; le vrac est celui fabrique sous le code, toutes contenances confondues.
               </p>
             </div>
             <div className="flex items-center gap-3">
@@ -248,7 +252,7 @@ export default async function CodesParProduitPage({ searchParams }: { searchPara
                 <table className="min-w-full text-left text-sm">
                   <thead className="text-slate-700">
                     <tr>
-                      {["Produit", "Code", "Chaine", "Date", "Vrac fabrique (kg)", "Cartons fabriques", "Reste en stock (cartons)"].map((titre) => (
+                      {["Produit", "Code", "Chaine", "Date vrac", "Date fabrication", "Vrac fabrique (kg)", "Cartons fabriques", "Reste en stock (cartons)"].map((titre) => (
                         <th key={titre} className="sticky top-0 z-10 bg-slate-50 px-4 py-3 font-semibold">
                           {titre}
                         </th>
@@ -263,7 +267,10 @@ export default async function CodesParProduitPage({ searchParams }: { searchPara
                         <td className="whitespace-nowrap px-4 py-3 text-slate-600">
                           {row.chaines.length === 0 ? "-" : row.chaines.map((chaine) => <div key={chaine}>{chaine}</div>)}
                         </td>
-                        <td className="px-4 py-3 text-slate-600">{formatDate(row.date)}</td>
+                        <td className="whitespace-nowrap px-4 py-3 text-slate-600">{formatDate(row.dateVrac)}</td>
+                        <td className="whitespace-nowrap px-4 py-3 font-semibold text-slate-900">
+                          {row.datesFabrication.length === 0 ? "-" : row.datesFabrication.map((date) => <div key={date}>{formatDate(date)}</div>)}
+                        </td>
                         <td className="px-4 py-3 tabular-nums text-slate-600">{nombreOuVide(row.vracKg)}</td>
                         <td className="px-4 py-3 tabular-nums text-slate-600">{nombreOuVide(row.cartons)}</td>
                         <td className="px-4 py-3 font-semibold tabular-nums text-slate-900">{nombreOuVide(row.stock)}</td>

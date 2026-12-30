@@ -21,8 +21,10 @@ export type LigneCode = {
   code: string;
   // chaines ou le code a ete conditionne ; sans carton, celles ou son vrac est programme
   chaines: string[];
-  // jour de fabrication du code : premiere saisie de vrac, sinon de cartons, sinon date de fabrication du lot en stock
-  date: string | null;
+  // jour de la premiere saisie de vrac sous ce code
+  dateVrac: string | null;
+  // date(s) de fabrication du produit : celles de ses entrees en stock ; pas encore entre en stock, les jours de ses cartons
+  datesFabrication: string[];
   vracKg: number;
   // le meme vrac peut servir a 2 contenances : sert a ne le compter qu'une fois dans le total
   cleVrac: string;
@@ -60,8 +62,8 @@ export function calculerCodesProduit(params: {
     code: string;
     cartons: number;
     stock: number;
-    dateCartons: string | null;
-    dateLot: string | null;
+    datesCartons: Set<string>;
+    datesLot: Set<string>;
     chainesCartons: Set<string>;
     chainesVrac: Set<string>;
   };
@@ -70,7 +72,7 @@ export function calculerCodesProduit(params: {
     const cle = `${articleId}|${code.toUpperCase()}`;
     let ligne = parCode.get(cle);
     if (!ligne) {
-      ligne = { articleId, code, cartons: 0, stock: 0, dateCartons: null, dateLot: null, chainesCartons: new Set(), chainesVrac: new Set() };
+      ligne = { articleId, code, cartons: 0, stock: 0, datesCartons: new Set(), datesLot: new Set(), chainesCartons: new Set(), chainesVrac: new Set() };
       parCode.set(cle, ligne);
     }
     return ligne;
@@ -101,18 +103,20 @@ export function calculerCodesProduit(params: {
     const codeLu = donne?.repartition?.parCarton.get(saisie.id)?.codeVrac ?? donne?.codes.at(-1) ?? code;
     const total = ligneDe(ligne.article_id, codeLu);
     total.cartons += Number(saisie.quantite ?? 0);
-    total.dateCartons = plusTot(total.dateCartons, jour(saisie.date_jour));
+    const jourCartons = jour(saisie.date_jour);
+    if (jourCartons) total.datesCartons.add(jourCartons);
     total.chainesCartons.add(nomChaine(saisie) || nomChaine(ligne));
   }
 
-  const stockParCode = new Map<string, { articleId: number; code: string; reste: number; date: string | null }>();
+  const stockParCode = new Map<string, { articleId: number; code: string; reste: number; dates: Set<string> }>();
   for (const lot of params.lots) {
     const code = (lot.numero_lot ?? "").trim();
     if (!code || !lot.article_id || !produitParId.has(lot.article_id)) continue;
     const cle = `${lot.article_id}|${code.toUpperCase()}`;
-    const total = stockParCode.get(cle) ?? { articleId: lot.article_id, code, reste: 0, date: null };
+    const total = stockParCode.get(cle) ?? { articleId: lot.article_id, code, reste: 0, dates: new Set<string>() };
     total.reste += Number(lot.qte_entree ?? 0) - Number(lot.qte_sortie ?? 0);
-    if (Number(lot.qte_entree ?? 0) > 0) total.date = plusTot(total.date, jour(lot.date_fabrication));
+    const jourLot = jour(lot.date_fabrication);
+    if (jourLot && Number(lot.qte_entree ?? 0) > 0) total.dates.add(jourLot);
     stockParCode.set(cle, total);
   }
   for (const [cle, total] of stockParCode) {
@@ -120,7 +124,7 @@ export function calculerCodesProduit(params: {
     if (!parCode.has(cle) && Math.abs(total.reste) < 0.001) continue;
     const ligne = ligneDe(total.articleId, total.code);
     ligne.stock = total.reste;
-    ligne.dateLot = total.date;
+    ligne.datesLot = total.dates;
   }
 
   return [...parCode].map(([cle, ligne]) => {
@@ -133,7 +137,8 @@ export function calculerCodesProduit(params: {
       chaines: [...(ligne.chainesCartons.size > 0 ? ligne.chainesCartons : ligne.chainesVrac)]
         .filter(Boolean)
         .sort((a, b) => a.localeCompare(b, "fr", { numeric: true })),
-      date: vrac?.date ?? ligne.dateCartons ?? ligne.dateLot,
+      dateVrac: vrac?.date ?? null,
+      datesFabrication: [...(ligne.datesLot.size > 0 ? ligne.datesLot : ligne.datesCartons)].sort(),
       vracKg: arrondi(vrac?.kg ?? 0),
       cleVrac,
       cartons: arrondi(ligne.cartons),
