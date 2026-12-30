@@ -101,6 +101,13 @@ const TILES = [
       "Tape un code : PL, PD, TO/TI qui ont livre la matiere, entree stock du produit fini, et livraison/proforma si deja sorti.",
   },
   {
+    label: "Codes par Produit",
+    href: "/production/rapport/codes-produit",
+    pageKey: "productionRapportCodesProduit",
+    icon: "\u{1F4CB}",
+    description: "Ecris un produit : tous ses codes avec le vrac fabrique, les cartons fabriques et ce qui reste en stock.",
+  },
+  {
     label: "Heures Supplementaires",
     href: "/production/rapport/heures-sup",
     pageKey: "productionRapportHeuresSup",

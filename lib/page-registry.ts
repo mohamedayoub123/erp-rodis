@@ -954,6 +954,16 @@ export const PAGE_REGISTRY: PageDefinition[] = [
     defaultWrite: false,
   },
   {
+    key: "productionRapportCodesProduit",
+    module: "Production",
+    label: "Rapport Codes par Produit (vrac, cartons, stock)",
+    pathPrefixes: ["/production/rapport/codes-produit"],
+    hasWrite: false,
+    defaultView: false,
+    defaultWrite: false,
+    adminGroup: "Rapport",
+  },
+  {
     key: "productionRapportFluxCode",
     module: "Production",
     label: "Flux par Code (PL/PD/TO/TI/TE/TS/proforma)",
